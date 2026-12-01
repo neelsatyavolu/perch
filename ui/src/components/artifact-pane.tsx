@@ -43,6 +43,10 @@ function Body({ meta, content }: { meta: ArtifactMeta; content: string | null })
     return <iframe class="art-frame" title={meta.title} src={meta.url} sandbox="allow-scripts" referrerpolicy="no-referrer" />;
   }
   if (meta.kind === "image") return <img class="art-img" src={meta.url} alt={meta.title} />;
+  // A .md file the agent handed over: the artifact origin serves it as a page to read.
+  if (meta.kind === "file" && /\.(md|markdown)$/i.test(meta.title)) {
+    return <iframe class="art-frame" title={meta.title} src={meta.url} sandbox="allow-scripts" referrerpolicy="no-referrer" />;
+  }
   if (meta.kind === "file") return <p class="cap">Perch can't show this file here. Save it to disk to open it.</p>;
   if (content === null) return <p class="cap">Loading</p>;
   if (meta.kind === "markdown") return <Markdown text={content} />;

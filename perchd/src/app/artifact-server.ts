@@ -17,6 +17,7 @@
 
 import { createHmac, timingSafeEqual } from "node:crypto";
 import type { ArtifactStore } from "./artifacts";
+import { markdownPage } from "./markdown-page";
 
 export const ARTIFACT_CDNS = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudflare.com", "https://unpkg.com"];
 
@@ -51,7 +52,6 @@ export function artifactCsp(frameAncestors: string[]): string {
 const TEXT_TYPES: Record<string, string> = {
   html: "text/html; charset=utf-8",
   svg: "image/svg+xml",
-  markdown: "text/plain; charset=utf-8",
   code: "text/plain; charset=utf-8",
   csv: "text/plain; charset=utf-8",
   json: "text/plain; charset=utf-8",
@@ -81,6 +81,13 @@ export function startArtifactServer(opts: {
       "cross-origin-resource-policy": "cross-origin",
       "cache-control": "no-store",
     };
+    // Markdown opens as a page to read: a Markdown artifact, or a .md file the agent handed over.
+    if (record.kind === "markdown" || (record.kind === "file" && content.mime === "text/markdown")) {
+      const text = record.kind === "file" ? Buffer.from(content.content, "base64").toString("utf8") : content.content;
+      // The page is built from escaped text and has no script of its own, so it is allowed none.
+      const csp = headers["content-security-policy"].replace(/script-src [^;]+/, "script-src 'none'").replace("sandbox allow-scripts", "sandbox");
+      return new Response(markdownPage(record.title, text), { headers: { ...headers, "content-security-policy": csp, "content-type": "text/html; charset=utf-8" } });
+    }
     // A handed-over file (a zip, slides) downloads rather than opening on the artifact origin.
     if (record.kind === "file") {
       return new Response(Buffer.from(content.content, "base64"), { headers: { ...headers, "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${record.title.replace(/[^\w .-]/g, "_")}"` } });

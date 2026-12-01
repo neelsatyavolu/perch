@@ -94,3 +94,29 @@ test("an image pasted into the chat is stored privately, attached by id, and has
   const text = (await (await call("POST", "/api/files/paste", TOKEN, { name: "notes.txt", data: Buffer.from("hi").toString("base64") })).json()) as { file: { id: string } };
   expect((await call("GET", `/api/files/${text.file.id}/preview`, TOKEN)).status).toBe(404);
 });
+
+test("attached files can be sent without a message; the agent is told to look at them", async () => {
+  const file = join(dir.dir, "receipt.txt");
+  writeFileSync(file, "total 12");
+  const { files } = (await (await call("POST", "/api/files", BROWSER, { paths: [file] })).json()) as { files: { id: string }[] };
+  const chat = (await (await call("POST", "/api/chats", TOKEN, {})).json()) as { id: string };
+  expect((await call("POST", `/api/chats/${chat.id}/messages`, TOKEN, { text: "  " })).status).toBe(400);
+  const sent = await call("POST", `/api/chats/${chat.id}/messages`, TOKEN, { text: "", files: [files[0]!.id] });
+  expect(sent.status).toBe(200);
+  const { message } = (await sent.json()) as { message: { text: string; attachments: unknown } };
+  expect(message.text).toBe("");
+  expect(message.attachments).toEqual([{ id: files[0]!.id, name: "receipt.txt" }]);
+  await app.runs.idle();
+  expect(inputs.at(-1)!.task).toContain(file);
+  expect(inputs.at(-1)!.task).toContain("sent the attached files without a message");
+});
+
+test("a files-only message reaches the runner with an empty ask, so memory never takes the whole task as the user's words", async () => {
+  const file = join(dir.dir, "menu.txt");
+  writeFileSync(file, "soup");
+  const { files } = (await (await call("POST", "/api/files", BROWSER, { paths: [file] })).json()) as { files: { id: string }[] };
+  const chat = (await (await call("POST", "/api/chats", TOKEN, {})).json()) as { id: string };
+  expect((await call("POST", `/api/chats/${chat.id}/messages`, TOKEN, { text: "", files: [files[0]!.id] })).status).toBe(200);
+  await app.runs.idle();
+  expect(inputs.at(-1)!.ask).toBe("");
+});

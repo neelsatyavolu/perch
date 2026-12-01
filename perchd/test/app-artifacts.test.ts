@@ -110,9 +110,27 @@ test("a wrong capability, an unknown version or a bad Host is refused", async ()
   expect((await fetch(good, { method: "POST" })).status).toBe(405);
 });
 
-test("text kinds are served as plain text and images with their type", async () => {
-  const md = await store.save({ chatId, title: "Notes", kind: "markdown", content: "<script>x</script>" });
+test("markdown is served as a page to read, with no markup from the document", async () => {
+  const md = await store.save({ chatId, title: "Notes", kind: "markdown", content: "# Plan\n\n<script>x</script> **bold** [ok](https://a.example) [bad](javascript:alert(1))" });
   const res = await fetch(server.urlFor(md.id, 1));
+  expect(res.headers.get("content-type")).toBe("text/html; charset=utf-8");
+  expect(res.headers.get("content-security-policy")).toContain("script-src 'none'");
+  expect(res.headers.get("content-security-policy")).not.toContain("allow-scripts");
+  const page = await res.text();
+  expect(page).toContain("<h1>Plan</h1>");
+  expect(page).toContain("<strong>bold</strong>");
+  expect(page).toContain('<a href="https://a.example" rel="noreferrer">ok</a>');
+  expect(page).toContain("&lt;script&gt;x&lt;/script&gt;");
+  expect(page).not.toContain("<script");
+  expect(page).not.toContain('href="javascript');
+  const file = await store.save({ chatId, title: "notes.md", kind: "file", content: Buffer.from("- [x] done").toString("base64"), mime: "text/markdown" });
+  const handed = await (await fetch(server.urlFor(file.id, 1))).text();
+  expect(handed).toContain('<li class="task"><input type="checkbox" disabled checked> done</li>');
+});
+
+test("other text kinds are served as plain text and images with their type", async () => {
+  const code = await store.save({ chatId, title: "Notes", kind: "code", content: "<script>x</script>" });
+  const res = await fetch(server.urlFor(code.id, 1));
   expect(res.headers.get("content-type")).toBe("text/plain; charset=utf-8");
   const png = Buffer.from("89504e470d0a1a0a", "hex").toString("base64");
   const img = await store.save({ chatId, title: "Logo", kind: "image", content: png, mime: "image/png" });

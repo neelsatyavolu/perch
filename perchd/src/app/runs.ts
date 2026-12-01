@@ -69,6 +69,14 @@ export type RunDeps = {
 /** `mode` runs this message under another mode (a scheduled message the user pre-approved); `scheduled` marks it. */
 export type SendExtras = { files?: { id: string; name: string; path: string }[]; mentions?: TabInfo[]; mode?: Mode; scheduled?: boolean };
 
+/** A message needs words or at least one attached file. */
+function checkNotEmpty(text: string, extras: SendExtras): void {
+  if (!text.trim() && !extras.files?.length) throw new AppError("The message is empty");
+}
+
+/** What the agent reads when the user sent files with no words. */
+export const FILES_ONLY_ASK = "The user sent the attached files without a message. Read them, then say briefly what they are and what you can do with them; if the earlier conversation says what they are for, do that.";
+
 export class AppError extends Error {
   constructor(message: string, readonly status = 400) {
     super(message);
@@ -272,7 +280,7 @@ export class RunManager {
   async send(chatId: string, text: string, context?: TabInfo, extras: SendExtras = {}): Promise<{ runId: string; message: ChatMessage }> {
     const chat = this.deps.chats.get(chatId);
     if (!chat) throw new AppError(`no chat ${chatId}`, 404);
-    if (!text.trim()) throw new AppError("The message is empty");
+    checkNotEmpty(text, extras);
     if (text.length > MAX_MESSAGE) throw new AppError("The message is too long (50,000 characters at most)");
     if (this.runs.has(chatId)) throw new AppError("A task is still running in this chat. Wait for it or stop it first", 409);
     const files = [...(extras.files ?? []), ...this.earlierFiles(chat, extras.files ?? [])];
@@ -289,7 +297,7 @@ export class RunManager {
     };
     const tab = context?.targetId ? context : undefined;
     const holdBack = HOLD_BACK.test(text);
-    const built = buildTask({ history: chat.messages, text, scope: chat.settings.scope, tab: context, tabs: this.deps.tabs(), incognito: chat.incognito === true, inTab: Boolean(tab), mentions, files });
+    const built = buildTask({ history: chat.messages, text: text.trim() ? text : FILES_ONLY_ASK, scope: chat.settings.scope, tab: context, tabs: this.deps.tabs(), incognito: chat.incognito === true, inTab: Boolean(tab), mentions, files });
     // The run is registered before anything is awaited, so a second message sent meanwhile is
     // queued behind it rather than started beside it. `done` stays open until the run ends:
     // waiting on a settled promise in a loop (idleFor) would spin forever.
@@ -353,7 +361,7 @@ export class RunManager {
   async enqueue(chatId: string, text: string, context?: TabInfo, extras: SendExtras = {}): Promise<{ runId: string; message: ChatMessage } | { queued: QueuedMessage }> {
     if (!this.runs.has(chatId) && !this.queues.get(chatId)?.length) return this.send(chatId, text, context, extras);
     if (!this.deps.chats.get(chatId)) throw new AppError(`no chat ${chatId}`, 404);
-    if (!text.trim()) throw new AppError("The message is empty");
+    checkNotEmpty(text, extras);
     if (text.length > MAX_MESSAGE) throw new AppError("The message is too long (50,000 characters at most)");
     const waiting = this.queues.get(chatId) ?? [];
     if (waiting.length >= MAX_QUEUED) throw new AppError(`At most ${MAX_QUEUED} messages can wait in one chat`, 409);
@@ -370,7 +378,7 @@ export class RunManager {
    */
   async steer(chatId: string, text: string, context?: TabInfo, extras: SendExtras = {}): Promise<{ runId: string; message: ChatMessage }> {
     if (!this.deps.chats.get(chatId)) throw new AppError(`no chat ${chatId}`, 404);
-    if (!text.trim()) throw new AppError("The message is empty");
+    checkNotEmpty(text, extras);
     const run = this.runs.get(chatId);
     if (run) {
       this.steering.add(chatId);
@@ -568,7 +576,7 @@ export class RunManager {
       run.transcript = transcript;
       transcript?.record({ kind: "run", runId: run.runId, task: clipMiddle(task), model: settings.model, mode: settings.mode, effort: settings.effort });
       const schedule = (at: Date, text: string, preapproved: boolean) => this.scheduler.add(run.chatId, at, text, preapproved);
-      const events = this.deps.runner({ task, ...(ask ? { ask } : {}), ...(files.length ? { files } : {}), schedule, settings, approve: this.approve(run), signal: run.controller.signal, chatId: run.chatId, ...(tab ? { tab } : {}), ...(incognito ? { incognito } : {}), ...(transcript ? { transcript } : {}) });
+      const events = this.deps.runner({ task, ...(ask !== undefined ? { ask } : {}), ...(files.length ? { files } : {}), schedule, settings, approve: this.approve(run), signal: run.controller.signal, chatId: run.chatId, ...(tab ? { tab } : {}), ...(incognito ? { incognito } : {}), ...(transcript ? { transcript } : {}) });
       for await (const event of events) {
         if (event.type === "step") transcript?.record({ kind: "step", label: event.label, ...(event.detail ? { detail: event.detail } : {}) });
         else if (event.type === "step_output") transcript?.record({ kind: "output", output: event.output });

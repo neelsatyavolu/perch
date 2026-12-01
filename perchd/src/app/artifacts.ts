@@ -29,6 +29,7 @@ export const FILE_TYPES: Record<string, string> = {
   ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
   ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
   ".md": "text/markdown",
+  ".markdown": "text/markdown",
   ".txt": "text/plain",
   ".csv": "text/csv",
   ".json": "application/json",

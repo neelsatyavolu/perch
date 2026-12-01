@@ -139,3 +139,17 @@ test("@ lists matching tabs; Enter picks one and the message sends it as a menti
   expect(sent[0]!.extras.mentions.map((t) => t.id)).toEqual(["a"]);
 });
 
+
+test("attached files send on their own, with no message, from the button or Enter", async () => {
+  const host: PageHost = { chooseFiles: async () => [{ id: "f1", name: "receipt.pdf", size: 2048 }] };
+  const { el, sent } = mount(host);
+  const sendButton = () => el.querySelector('[aria-label="Send message"]') as HTMLButtonElement | null;
+  expect(sendButton()!.disabled).toBe(true);
+  key(el, "Enter");
+  expect(sent).toEqual([]);
+  await act(async () => (el.querySelector('[aria-label="Attach files"]') as HTMLButtonElement).click());
+  await act(async () => await Bun.sleep(0));
+  expect(sendButton()!.disabled).toBe(false);
+  await act(async () => sendButton()!.click());
+  expect(sent).toEqual([{ text: "", extras: { files: [{ id: "f1", name: "receipt.pdf", size: 2048 }], mentions: [] } }]);
+});

@@ -356,7 +356,7 @@ test("the chat list puts pinned chats first, marks unread, failed, selected and 
   const picked: string[] = [];
   let settings = 0;
   const el = mount(<ChatList chats={chats} selected="a" now={now} onSelect={(id) => picked.push(id)} onNew={() => {}} onSettings={() => settings++} />);
-  expect([...el.querySelectorAll(".lbl")].map((l) => l.textContent)).toEqual(["Chats"]);
+  expect(el.querySelector(".lbl")).toBeNull();
   const rows = () => [...el.querySelectorAll(".row:not(.act)")];
   expect(rows().map((r) => r.querySelector(".row-t")!.textContent)).toEqual(["Old", "Subscriptions from receipts", "Compare SFO to HND fares", "Broken"]);
   expect(rows()[0]!.getAttribute("aria-label")).toBe("Old, Pinned, Needs your approval");
@@ -454,14 +454,12 @@ test("copying a reply that the clipboard refuses does not claim it was copied", 
   }
 });
 
-test("the thread's day divider says Today, Yesterday or the date, with the time", () => {
+test("the thread's day divider says Today, Yesterday or the date; the time is on the hover row", () => {
   const now = new Date(2026, 10, 11, 12, 0).getTime();
-  // The time follows the user's locale: "9:41 AM" in en-US, "09:41" in en-GB, never a bare 24-hour "9:41".
-  const clock = (d: Date) => d.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
-  expect(dayLabel(new Date(2026, 10, 11, 9, 41).toISOString(), now)).toBe(`Today ${clock(new Date(2026, 10, 11, 9, 41))}`);
-  expect(dayLabel(new Date(2026, 10, 10, 22, 52).toISOString(), now)).toBe(`Yesterday ${clock(new Date(2026, 10, 10, 22, 52))}`);
-  expect(dayLabel(new Date(2026, 10, 3, 8, 5).toISOString(), now)).toMatch(/3.*8:05/);
-  expect(dayLabel(new Date(2026, 10, 11, 2, 9).toISOString(), now)).toMatch(/^Today (02:09|2:09\s?AM)$/);
+  expect(dayLabel(new Date(2026, 10, 11, 9, 41).toISOString(), now)).toBe("Today");
+  expect(dayLabel(new Date(2026, 10, 10, 22, 52).toISOString(), now)).toBe("Yesterday");
+  expect(dayLabel(new Date(2026, 10, 3, 8, 5).toISOString(), now)).toMatch(/3/);
+  expect(dayLabel(new Date(2026, 10, 3, 8, 5).toISOString(), now)).not.toMatch(/8:05/);
   expect(dayLabel(new Date(2025, 0, 2, 8, 5).toISOString(), now)).toContain("2025");
   expect(dayLabel("not a date", now)).toBe("");
   expect(newDay(new Date(2026, 10, 11, 9).toISOString())).toBe(true);

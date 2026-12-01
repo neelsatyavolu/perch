@@ -151,7 +151,7 @@ svg.pmark { flex: none; }
 .reply { color: var(--body); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .reply .meta-row { opacity: 0; transition: opacity var(--t-hover) var(--ease); }
 /* The latest reply keeps its actions showing (the thread ends in a spacer, so not :last-child). */
-.reply:hover .meta-row, .reply:focus-within .meta-row, .reply:nth-last-child(1 of .reply) .meta-row { opacity: 1; }
+.reply:hover .meta-row, .reply:focus-within .meta-row { opacity: 1; }
 /* The copy glyph, not its 24px box, sits on the reply's text edge. */
 .meta-row { display: flex; align-items: center; gap: 2px; color: var(--mute); font-size: 12px; margin-left: -4px; }
 .meta-row .ib { width: 24px; height: 24px; }
@@ -174,7 +174,9 @@ svg.pmark { flex: none; }
 /* A long step (a search query, a URL) ends in an ellipsis on one line; its full text is in the title. */
 .steplist > li { min-width: 0; }
 /* What the agent said before a step: it reads as the agent's voice, at the list's size, wrapping. */
-.steplist > li.note { color: var(--ink); }
+.steplist > li.note { color: var(--body); }
+.steplist.now > li.note { color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.steplist.now > li.note.latest { color: var(--ink); }
 .steplist > li.note .md { gap: 6px; }
 .step-l { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-width: 0; }
 .step-l span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -219,7 +221,7 @@ svg.pmark { flex: none; }
 .artifact-card { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border: 1px solid var(--hair); border-radius: var(--r-panel); background: var(--fill);
   color: var(--ink); font-size: 13px; text-align: left; transition: background var(--t-hover) var(--ease); }
 button.artifact-card:hover { background: var(--fill-hover); }
-.artifact-card.sel { border-color: var(--accent); }
+.artifact-card.sel { border-color: var(--hair-strong); background: var(--fill-hover); }
 .artifact-card > span { display: grid; min-width: 0; }
 .artifact-card .t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .artifact-card .k { color: var(--mute); font-size: 12px; }
@@ -228,7 +230,7 @@ button.artifact-card:hover { background: var(--fill-hover); }
 /* Files the agent made: a card under the reply, the Outputs panel, and their right-click menu. */
 .reply-files { display: grid; gap: 8px; }
 .file-card { display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 10px 8px 8px; border: 1px solid var(--hair); border-radius: var(--r-panel); background: var(--fill); }
-.file-card.sel { border-color: var(--accent); }
+.file-card.sel { border-color: var(--hair-strong); background: var(--fill-hover); }
 .file-open, .tile-open { flex: none; padding: 0; border: 0; background: none; cursor: pointer; border-radius: 4px; }
 .file-text { flex: 1; min-width: 0; display: grid; gap: 2px; }
 .file-text .k { color: var(--mute); font-size: 12px; line-height: 16px; }
@@ -266,7 +268,7 @@ button.artifact-card:hover { background: var(--fill-hover); }
 /* Approval card: a filled surface with a strong hairline and no shadow while it sits in the thread. One 16px inset and a
    12px rhythm: what will happen and where, then exactly what goes out, then the decision, which gets 16px of air. */
 .approve { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--hair-strong); border-radius: var(--r-panel); background: var(--fill);
-  container-type: inline-size; animation: menu-in var(--t-menu) var(--ease); }
+  container-type: inline-size; }
 .approve > header { display: grid; gap: 4px; min-width: 0; }
 .approve .ah { color: var(--ink); font-weight: 500; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .approve .meta { color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
@@ -347,9 +349,9 @@ button.artifact-card:hover { background: var(--fill-hover); }
 .composer .menu.mentions { left: 0; right: 0; max-width: none; }
 .files { display: flex; flex-wrap: wrap; gap: 4px; }
 /* Messages waiting behind the running task: one quiet line each above the composer, newest last. */
-.queued { list-style: none; margin: 0 24px 6px; padding: 0; display: grid; gap: 2px; }
+.queued { list-style: none; margin: 0 12px 6px; padding: 0; display: grid; gap: 2px; }
 .queued-item { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 2px 0 10px; border-radius: var(--r-control); background: var(--fill); color: var(--mute); font-size: 13px; }
-.queued-item > svg { flex: none; }
+.queued-k { flex: none; color: var(--mute); font-size: 12px; }
 .queued-t { flex: 1; min-width: 0; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queued-item .btn.small { flex: none; height: 26px; padding: 0 8px; }
 .queued-item .ib.x { flex: none; width: 26px; height: 26px; }
@@ -403,8 +405,7 @@ button.artifact-card:hover { background: var(--fill-hover); }
 /* Full-page chat: the window frame is the lifted side colour; the conversation and the artifact pane
    are inset panels on the card colour with a hairline ring, as in settings. */
 .full { height: 100%; display: flex; min-height: 0; background: var(--side); }
-.chats { position: relative; width: 264px; flex: none; padding: 8px 6px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); }
-.chats .lbl { color: var(--mute); font-size: 13px; line-height: 16px; padding: 12px 10px 4px; margin: 12px 0 0; user-select: none; }
+.chats { position: relative; width: 200px; flex: none; padding: 8px 6px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); }
 .chats .empty-note { color: var(--mute); font-size: 13px; padding: 4px 10px; margin: 0; }
 .chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; margin-bottom: 12px; border-radius: var(--r-control); color: var(--mute); background: var(--fill); }
 .chats-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
@@ -459,7 +460,9 @@ button.artifact-card:hover { background: var(--fill-hover); }
 select.ver { height: 28px; padding: 0 4px; border-radius: var(--r-control); transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
 select.ver:hover { background: var(--hover); color: var(--ink); }
 .art-b { flex: 1; min-height: 0; padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; }
-.art-frame { flex: 1; width: 100%; min-height: 320px; border: 1px solid var(--hair); border-radius: var(--r-control); background: #FFFFFF; }
+.art-frame { flex: 1; width: 100%; min-height: 320px; border: 0; background: #FFFFFF; }
+/* A page or drawing fills the pane under its header: the frame is the document, not a card inside it. */
+.art-b:has(> .art-frame) { padding: 0; }
 .art-img { max-width: 100%; border-radius: var(--r-control); }
 .art-code { background: var(--fill); border-radius: var(--r-control); }
 .cap { color: var(--mute); font-size: 12px; margin: 0; }

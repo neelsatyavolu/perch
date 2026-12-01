@@ -4,7 +4,7 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
-import type { ChatPayload, Client } from "../api/client";
+import { ApiError, type ChatPayload, type Client } from "../api/client";
 import type { AppEvent, ChatSettings, TabInfo } from "../api/types";
 import type { SendExtras } from "../components/composer";
 import { applyToView, emptyView, type ChatView } from "./chat";
@@ -112,8 +112,22 @@ export function useChat(client: Client) {
       const { unsent = [] } = await client.cancel(chatId);
       if (unsent.length && current.current.chatId === chatId) setDraft([current.current.draft.trim(), ...unsent].filter(Boolean).join("\n\n"));
     });
-  const unqueue = (queuedId: string) => guard(async () => view.chat && client.unqueue(view.chat.id, queuedId));
-  const sendQueuedNow = (queuedId: string) => guard(async () => view.chat && client.sendQueuedNow(view.chat.id, queuedId));
+  /** A queued message Perch no longer has (it went out, or perchd restarted) leaves the list rather than failing again. */
+  const onQueued = (queuedId: string, work: (chatId: string) => Promise<unknown>) =>
+    guard(async () => {
+      if (!view.chat) return;
+      const drop = () => setView((v) => ({ ...v, queued: v.queued.filter((q) => q.id !== queuedId) }));
+      try {
+        const result = await work(view.chat.id);
+        // Removing one that already left answers { removed: false } and sends no queue update.
+        if ((result as { removed?: boolean } | undefined)?.removed === false) drop();
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 404)) throw e;
+        drop();
+      }
+    });
+  const unqueue = (queuedId: string) => onQueued(queuedId, (chatId) => client.unqueue(chatId, queuedId));
+  const sendQueuedNow = (queuedId: string) => onQueued(queuedId, (chatId) => client.sendQueuedNow(chatId, queuedId));
   const decide = (approvalId: string, approved: boolean, login?: { username: string; password: string }) => guard(() => client.decide(approvalId, approved, login));
   const setSettings = (patch: Partial<ChatSettings>, apply: (patch: Partial<ChatSettings>) => void = () => {}) =>
     guard(async () => {

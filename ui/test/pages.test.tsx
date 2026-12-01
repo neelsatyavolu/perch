@@ -492,3 +492,26 @@ test("the past chats menu works from the keyboard: arrows move, Enter opens", as
   await settle();
   expect(client.calls.find((c) => c.name === "openSideChat")!.args[2]).toBe(b.id);
 });
+
+test("a queued message Perch no longer has leaves the list instead of failing again", async () => {
+  const { ApiError } = await import("../src/api/client");
+  const client = fakeClient();
+  const side = await client.openSideChat("tA", "w1");
+  client.windows.set("w1", { windowId: "w1", tab: tabA, chatId: side.id });
+  client.unqueue = () => Promise.reject(new ApiError("not found", 404));
+  const el = await mount(<Sidebar client={client} windowId="w1" />);
+  await act(async () => client.emit({ type: "run.queue", chatId: side.id, queued: [{ id: "q1", text: "then export the CSV", time: new Date().toISOString() }] }));
+  await settle();
+  expect(el.querySelector(".queued-item .queued-k")!.textContent).toBe("Queued");
+  await act(async () => (el.querySelector('.queued-item [title="Remove"]') as HTMLElement).click());
+  await settle();
+  expect(el.querySelector(".queued-item")).toBeNull();
+  expect(el.querySelector('[role="alert"]')).toBeNull();
+  // The server's own answer for one already gone: removed false, and no queue update.
+  client.unqueue = () => Promise.resolve({ removed: false });
+  await act(async () => client.emit({ type: "run.queue", chatId: side.id, queued: [{ id: "q2", text: "and the PDF", time: new Date().toISOString() }] }));
+  await settle();
+  await act(async () => (el.querySelector('.queued-item [title="Remove"]') as HTMLElement).click());
+  await settle();
+  expect(el.querySelector(".queued-item")).toBeNull();
+});

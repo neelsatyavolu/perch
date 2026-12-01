@@ -134,7 +134,8 @@ export function Composer(p: ComposerProps) {
   /** Sends; while a task runs it waits its turn, or with `steer` stops the task and goes now. */
   const send = (steer = false) => {
     const text = p.draft.trim();
-    if (!text) return;
+    // Attached files can go on their own, without a message.
+    if (!text && !files.length) return;
     if (text.length > MESSAGE_LIMIT) {
       setNote(`Too long to send: ${text.length.toLocaleString("en-US")} characters, and the limit is ${MESSAGE_LIMIT.toLocaleString("en-US")}.`);
       return;
@@ -291,8 +292,8 @@ export function Composer(p: ComposerProps) {
   const modelLabel = model ? modelName(model.label) : p.models.length ? "Pick a model" : "No model signed in";
   // The round button: stop while a task runs, the microphone while there is nothing to send, send
   // otherwise (with a small microphone beside it, to dictate after what is typed).
-  const showMic = !p.running && canDictate && (dictating || !p.draft.trim());
-  const typed = Boolean(p.draft.trim());
+  const typed = Boolean(p.draft.trim()) || files.length > 0;
+  const showMic = !p.running && canDictate && (dictating || !typed);
   const queued = p.queued ?? [];
 
   return (
@@ -301,9 +302,9 @@ export function Composer(p: ComposerProps) {
         <ol class="queued" aria-label="Messages waiting to send">
           {queued.map((q) => (
             <li key={q.id} class="queued-item">
-              <Icon name="history" size={12} />
-              <span class="queued-t" title={q.text}>{q.text}</span>
-              <button type="button" class="btn quiet small" onClick={() => p.onSendNow?.(q.id)} title="Stop the task and send this now">Send now</button>
+              <span class="queued-k">Queued</span>
+              <span class="queued-t" title={q.text}>{q.text || "Attached files"}</span>
+              <button type="button" class="btn small" onClick={() => p.onSendNow?.(q.id)} title="Stop the task and send this now">Send now</button>
               <button type="button" class="ib x" aria-label={`Remove "${q.text.slice(0, 40)}"`} title="Remove" onClick={() => p.onUnqueue?.(q.id)}>
                 <Icon name="x" size={12} />
               </button>

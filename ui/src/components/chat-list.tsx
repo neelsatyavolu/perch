@@ -59,7 +59,6 @@ export function ChatList({ chats, selected, onSelect, onNew, onSettings, now = D
           Settings
         </button>
       )}
-      <span class="lbl">Chats</span>
       {shown.length === 0 && <p class="empty-note">{query.trim() ? "No chats match" : "No chats yet"}</p>}
       {shown.map((c) => (
         <button

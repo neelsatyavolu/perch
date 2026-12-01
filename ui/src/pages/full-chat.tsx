@@ -192,20 +192,19 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
               {view.chat?.title ?? "New chat"}
             </button>
           )}
-          {view.chat && !editing && (
-            <button type="button" class="ib" aria-label="Rename" title="Rename" onClick={() => setEditing(true)}>
-              <Icon name="pen" />
-            </button>
-          )}
           {view.chat && (
             <Menu
               label="More"
               choices={[
+                { value: "rename", label: "Rename" },
                 { value: "pin", label: summary?.pinned ? "Unpin chat" : "Pin chat" },
+                ...(view.chat.messages.length ? [{ value: "export", label: "Export as Markdown" }] : []),
                 { value: "delete", label: "Delete chat" },
               ]}
               selected={[]}
-              onPick={(c) => (c.value === "pin" ? void chat.run(togglePin) : setConfirmDelete(true))}
+              onPick={(c) =>
+                c.value === "rename" ? setEditing(true) : c.value === "pin" ? void chat.run(togglePin) : c.value === "export" ? void chat.run(exportChat) : setConfirmDelete(true)
+              }
             >
               <Icon name="more" />
             </Menu>
@@ -213,13 +212,7 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
           <PerchDot status={status} title={STATE_WORDS[status]} />
           {status !== "idle" && <span class="state">{STATE_WORDS[status]}</span>}
           <span class="grow" />
-          {/* Both show only when there is something to act on, as in Aside. */}
-          {view.chat?.messages.length ? (
-            <button type="button" class="btn small quiet" onClick={() => void chat.run(exportChat)} title="Save this chat as a Markdown file">
-              <Icon name="download" />
-              Export
-            </button>
-          ) : null}
+          {/* Shows only when there is something to open, as in Aside. */}
           {view.artifacts.length > 0 && (
             <button type="button" class="ib" aria-label="Outputs" title={outputs ? "Hide files" : "Files Perch made"} aria-pressed={outputs} onClick={() => setOutputs(!outputs)}>
               <Icon name="files" />

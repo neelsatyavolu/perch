@@ -42,7 +42,7 @@ export function StepList({ steps, notes = [], live = false }: { steps: StepItem[
       {steps.map((s, i) => (
         <Fragment key={i}>
           {notes[i] && (
-            <li class="note">
+            <li class={live && i === steps.length - 1 ? "note latest" : "note"}>
               <Markdown text={notes[i]} />
             </li>
           )}
@@ -156,7 +156,8 @@ export function dayLabel(iso: string, now = Date.now()): string {
       : dayKey(d) === dayKey(yesterday)
         ? "Yesterday"
         : d.toLocaleDateString(undefined, { month: "short", day: "numeric", ...(d.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }) });
-  return `${day} ${time(iso)}`;
+  // The time is on each message's hover row; the divider names the day only.
+  return day;
 }
 
 /** True when `iso` falls on a different calendar day from `prev` (or there is no `prev`). */
@@ -275,10 +276,9 @@ export function LiveRun({ text, steps: raw, marks, waiting, since }: { text: str
   const hidden = all ? 0 : Math.max(0, steps.length - LIVE_STEPS);
   return (
     <div class="reply live">
-      {/* While an approval card is up it is the only status. */}
+      {/* While an approval card is up it is the only status. The perch dot is in the header only. */}
       {!waiting && (
         <div class="work" role="status">
-          <span class="dot live" aria-hidden="true" />
           <span>Working for {elapsed(now - start.current)}</span>
         </div>
       )}
@@ -297,7 +297,8 @@ export function LiveRun({ text, steps: raw, marks, waiting, since }: { text: str
           </div>
         )
       )}
-      <LiveText key={steps.length} text={tail} />
+      {/* With a card waiting, what the agent said shows whole at once, never half typed above the decision. */}
+      {waiting ? tail.trim() && <Markdown text={tail} /> : <LiveText key={steps.length} text={tail} />}
     </div>
   );
 }

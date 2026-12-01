@@ -179,6 +179,9 @@ export class SessionManager {
     const id = session.ctx?.tab && !session.ctx.tab.closed ? session.ctx.tab.id : ids[ids.length - 1];
     if (!id) throw new Error(`"${session.label}" has no open tabs`);
     if (session.asleep) await this.wake(session);
+    // An agent tab lives in Perch's hidden window, which never shows: it moves into the user's
+    // window first (as picking it from the Agent Tabs button does), then comes forward there.
+    if (browser.agentTabs) await browser.conn.send("Perch.showAgentTab", { targetId: id }).catch(() => undefined);
     await browser.conn.send("Target.activateTarget", { targetId: id });
     return id;
   }

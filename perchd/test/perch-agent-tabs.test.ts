@@ -87,3 +87,49 @@ test.skipIf(!executable)("an agent tab shown in the user's window goes back when
     profile.cleanup();
   }
 }, 90_000);
+
+test.skipIf(!executable)("a popup an agent tab opens becomes another agent tab, never a window of its own", async () => {
+  const site = startFixtures();
+  const profile = tempProfile();
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const userTabs = async () => (await launched.conn.send<{ tabs: { url: string }[] }>("Perch.getTabs")).tabs.map((t) => t.url);
+  try {
+    const browser = await Browser.adopt(launched.conn);
+    const ctx = await newToolContext(browser);
+    await runTool(ctx, call("navigate", { url: site.url("/results.html") }));
+    const before = (await browser.tabs()).length;
+    await ctx.tab!.send("Runtime.evaluate", { expression: `window.open(${JSON.stringify(site.url("/mail.html"))}, "signin", "popup,width=400,height=500"); true`, userGesture: true });
+    let pages = await browser.tabs();
+    for (let i = 0; i < 40 && pages.length === before; i++) await Bun.sleep(50), (pages = await browser.tabs());
+    expect(pages.some((t) => t.url.includes("mail"))).toBe(true);
+    expect((await userTabs()).some((u) => u.includes("mail"))).toBe(false);
+    const { windowId } = await launched.conn.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId: pages.find((t) => t.url.includes("mail"))!.id });
+    const { windowId: agentWindow } = await launched.conn.send<{ windowId: number }>("Browser.getWindowForTarget", { targetId: ctx.tab!.id });
+    expect(windowId).toBe(agentWindow);
+  } finally {
+    await launched.close();
+    site.stop();
+    profile.cleanup();
+  }
+}, 90_000);
+
+test.skipIf(!executable)("perch focus moves an agent tab into the user's window rather than showing the hidden one", async () => {
+  const site = startFixtures();
+  const profile = tempProfile();
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const userTabs = async () => (await launched.conn.send<{ tabs: { url: string }[] }>("Perch.getTabs")).tabs.map((t) => t.url);
+  try {
+    const browser = await Browser.adopt(launched.conn);
+    await launched.conn.send("Target.createTarget", { url: site.url("/results.html") });
+    const ctx = await newToolContext(browser);
+    await runTool(ctx, call("navigate", { url: site.url("/mail.html") }));
+    expect((await userTabs()).some((u) => u.includes("mail"))).toBe(false);
+    // No besideTargetId: the tab goes into the user's most recent window.
+    await launched.conn.send("Perch.showAgentTab", { targetId: ctx.tab!.id });
+    expect((await userTabs()).some((u) => u.includes("mail"))).toBe(true);
+  } finally {
+    await launched.close();
+    site.stop();
+    profile.cleanup();
+  }
+}, 90_000);

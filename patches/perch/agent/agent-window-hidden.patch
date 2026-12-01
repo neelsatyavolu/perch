@@ -1,0 +1,86 @@
+Perch: the hidden window agents work in is never shown or activated, and its popups and new windows open as agent tabs there.
+diff --git a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+index 3c3aaff4f9..92e26e57f3 100644
+--- a/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
++++ b/chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.cc
+@@ -4,6 +4,8 @@
+ 
+ #include "chrome/browser/ui/browser_web_contents_delegate/browser_web_contents_delegate.h"
+ 
++#include "chrome/browser/perch/agent/agent_tabs.h"
++
+ #include "base/check_deref.h"
+ #include "base/feature_list.h"
+ #include "base/metrics/histogram_macros.h"
+@@ -608,6 +610,13 @@ content::WebContents* BrowserWebContentsDelegate::OpenURLFromTab(
+   if (params.user_gesture) {
+     nav_params.window_action = NavigateParams::WindowAction::kShowWindow;
+   }
++  // Perch: a page in the hidden agent window opens new windows as agent tabs
++  // there, so nothing an agent does pops up on screen.
++  if (perch::IsAgentWindow(&*browser_) &&
++      (nav_params.disposition == WindowOpenDisposition::kNewPopup ||
++       nav_params.disposition == WindowOpenDisposition::kNewWindow)) {
++    nav_params.disposition = WindowOpenDisposition::kNewForegroundTab;
++  }
+   bool is_popup =
+       source && blocked_content::ConsiderForPopupBlocking(params.disposition);
+   auto popup_delegate =
+@@ -743,6 +752,14 @@ content::WebContents* BrowserWebContentsDelegate::AddNewContents(
+   }
+ #endif
+ 
++  // Perch: popups and new windows from the hidden agent window open as agent
++  // tabs there (window.opener still works), never as windows on screen.
++  if (perch::IsAgentWindow(&*browser_) &&
++      (disposition == WindowOpenDisposition::kNewPopup ||
++       disposition == WindowOpenDisposition::kNewWindow)) {
++    disposition = WindowOpenDisposition::kNewForegroundTab;
++  }
++
+   // At this point the |new_contents| is beyond the popup blocker, but we use
+   // the same logic for determining if the popup tracker needs to be attached.
+   if (source && blocked_content::ConsiderForPopupBlocking(disposition)) {
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 6ba43e300d..277580cf86 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -55,6 +55,7 @@
+ #include "chrome/browser/feature_engagement/tracker_factory.h"
+ #include "chrome/browser/glic/public/features.h"
+ #include "chrome/browser/headless/headless_mode_util.h"
++#include "chrome/browser/perch/agent/agent_tabs.h"
+ #include "chrome/browser/perch/hide_chrome/hide_chrome.h"
+ #include "chrome/browser/platform_util.h"
+ #include "chrome/browser/profiles/profile.h"
+@@ -1619,6 +1620,10 @@ void BrowserView::Show() {
+   if (browser_widget_->IsClosed()) {
+     return;
+   }
++  // Perch: the window agents work in stays hidden, whatever asks to show it.
++  if (perch::IsAgentWindow(browser())) {
++    return;
++  }
+ 
+   if (auto* manager = InitialWebUIManager::From(browser())) {
+     if (manager->RequestDeferShow(base::BindOnce(
+@@ -1680,6 +1685,9 @@ void BrowserView::Show() {
+ }
+ 
+ void BrowserView::ShowInactive() {
++  if (perch::IsAgentWindow(browser())) {
++    return;
++  }
+   if (!browser_widget_->IsVisible()) {
+     browser_widget_->ShowInactive();
+   }
+@@ -1718,6 +1726,9 @@ void BrowserView::Close() {
+ }
+ 
+ void BrowserView::Activate() {
++  if (perch::IsAgentWindow(browser())) {
++    return;
++  }
+   if (browser_widget_->IsClosed()) {
+     // Since the activation is asynchronous, it's possible that the browser has
+     // been closed before the activation is ready, in this case, we don't have

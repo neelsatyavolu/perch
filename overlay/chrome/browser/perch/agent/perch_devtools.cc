@@ -316,18 +316,50 @@ Reply AdoptAgentTab(const base::DictValue& params) {
 // Shows an agent tab in the window of another tab (`besideTargetId`), as
 // picking it from the Agent Tabs list does: it goes back when the user
 // switches away.
+// The user's most recently used normal window for `profile`, never an agent
+// window. Null when the user has none open. Activation order is the point
+// here: the tab goes where the user last was.
+BrowserWindowInterface* LastUserWindow(Profile* profile) {
+  BrowserWindowInterface* found = nullptr;
+  ForEachCurrentBrowserWindowInterfaceOrderedByActivation(
+      [&](BrowserWindowInterface* browser) {
+        if (browser->GetType() == BrowserWindowInterface::TYPE_NORMAL &&
+            browser->GetProfile() == profile && !IsAgentWindow(browser) &&
+            !browser->IsDeleteScheduled()) {
+          found = browser;
+          return false;
+        }
+        return true;
+      });
+  return found;
+}
+
+// Moves an agent tab into the user's window: beside `besideTargetId` when
+// given, else into the user's most recently used window. The agent window
+// itself is never shown.
 Reply ShowAgentTabCommand(const base::DictValue& params) {
   const std::string* id = params.FindString("targetId");
-  const std::string* beside = params.FindString("besideTargetId");
-  if (!id || !beside) {
-    return Fail(kInvalidParams, "targetId and besideTargetId are required");
+  if (!id) {
+    return Fail(kInvalidParams, "targetId is required");
   }
   tabs::TabInterface* tab = TabFor(*id);
-  tabs::TabInterface* anchor = TabFor(*beside);
-  if (!tab || !anchor) {
+  if (!tab) {
     return Fail(kServerError, "No tab with that target id");
   }
-  ShowAgentTab(tab, anchor->GetBrowserWindowInterface());
+  BrowserWindowInterface* into = nullptr;
+  if (const std::string* beside = params.FindString("besideTargetId")) {
+    tabs::TabInterface* anchor = TabFor(*beside);
+    if (!anchor) {
+      return Fail(kServerError, "No tab with that target id");
+    }
+    into = anchor->GetBrowserWindowInterface();
+  } else {
+    into = LastUserWindow(tab->GetBrowserWindowInterface()->GetProfile());
+  }
+  if (!into) {
+    return Fail(kServerError, "No browser window is open");
+  }
+  ShowAgentTab(tab, into);
   return Ok();
 }
 

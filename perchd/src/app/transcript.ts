@@ -108,7 +108,7 @@ function tabContext(input: TaskInput): string {
   if (current) {
     parts.push(
       input.inTab
-        ? `The user is looking at this tab, and you are already in it: read and act on it directly instead of opening it again.\n${line(current)}`
+        ? `The user is looking at this tab, and you are already in it: read and act on it directly instead of opening it again. To look something up elsewhere (a search, another site), use open_tab, so this page stays as the user left it.\n${line(current)}`
         : `The user is looking at this tab, which you may open and use:\n${line(current)}`,
     );
   }

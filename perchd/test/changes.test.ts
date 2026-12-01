@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { newToolContext, runTool, UNCHANGED } from "../src/agent/tools";
+import { RELOADED } from "../src/agent/changes";
 import { setup } from "./helpers";
 
 let env: Awaited<ReturnType<typeof setup>>;
@@ -111,5 +112,19 @@ test("a link that opens a new tab is followed into that tab", async () => {
   expect(ctx.tab).not.toBe(first);
   expect(ctx.owned).toContain(ctx.tab!);
   expect(result.content).not.toContain(UNCHANGED);
+  await ctx.close();
+}, 30_000);
+
+test("a click in a text field, or a save that reloads the same page, is not called unchanged", async () => {
+  const ctx = await newToolContext(env.browser);
+  const opened = await runTool(ctx, call("navigate", { url: env.site.url("/reload.html") }));
+  const field = await runTool(ctx, call("click", { ref: refIn(opened.content, 'textbox "Custom CSS"') }));
+  expect(field.content).not.toContain(UNCHANGED);
+  const saved = await runTool(ctx, call("click", { ref: refIn(opened.content, 'button "Save all"') }));
+  expect(saved.content).not.toContain(UNCHANGED);
+  expect(saved.content).toContain(RELOADED);
+  const now = await runTool(ctx, call("snapshot"));
+  const dead = await runTool(ctx, call("click", { ref: refIn(now.content, 'button "Does nothing"') }));
+  expect(dead.content).toContain(UNCHANGED);
   await ctx.close();
 }, 30_000);

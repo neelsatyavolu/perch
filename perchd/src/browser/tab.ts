@@ -59,6 +59,8 @@ export class Tab {
   private navigationPending = false;
   private readonly unsubscribe: (() => void)[] = [];
   private loading = false;
+  /** How many documents the main frame has committed, to tell a reload from a page that stayed (a download or a 204 commits none). */
+  documentLoads = 0;
   /** The page's data requests still open: request id → when it started. */
   private readonly requests = new Map<string, number>();
   /** Cross-site iframes run in their own process and session: frame id → session id. */
@@ -111,6 +113,9 @@ export class Tab {
     });
     listen("Page.frameStartedLoading", (p: { frameId: string }, sid) => {
       if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [true, false];
+    });
+    listen("Page.frameNavigated", (p: { frame: { id: string; parentId?: string } }, sid) => {
+      if (sid === session && !p.frame.parentId && main(p.frame.id)) this.documentLoads++;
     });
     listen("Page.frameStoppedLoading", (p: { frameId: string }, sid) => {
       if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [false, false];

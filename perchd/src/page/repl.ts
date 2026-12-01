@@ -47,6 +47,50 @@ const LOCK_DOWN = `(() => {
     else if ('selected' in state) [...el.options].forEach((o, i) => sets.selected.call(o, Boolean(state.selected[i])));
     else if ('value' in state) (el.tagName === 'TEXTAREA' ? sets.area : sets.input).call(el, state.value);
   };
+  // The copy is never drawn, and the browser's innerText of an undrawn page is its raw text: no
+  // line breaks between blocks, with script and style text mixed in. This gives the text as a
+  // drawn page reads instead: a line per block, tabs between table cells, no script or style.
+  const SKIP = new Set(['SCRIPT', 'STYLE', 'NOSCRIPT', 'TEMPLATE', 'HEAD', 'TITLE', 'META', 'LINK', 'IFRAME', 'OBJECT', 'svg']);
+  const BLOCK = new Set(['ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'BODY', 'CAPTION', 'DD', 'DETAILS', 'DIALOG', 'DIV', 'DL', 'DT', 'FIELDSET', 'FIGCAPTION', 'FIGURE', 'FOOTER', 'FORM', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'HEADER', 'HR', 'LEGEND', 'LI', 'MAIN', 'NAV', 'OL', 'OPTION', 'PRE', 'SECTION', 'SUMMARY', 'TABLE', 'TR', 'UL']);
+  const shown = (el) => !el.hidden && !/display\\s*:\\s*none/i.test(el.getAttribute('style') || '');
+  window.__perchText = function () {
+    const out = [];
+    const walk = (node, pre) => {
+      if (node.nodeType === 3) { out.push({ text: pre ? node.data : node.data.replace(/[ \\t\\n\\r\\f]+/g, ' '), pre }); return; }
+      if (node.nodeType !== 1 || SKIP.has(node.tagName) || !shown(node)) return;
+      const tag = node.tagName;
+      if (tag === 'BR') { out.push({ text: '\\n', pre: true }); return; }
+      if ((tag === 'TD' || tag === 'TH') && node.previousElementSibling) out.push({ text: '\\t', pre: true });
+      const breaks = tag === 'P' ? 2 : BLOCK.has(tag) ? 1 : 0;
+      if (breaks) out.push(breaks);
+      for (const child of node.childNodes) walk(child, pre || tag === 'PRE' || tag === 'TEXTAREA');
+      if (breaks) out.push(breaks);
+    };
+    for (const child of this.childNodes) walk(child, this.tagName === 'PRE');
+    // Pieces are joined once at the end; only the last one is ever looked at or trimmed, so a
+    // long listing costs time in proportion to its length.
+    const parts = [];
+    let lines = 0;
+    for (const item of out) {
+      if (typeof item === 'number') { lines = Math.max(lines, item); continue; }
+      let t = item.text;
+      const last = parts.length ? parts[parts.length - 1] : '';
+      if (!item.pre && (!parts.length || lines || /[ \\n\\t]$/.test(last))) t = t.replace(/^ +/, '');
+      if (!t) continue;
+      if (lines && parts.length) {
+        parts[parts.length - 1] = last.replace(/ +$/, '');
+        parts.push('\\n'.repeat(lines));
+      }
+      lines = 0;
+      parts.push(t);
+    }
+    if (parts.length) parts[parts.length - 1] = parts[parts.length - 1].replace(/ +$/, '');
+    return parts.join('');
+  };
+  for (const n of ['innerText', 'outerText']) {
+    const d = Object.getOwnPropertyDescriptor(HTMLElement.prototype, n);
+    if (d) Object.defineProperty(HTMLElement.prototype, n, { get: window.__perchText, set: d.set, configurable: true });
+  }
   const fail = function () { throw new Error(msg); };
   const block = (proto, names) => names.forEach((n) => { if (proto && n in proto) Object.defineProperty(proto, n, { value: fail, configurable: true, writable: true }); });
   const blockSet = (proto, names) => names.forEach((n) => {

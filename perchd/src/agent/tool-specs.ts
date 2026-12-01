@@ -80,7 +80,7 @@ function takes(name: string, schema: { properties: Record<string, Prop> }): stri
 /** Returns a plain error for the model, or null when the arguments fit the tool's schema. */
 export function validate(name: string, args: Record<string, unknown>): string | null {
   const tool = BY_NAME.get(name);
-  if (!tool) return `unknown tool "${name}"`;
+  if (!tool) return name === "js" ? `unknown tool "js": js() works only inside script. To run code on the page by itself, use repl` : `unknown tool "${name}"`;
   if ("__unparsed" in args) return `the arguments for "${name}" were not valid JSON`;
   const schema = tool.parameters as { properties: Record<string, Prop>; required: string[] };
   for (const key of schema.required) if (args[key] === undefined || args[key] === null) return `missing argument "${key}"${takes(name, schema)}`;

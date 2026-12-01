@@ -37,6 +37,7 @@ test("repl and script's js() say they read a copy of the page, and where live st
 test("bad calls come back as plain errors", async () => {
   const ctx = await newToolContext(env.browser);
   expect(await runTool(ctx, call("fly"))).toMatchObject({ isError: true, content: 'unknown tool "fly"' });
+  expect(await runTool(ctx, call("js", { code: "1" }))).toMatchObject({ isError: true, content: 'unknown tool "js": js() works only inside script. To run code on the page by itself, use repl' });
   expect(await runTool(ctx, call("click"))).toMatchObject({ isError: true, content: 'missing argument "ref"; click takes ref, confirm' });
   expect(await runTool(ctx, call("scroll", { direction: "down" }))).toMatchObject({ isError: true, content: 'unexpected argument "direction"; scroll takes dy (pixels, negative is up), ref' });
   expect(await runTool(ctx, call("click", { ref: 12 }))).toMatchObject({ isError: true, content: 'argument "ref" must be a string' });

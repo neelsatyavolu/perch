@@ -404,6 +404,7 @@ test("a side chat task works in the user's tab, by the target the browser report
   const input = inputs[inputs.length - 1]!;
   expect(input.tab?.targetId).toBe("A1B2C3");
   expect(input.task).toContain("you are already in it");
+  expect(input.task).toContain("To look something up elsewhere (a search, another site), use open_tab");
   const stored = (await (await api(`/api/chats/${chat.id}`)).json()) as { chat: Chat } | Chat;
   const messages = ("chat" in stored ? stored.chat : stored).messages;
   expect(messages.at(-1)?.context).toEqual({ id: "t50", windowId: "w9", title: "Cart", url: "https://shop.example/cart" });

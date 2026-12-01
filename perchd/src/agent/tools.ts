@@ -184,9 +184,9 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
   if (popup) return { content: `${[result.note, ...tab.takeDialogNotes()].join("\n")}\n${popup}` };
   const before = ctx.lastSnapshot.get(tab);
   const beforeUrl = shownUrl.get(tab);
-  const watch = EXPECT_CHANGE.has(action) && before !== undefined;
+  const watch = EXPECT_CHANGE.has(action) && before !== undefined && !focusClicks.has(tab);
   let view = await page(ctx, tab);
-  const compare = () => changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl: shownUrl.get(tab) === beforeUrl });
+  const compare = () => changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl: shownUrl.get(tab) === beforeUrl, reloaded: tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads) });
   let change = watch ? compare() : { unchanged: false, text: "" };
   // In a script (ctx.quiet) the second look is skipped: a cell committed with Enter changes little
   // and would wait every time, and the script checks the page itself when it matters.
@@ -238,6 +238,10 @@ async function readDocument(ctx: ToolContext, url: string, from: number, page?: 
 
 /** When each tab's current action started, to tell its own new tabs from older ones. */
 const actionStarted = new WeakMap<Tab, number>();
+/** Tabs whose current action is a click into a text field, which needn't change the page. */
+const focusClicks = new WeakSet<Tab>();
+/** How many documents each tab had loaded when its current action started, to tell a reload. */
+const loadsAtStart = new WeakMap<Tab, number>();
 
 /** A tab the action opened (a link with target=_blank, window.open) becomes the current tab. */
 async function followPopup(ctx: ToolContext, tab: Tab): Promise<string | null> {
@@ -485,6 +489,8 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   // Script errors and new tabs are reported for the action that caused them, not for earlier ones.
   tab.takePageErrors();
   actionStarted.set(tab, Date.now());
+  loadsAtStart.set(tab, tab.documentLoads);
+  focusClicks.delete(tab);
   switch (call.name) {
     case "navigate": {
       const note = await openPage(tab, normalizeUrl(a.url));
@@ -497,6 +503,9 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       return { content: foundText(await find(tab, opts), opts) };
     }
     case "click": {
+      // Clicking a text field only puts the cursor in it: the click takes its usual path, but an
+      // unchanged page is not reported as a click that did nothing.
+      if (/^(textbox|searchbox)$/.test(describeTarget(ctx, call)?.role ?? "")) focusClicks.add(tab);
       if (!a.confirm) return withPage(ctx, tab, await click(tab, refs, a.ref), "click");
       // OK goes only to the dialog the approval named: the one Perch cancelled last, or any when none was seen.
       tab.expectConfirm(tab.lastCancelled);

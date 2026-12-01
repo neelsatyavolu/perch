@@ -31,7 +31,7 @@ export function systemPrompt(opts: { mode: Mode; now: Date; finish?: Finish; web
     "- Questions about what will happen (will a flight leave on time, will there be traffic) still get a direct answer: your judgement from what pages show now (live status, delays, the usual pattern at that time), and how sure you are.",
     "- Read before you operate. For information (a flight's status, a drive time, a price, a fact), search and read the pages that state it. Work a site's controls (date and time pickers, map options, filters) only when the answer needs them, not to refine what a page already says.",
     "- Use the site the task names. If it asks for a map, route or listing on a site, open that page rather than building a link you never visit.",
-    "- When a list or search page lacks something the task asks for (prices, counts, dates, details), open the detail pages to find it.",
+    "- When a list or search page lacks something the task asks for (prices, counts, dates, details), open the detail pages or the item's own details (Show details, More, an expand button) to find it. Never tell the user to open them to check: open them yourself.",
     "- Judge by the thing the task names. If it says \"brainstorming\", find where the site shows brainstorming (a field, tab, column or document with that name) and use that, not a different score or status that seems related. If the site has no such thing and you use a stand-in, say which one in your answer.",
     "- When a task applies to every item that meets a condition (each group, order or student), check the condition on every item, usually on each item's own page, not just the first one or a summary. Before you conclude that no item needs action, make sure you checked them all.",
     opts.webSearch

@@ -143,3 +143,4 @@ perch/shell/tab-row-centre.patch
 perch/shell/bubble-glass-fills.patch
 perch/agent/native-task-notifications.patch
 perch/agent/agent-window-hidden.patch
+perch/shell/dock-icon-downloads.patch

@@ -16,6 +16,8 @@
 #include "base/files/file_util.h"
 #include "base/path_service.h"
 #include "base/strings/sys_string_conversions.h"
+#include "chrome/common/chrome_paths.h"
+#include "chrome/common/chrome_paths_internal.h"
 #include "ui/base/resource/resource_bundle.h"
 #include "ui/gfx/font_list.h"
 
@@ -28,6 +30,20 @@ bool g_mono = false;
 // Shared with helpers/docktile/PerchDockTile.m.
 NSString* const kDockIconKey = @"PerchDockIcon";
 NSString* const kDockIconChanged = @"co.xanom.perch.DockIconChanged";
+// The picked icon's image name. Chromium's Dock tile view (cocoa/dock_icon.mm),
+// which takes over the tile once a download starts, draws it.
+NSString* const kDockIconImageName = @"PerchDockIcon";
+
+// Whether this run uses Perch's own profile folder. Development builds, tests
+// and benchmarks run with another --user-data-dir under the same bundle ID,
+// and must not overwrite the icon the user picked.
+bool UsesDefaultUserDataDir() {
+  base::FilePath current;
+  base::FilePath standard;
+  return base::PathService::Get(chrome::DIR_USER_DATA, &current) &&
+         chrome::GetDefaultUserDataDirectory(&standard) &&
+         current == standard;
+}
 
 base::FilePath FontsDir() {
   base::FilePath bundled = base::apple::FrameworkBundlePath()
@@ -104,9 +120,16 @@ void SetPerchDockIcon(const std::string& icon) {
         initWithContentsOfFile:base::apple::FilePathToNSString(png)];
   }
   // Nil puts back the app's own icon.
+  [[NSImage imageNamed:kDockIconImageName] setName:nil];
+  [image setName:kDockIconImageName];
   NSApp.applicationIconImage = image;
+  // A tile with a content view (the download badge) draws only when asked.
+  [NSApp.dockTile display];
   // Saved for the next launch and for the Dock tile plug-in
   // (helpers/docktile), which shows it while Perch is closed or starting.
+  if (!UsesDefaultUserDataDir()) {
+    return;
+  }
   NSString* saved = base::SysUTF8ToNSString(want);
   NSUserDefaults* defaults = NSUserDefaults.standardUserDefaults;
   if (![[defaults stringForKey:kDockIconKey] isEqualToString:saved]) {

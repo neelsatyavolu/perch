@@ -1,0 +1,19 @@
+Perch: the Dock tile Chromium draws once a download starts shows the icon picked in Settings, not the app's own.
+diff --git a/chrome/browser/ui/cocoa/dock_icon.mm b/chrome/browser/ui/cocoa/dock_icon.mm
+index 4813226a96..2789ae1011 100644
+--- a/chrome/browser/ui/cocoa/dock_icon.mm
++++ b/chrome/browser/ui/cocoa/dock_icon.mm
+@@ -73,7 +73,12 @@ constexpr struct {
+   //
+   // Therefore, use [NSImage imageNamed:NSImageNameApplicationIcon].
+ 
+-  NSImage* appIcon = [NSImage imageNamed:NSImageNameApplicationIcon];
++  // Perch: the icon picked in Settings › Appearance, registered under this
++  // name by perch::SetPerchDockIcon, else the app's own.
++  NSImage* appIcon = [NSImage imageNamed:@"PerchDockIcon"];
++  if (!appIcon) {
++    appIcon = [NSImage imageNamed:NSImageNameApplicationIcon];
++  }
+   [appIcon drawInRect:self.bounds
+              fromRect:NSZeroRect
+             operation:NSCompositingOperationSourceOver

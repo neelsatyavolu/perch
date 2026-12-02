@@ -1,12 +1,12 @@
 /** The service worker: applies settings, answers validated messages, and runs menus and commands. */
 
 import { parseContentMessage, parsePageMessage, senderOrigin, type ContentMessage, type PageMessage } from "../shared/messages";
-import { SETTINGS_KEY, cachedSettings, forgetCachedSettings, isSiteOff } from "../shared/settings";
+import { SETTINGS_KEY, cachedSettings, forgetCachedSettings, isSiteOff, loadSettings, saveSettings, withSiteProtection } from "../shared/settings";
 import { fillCodeInFrame, type FillResult } from "../totp/fill-code";
 import { createMenus, onCommand, onMenuClick, toggleReader } from "./menus";
 import { fetchPreview } from "./preview";
 import { hideOnCommit } from "./cosmetic";
-import { blockerState, isCaveatlyAsking } from "./caveatly";
+import { blockerState, caveatlySiteOff, isCaveatlyAsking } from "./caveatly";
 import { applySettings } from "./protection";
 import { fullPageScreenshot } from "./screenshot";
 import { forgetTab, recordBanner, tabState } from "./tabstate";
@@ -31,8 +31,23 @@ chrome.storage.onChanged.addListener((changes, area) => {
   void cachedSettings().then(applySettings).catch(report);
 });
 
-// Caveatly, starting up, asks for Perch's blocker switch and the sites it's off for.
+// Caveatly, starting up, asks for Perch's blocker switch and the sites it's off for. Its popup's
+// per-site pause changes Perch's list, like the panel's protections switch, and gets the new state.
 chrome.runtime.onMessageExternal.addListener((raw, sender, reply) => {
+  const siteOff = caveatlySiteOff(raw, sender);
+  if (siteOff) {
+    void loadSettings()
+      .then(async (current) => {
+        const next = withSiteProtection(current, siteOff.host, !siteOff.off);
+        await saveSettings(next);
+        reply(blockerState(next));
+      })
+      .catch((error: unknown) => {
+        report(error);
+        reply({ error: "Perch couldn't save the change." });
+      });
+    return true;
+  }
   if (!isCaveatlyAsking(raw, sender)) return false;
   void cachedSettings().then((s) => reply(blockerState(s))).catch(report);
   return true;

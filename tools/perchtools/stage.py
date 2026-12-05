@@ -123,10 +123,24 @@ def apply_edits(root: Path, edits: Sequence[Mapping[str, str]]) -> None:
         file.write_text(text.replace(edit["find"], edit["replace"]))
 
 
+def contents_hash(folder: Path) -> str:
+    """SHA-256 over every file but manifest.json, by relative path."""
+    digest = hashlib.sha256()
+    for file in sorted(p for p in folder.rglob("*") if p.is_file() and p != folder / "manifest.json"):
+        data = file.read_bytes()
+        digest.update(f"{file.relative_to(folder).as_posix()}\0{len(data)}\0".encode())
+        digest.update(data)
+    return digest.hexdigest()[:16]
+
+
 def write_manifest(folder: Path, b: Bundled) -> None:
     path = folder / "manifest.json"
     manifest = json.loads(path.read_text())
     manifest.pop("update_url", None)
+    # The browser replaces a user's copy of a built-in extension only when its manifest.json
+    # changes (perch_component_extensions.cc), and Perch's own stays at one version between
+    # releases, so the manifest carries a hash of everything else in the extension.
+    manifest["perch_contents"] = contents_hash(folder)
     manifest.update(b.manifest)
     manifest["key"] = b.key
     if b.disable_rulesets:

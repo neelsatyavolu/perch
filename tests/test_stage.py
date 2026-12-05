@@ -56,6 +56,24 @@ def test_write_manifest_leaves_incognito_alone_when_allowed(tmp_path: Path):
     assert "incognito" not in json.loads((tmp_path / "manifest.json").read_text())
 
 
+def _stamp_after(folder: Path, files: dict[str, str]) -> str:
+    for name, text in files.items():
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(text)
+    (folder / "manifest.json").write_text(json.dumps({"name": "D", "version": "0.1.0"}))
+    write_manifest(folder, Bundled.from_json(_entry(source="x")))
+    return json.loads((folder / "manifest.json").read_text())["perch_contents"]
+
+
+def test_write_manifest_stamps_the_contents_so_a_changed_extension_replaces_the_users_copy(tmp_path: Path):
+    # The browser only refreshes its copy of a built-in extension when manifest.json changes
+    # (perch_component_extensions.cc), and the version stays 0.1.0 between releases.
+    first = _stamp_after(tmp_path / "a", {"background/index.js": "one", "icon.png": "x"})
+    assert first == _stamp_after(tmp_path / "b", {"background/index.js": "one", "icon.png": "x"})
+    assert first != _stamp_after(tmp_path / "c", {"background/index.js": "two", "icon.png": "x"})
+    assert first != _stamp_after(tmp_path / "d", {"background/other.js": "one", "icon.png": "x"})
+
+
 def test_stage_builds_a_local_extension_and_copies_its_dist(tmp_path: Path):
     repo = tmp_path / "repo"
     (repo / "ext").mkdir(parents=True)

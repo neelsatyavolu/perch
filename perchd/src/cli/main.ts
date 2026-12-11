@@ -36,6 +36,7 @@ Browser (in this terminal's own tab group, or PERCH_SESSION's; --session <name> 
   perch wait "<text>" [--timeout 10s] | wait --seconds <n>   wait for text, or a while
   perch switch <tab id>            work in another tab, by its id from perch tabs
   perch downloads                  files downloaded in the last hour, with their paths
+  perch network [<url text>] [--type Fetch] [--failed]   the requests the page made since it loaded
   perch read <url | download path> [--from n]   the text of a PDF, .docx, .pptx, .xlsx or page
   perch screenshot [-o file.jpg]   save what the tab shows
   perch repl ["<js>"] [--reset]   a JavaScript session over your tabs, like aside repl:

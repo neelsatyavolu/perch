@@ -45,7 +45,7 @@ export type Prepared =
  */
 const approvedRepeats = new WeakMap<CallPolicy["approve"], Set<string>>();
 
-const READS = new Set(["navigate", "snapshot", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "done", "repl"]);
+const READS = new Set(["navigate", "snapshot", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "done", "repl", "network"]);
 
 /** Checks and classifies a call. Calls that cannot run, or are blocked, are answered here. */
 export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Promise<Prepared> {
@@ -224,6 +224,7 @@ export function label(call: ToolCall, target: Target | undefined, site: string):
     case "type_text": return "Typed text";
     case "save_pdf": return `Saved ${site} as a PDF`;
     case "downloads": return "Checked downloads";
+    case "network": return `Checked ${site}'s requests`;
     case "read_download": return `Read ${basename(String(call.args.path))}`;
     case "repl": return `Ran a script on ${site}`;
     case "wait_for": return `Waited for "${call.args.text}"${call.args.gone ? " to go" : ""}`;

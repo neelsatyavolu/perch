@@ -18,6 +18,7 @@ import { back, click, describeRef, drag, hover, press, scroll, select, type, upl
 import { openPage } from "../page/navigation";
 import { refsFor } from "../page/refs";
 import { repl } from "../page/repl";
+import { formatNetwork } from "./network";
 import { clickAt, hoverAt, screenshot } from "../page/screenshot";
 import { snapshot } from "../page/snapshot";
 import type { PageContext, Target } from "./permissions";
@@ -571,6 +572,8 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       writeFileSync(path, Buffer.from(data, "base64"));
       return { content: `saved ${path}` };
     }
+    case "network":
+      return { content: formatNetwork(tab.requestLog(), { filter: a.filter, type: a.type, failed: a.failed }) };
     case "repl": {
       const r = await repl(tab, a.code);
       if (r.error) return { content: r.error, isError: true };

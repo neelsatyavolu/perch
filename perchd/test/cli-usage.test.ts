@@ -55,7 +55,7 @@ test("perch session --help prints every session command, not just the summary li
 });
 
 test("the new browser commands have help and check their arguments before reaching Perch", async () => {
-  for (const name of ["find", "hover", "wait", "switch", "downloads", "read"]) {
+  for (const name of ["find", "hover", "wait", "switch", "downloads", "network", "read"]) {
     const help = await perch(name, "--help");
     expect(help.code).toBe(0);
     expect(help.out).toContain(`perch ${name}`);

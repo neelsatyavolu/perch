@@ -89,6 +89,9 @@ test("find, hover, wait, switch, downloads and read work from the terminal", asy
   const id = (await perch("tabs", ...s)).out.match(/^\* ([A-F0-9]{32})/m)![1]!;
   expect((await perch("switch", ...s, id)).code).toBe(0);
   expect((await perch("downloads", ...s)).code).toBe(0);
+  const net = await perch("network", ...s, "mail.html", "--type", "Document");
+  expect(net).toMatchObject({ code: 0 });
+  expect(net.out).toMatch(/^GET 200 Document .*\/mail\.html$/m);
   // A URL goes to read_document, which reads only public addresses, so the fixture's is refused.
   const read = await perch("read", ...s, site.url("/news.html"));
   expect(read.code).toBe(1);

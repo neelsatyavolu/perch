@@ -34,7 +34,7 @@ export type EnterField = { words: string; multiline: boolean; search: boolean; s
 export type PageContext = { payment?: boolean; passwordChange?: boolean; field?: EnterField; confirm?: string | null };
 
 // A batch or script is judged action by action as it runs (agent/session.ts callTool), so the batch itself is a read.
-const READ_TOOLS = new Set(["navigate", "snapshot", "find", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "downloads", "read_download", "batch", "script", "done", "read_document"]);
+const READ_TOOLS = new Set(["navigate", "snapshot", "find", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "downloads", "read_download", "batch", "script", "done", "read_document", "network"]);
 /** Tools that load an address: a read only while the address carries no payload (carriesData). */
 const URL_TOOLS = new Set(["navigate", "open_tab", "read_document"]);
 /**

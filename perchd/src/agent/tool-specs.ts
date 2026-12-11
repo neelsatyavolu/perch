@@ -38,6 +38,11 @@ export const TOOL_SPECS: ToolSpec[] = [
   spec("repl", "Run JavaScript on a read-only copy of the page; returns JSON. The copy has no page scripts, frames or canvas, and media reads as stopped: for live state use snapshot or screenshot. Use return in multi-line code. Secrets can't be read.", { code: { type: "string" }, title }, ["code"]),
   spec("type_text", "Type text at the keyboard focus, without a ref: for editors drawn on canvas such as Google Sheets and Docs. Click the cell or spot first; press Enter or Tab after to move on.", { text: { type: "string" } }, ["text"]),
   spec("save_pdf", "Save the current page as a PDF in the user's Downloads folder. Returns its path.", { name: { type: "string", description: "File name, without .pdf" } }),
+  spec(
+    "network",
+    "List the requests the current page made since it loaded: method, status, type, size, time and URL, to find failed loads or the API a page calls. No headers or bodies.",
+    { filter: { type: "string", description: "Only URLs containing this text" }, type: { type: "string", description: "Document, Fetch, XHR, Script, Stylesheet, Image, Font or Other" }, failed: { type: "boolean", description: "Only failed requests and error statuses" } },
+  ),
   spec("downloads", "List files downloaded in the last hour (newest first), with their paths, so a download can be found, read or uploaded.", {}),
   spec("read_download", "Read a file the downloads tool lists (PDF, .pptx, .docx, .xlsx, text): its text, or with page one PDF page as an image (scans, handwriting).", { path: { type: "string" }, from, page }, ["path"]),
   spec(
@@ -53,7 +58,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       code: {
         type: "string",
         description:
-          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url), snapshot({full}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref), type(ref, text, {submit}), select(ref, value), press(key), scroll(dy), hover(ref), wait_for({text, seconds}), back(), tabs(), open_tab(url), switch_tab(id), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No network, fetch or DOM here: use js() for the page.",
+          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url), snapshot({full}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref), type(ref, text, {submit}), select(ref, value), press(key), scroll(dy), hover(ref), wait_for({text, seconds}), back(), tabs(), open_tab(url), switch_tab(id), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed}) (the page's requests, like the network tool), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
       },
       title,
     },

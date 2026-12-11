@@ -15,7 +15,7 @@ const call = (name: string, args: Record<string, unknown> = {}) => ({ id: "c", n
 
 test("every tool spec is a strict JSON Schema object", () => {
   const names = TOOL_SPECS.map((s) => s.name);
-  expect(names).toEqual(["navigate", "snapshot", "find", "click", "type", "select", "press", "scroll", "drag", "hover", "upload", "write_file", "read_document", "make_zip", "wait_for", "back", "screenshot", "click_at", "repl", "type_text", "save_pdf", "downloads", "read_download", "batch", "script", "tabs", "open_tab", "switch_tab", "done", "sign_in", "fill_card", "fill_code"]);
+  expect(names).toEqual(["navigate", "snapshot", "find", "click", "type", "select", "press", "scroll", "drag", "hover", "upload", "write_file", "read_document", "make_zip", "wait_for", "back", "screenshot", "click_at", "repl", "type_text", "save_pdf", "network", "downloads", "read_download", "batch", "script", "tabs", "open_tab", "switch_tab", "done", "sign_in", "fill_card", "fill_code"]);
   for (const spec of TOOL_SPECS) {
     const p = spec.parameters as { type: string; properties: Record<string, unknown>; required?: string[]; additionalProperties: boolean };
     expect(p.type).toBe("object");
@@ -179,6 +179,28 @@ test("the REPL says plainly that it has no network", async () => {
     expect(r.content).toContain("the REPL has no network access");
     expect(r.content).toContain("navigate");
   }
+  await ctx.close();
+});
+
+test("network lists the page's requests, filters them, and starts over on a new page", async () => {
+  const ctx = await newToolContext(env.browser);
+  await runTool(ctx, call("navigate", { url: env.site.url("/portal.html") }));
+  await runTool(ctx, call("click", { ref: (await runTool(ctx, call("find", { role: "link", name: "Eastern Part of Cities" }))).content.match(/ref=(e\d+)/)![1] }));
+  await runTool(ctx, call("wait_for", { text: "Brainstorm doc" }));
+  const all = await runTool(ctx, call("network"));
+  expect(all.isError).toBeFalsy();
+  expect(all.content).toMatch(/^GET 200 Document text\/html .*\/portal\.html$/m);
+  expect(all.content).toMatch(/^GET 200 Fetch application\/json .* \d+ ms .*\/api\/group\/1$/m);
+  const api = await runTool(ctx, call("network", { filter: "/API/" }));
+  expect(api.content).toStartWith("1 request matching (of ");
+  expect(api.content).not.toContain("portal.html");
+  expect((await runTool(ctx, call("network", { type: "fetch" }))).content).toContain("/api/group/1");
+  expect((await runTool(ctx, call("network", { failed: true }))).content).toStartWith("No requests matching");
+  await runTool(ctx, call("navigate", { url: env.site.url("/no-such-page.html") }));
+  const missing = await runTool(ctx, call("network"));
+  expect(missing.content).not.toContain("/api/group/1");
+  expect((await runTool(ctx, call("network", { failed: true }))).content).toMatch(/^GET 404 Document .*\/no-such-page\.html$/m);
+  expect(missing.content).toContain(", 1 failed");
   await ctx.close();
 });
 

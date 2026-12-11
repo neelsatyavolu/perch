@@ -34,6 +34,12 @@ test("named and trailing option arguments reach the tool", async () => {
   expect(seen.map((c) => c.args)).toEqual([{ ref: "e1", text: "hi", submit: true }, { full: true }, { dy: 400 }, { seconds: 1 }]);
 });
 
+test("network() reaches the network tool, with a URL filter first or options", async () => {
+  const seen: ToolCall[] = [];
+  await runScript(`await network("api"); await network({ type: "Fetch", failed: true });`, fake({ network: "" }, seen));
+  expect(seen.map((c) => `${c.name} ${JSON.stringify(c.args)}`)).toEqual(['network {"filter":"api"}', 'network {"type":"Fetch","failed":true}']);
+});
+
 test("a decline stops the script: later calls do not run", async () => {
   const seen: ToolCall[] = [];
   const call = async (c: ToolCall) => (seen.push(c), c.name === "click" ? { content: "The user declined this action. Do not try it again; ask or finish.", isError: true } : { content: "" });

@@ -170,6 +170,12 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     one(a.positionals, "perch downloads", 0, 0);
     return tool(io, a.options.get("--session"), "downloads", {});
   },
+  async network(argv, io) {
+    const a = parseArgs(argv, { flags: ["--failed"], options: [...SESSION, "--type"] });
+    const [filter] = one(a.positionals, "perch network [<url text>] [--type Fetch] [--failed]", 0, 1);
+    const type = a.options.get("--type");
+    return tool(io, a.options.get("--session"), "network", { ...(filter ? { filter } : {}), ...(type ? { type } : {}), failed: a.flags.has("--failed") });
+  },
   /** A link's document (read_document), or a file from perch downloads when given a path (read_download). */
   async read(argv, io) {
     const a = parseArgs(argv, { options: [...SESSION, "--from"] });

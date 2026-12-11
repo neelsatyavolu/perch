@@ -53,6 +53,7 @@ perch hover e4                      # open a menu or tooltip; it stays open for 
 perch wait "Order placed" --timeout 20s  # until the text appears · perch wait --seconds 3
 perch tabs · perch switch <tab id>  # list tabs, and work in another one
 perch downloads                     # files downloaded in the last hour, with their paths
+perch network api --failed          # the page's requests since it loaded: method, status, type, size, time, URL
 perch read https://example.com/report.pdf   # a PDF, .docx, .pptx or .xlsx, with the user's sign-in
 perch read ~/Downloads/statement.pdf        # a file perch downloads lists
 perch screenshot -o shot.jpg
@@ -66,12 +67,13 @@ perch repl '<js>'                   # a JavaScript session that keeps its variab
 - After an action that loads something slowly (search results, a payment, an upload), `wait` for the text you expect instead of sleeping and snapshotting in a loop.
 - To read a linked document, use `read` with its URL rather than opening it in a tab: it fetches it with the user's sign-in and returns its text. Long documents come back in parts; the note at the end of a part gives the `--from` for the next one.
 - When a click downloads a file, find it with `downloads` and read it with `read <path>`.
+- To see what a page loaded or why it broke (a failed API call, a 404 script), use `network`. It lists requests, with no headers or bodies; filter by URL text, `--type` (Document, Fetch, XHR, Script...) or `--failed`.
 - Use `screenshot` only when the snapshot cannot describe the page (canvas, maps, charts).
 - `tabs` marks each tab as yours, the user's or another agent's. Links that open a new tab make it current. Do not take over the user's tabs unless the task is about them.
 
 ### `perch script`
 
-Runs JavaScript that calls the browser tools in a row, so one command does what took several. Every action is still checked and approved as usual. Functions are async: `navigate(url)`, `snapshot({full})`, `click(ref)`, `type(ref, text, {submit})`, `select(ref, value)`, `press(key)`, `scroll(dy)`, `hover(ref)`, `wait_for({text, seconds})`, `back()`, `tabs()`, `open_tab(url)`, `switch_tab(id)`, `js(code)` (runs in the page, returns JSON), `sleep(s)`, `log(...)`. There is no network or file access.
+Runs JavaScript that calls the browser tools in a row, so one command does what took several. Every action is still checked and approved as usual. Functions are async: `navigate(url)`, `snapshot({full})`, `click(ref)`, `type(ref, text, {submit})`, `select(ref, value)`, `press(key)`, `scroll(dy)`, `hover(ref)`, `wait_for({text, seconds})`, `back()`, `tabs()`, `open_tab(url)`, `switch_tab(id)`, `js(code)` (runs in the page, returns JSON), `network({filter, type, failed})`, `sleep(s)`, `log(...)`. The script itself cannot fetch or read files.
 
 ```sh
 perch script '
@@ -97,7 +99,7 @@ Globals: `page`, `tabs`, `openTab(url)`, `listBrowserTabs()` (`{ targetId, title
 
 `perch skill install claude|codex|grok` adds Perch's MCP server and this skill to your agent. The MCP tools work like the commands above:
 
-- Pages: `navigate`, `open_tab`, `back`, `tabs`, `switch_tab`, `snapshot`, `find`, `screenshot`.
+- Pages: `navigate`, `open_tab`, `back`, `tabs`, `switch_tab`, `snapshot`, `find`, `screenshot`, `network` (the page's requests since it loaded).
 - Acting: `click`, `type`, `select`, `press`, `hover`, `scroll`, `drag`, `click_at` (x, y in the last screenshot), `type_text` (at the keyboard focus, for editors drawn on canvas such as Google Sheets and Docs), `upload`, `wait_for`.
 - Several steps at once: `batch` (actions you already know, such as filling a form) and `script` (with loops and checks); `repl` reads a copy of the page with JavaScript.
 - Files: `read_document` (a link's PDF, .docx, .pptx or .xlsx; `page` shows one PDF page as an image, for scans), `downloads`, `read_download`, `write_file`, `make_zip`, `save_pdf`.

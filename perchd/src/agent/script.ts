@@ -18,13 +18,13 @@ export const SCRIPT = "script";
 const FUNCTIONS: Record<string, string> = {
   navigate: "navigate", snapshot: "snapshot", find: "find", click: "click", type: "type", select: "select", press: "press",
   scroll: "scroll", hover: "hover", drag: "drag", type_text: "type_text", wait_for: "wait_for", back: "back",
-  tabs: "tabs", open_tab: "open_tab", switch_tab: "switch_tab", js: "repl",
+  tabs: "tabs", open_tab: "open_tab", switch_tab: "switch_tab", js: "repl", network: "network",
 };
 const TOOL_NAMES = new Set(Object.values(FUNCTIONS));
 /** How each function's positional arguments map onto the tool's named ones. */
 const POSITIONAL: Record<string, string[]> = {
   navigate: ["url"], find: ["role", "name"], click: ["ref"], type: ["ref", "text"], select: ["ref", "value"], press: ["key"], hover: ["ref"],
-  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"],
+  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"], network: ["filter"],
 };
 
 export type ScriptLimits = { calls: number; ms: number; cpuMs: number; memory: number; output: number; sleepS: number };

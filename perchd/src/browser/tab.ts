@@ -17,6 +17,25 @@ const BUSY_LIMIT_MS = 3_000;
 const LONG_REQUEST_MS = 4_000;
 /** Request types a page draws from: documents and its own data fetches. */
 const DATA_REQUESTS = new Set(["Document", "Fetch", "XHR"]);
+/** Requests kept per tab for the network tool; older ones are dropped. */
+const MAX_LOGGED = 300;
+
+/** One request the page made, as the network tool shows it. No headers or bodies are kept. */
+export type LoggedRequest = {
+  id: string;
+  loaderId: string;
+  method: string;
+  url: string;
+  type: string;
+  started: number;
+  status?: number;
+  mimeType?: string;
+  fromCache?: boolean;
+  bytes?: number;
+  ms?: number;
+  failed?: string;
+};
+
 /** Resolves once nothing has been added to or changed in the page for `quiet` ms, or after `limit` ms. */
 const DOM_QUIET = (quiet: number, limit: number) => `new Promise((done) => {
   let timer;
@@ -63,6 +82,8 @@ export class Tab {
   documentLoads = 0;
   /** The page's data requests still open: request id → when it started. */
   private readonly requests = new Map<string, number>();
+  /** The current page's requests, oldest first, for the network tool. */
+  private readonly log: LoggedRequest[] = [];
   /** Cross-site iframes run in their own process and session: frame id → session id. */
   readonly frameSessions = new Map<string, string>();
 
@@ -126,6 +147,7 @@ export class Tab {
     });
     listen("Network.loadingFinished", (p: { requestId: string }, sid) => void (sid === session && this.requests.delete(p.requestId)));
     listen("Network.loadingFailed", (p: { requestId: string }, sid) => void (sid === session && this.requests.delete(p.requestId)));
+    this.listenForLog(listen, session);
     const markClosed = () => {
       if (this.isClosed) return;
       this.isClosed = true;
@@ -135,6 +157,43 @@ export class Tab {
     };
     listen("Target.detachedFromTarget", (p: { sessionId: string }) => p.sessionId === session && markClosed());
     listen("Target.targetDestroyed", (p: { targetId: string }) => p.targetId === id && markClosed());
+  }
+
+  /** Keeps a short log of the main frame session's requests, cleared when a new document commits. */
+  private listenForLog(listen: (event: string, listener: Parameters<CdpConnection["on"]>[1]) => void, session: string): void {
+    const find = (id: string) => this.log.findLast((r) => r.id === id);
+    listen("Network.requestWillBeSent", (p: { requestId: string; loaderId: string; type?: string; timestamp: number; request: { method: string; url: string }; redirectResponse?: { status: number } }, sid) => {
+      if (sid !== session || p.request.url.startsWith("data:")) return;
+      // A redirect reuses the request id: the hop before it ends here, and the new address is a row of its own.
+      const hop = p.redirectResponse ? find(p.requestId) : undefined;
+      if (hop) Object.assign(hop, { status: p.redirectResponse!.status, ms: Math.round((p.timestamp - hop.started) * 1000) });
+      this.log.push({ id: p.requestId, loaderId: p.loaderId, method: p.request.method, url: p.request.url, type: p.type ?? "Other", started: p.timestamp });
+      if (this.log.length > MAX_LOGGED) this.log.splice(0, this.log.length - MAX_LOGGED);
+    });
+    listen("Network.responseReceived", (p: { requestId: string; response: { status: number; mimeType: string; fromDiskCache?: boolean; fromServiceWorker?: boolean } }, sid) => {
+      const r = sid === session ? find(p.requestId) : undefined;
+      if (!r) return;
+      Object.assign(r, { status: p.response.status, mimeType: p.response.mimeType, fromCache: Boolean(p.response.fromDiskCache || p.response.fromServiceWorker) });
+    });
+    listen("Network.loadingFinished", (p: { requestId: string; timestamp: number; encodedDataLength: number }, sid) => {
+      const r = sid === session ? find(p.requestId) : undefined;
+      if (r) Object.assign(r, { bytes: p.encodedDataLength, ms: Math.round((p.timestamp - r.started) * 1000) });
+    });
+    listen("Network.loadingFailed", (p: { requestId: string; timestamp: number; errorText: string; canceled?: boolean }, sid) => {
+      const r = sid === session ? find(p.requestId) : undefined;
+      if (r) Object.assign(r, { failed: p.canceled ? "canceled" : p.errorText, ms: Math.round((p.timestamp - r.started) * 1000) });
+    });
+    // A new page starts a new log; its own document request (whose loader it is) stays in it.
+    listen("Page.frameNavigated", (p: { frame: { id: string; parentId?: string; loaderId: string } }, sid) => {
+      if (sid !== session || p.frame.parentId || p.frame.id !== this.mainFrameId) return;
+      const kept = this.log.filter((r) => r.loaderId === p.frame.loaderId);
+      this.log.splice(0, this.log.length, ...kept);
+    });
+  }
+
+  /** The current page's requests, oldest first: copies, so callers can't change the log. */
+  requestLog(): LoggedRequest[] {
+    return this.log.map((r) => ({ ...r }));
   }
 
   static async attach(conn: CdpConnection, targetId: string): Promise<Tab> {

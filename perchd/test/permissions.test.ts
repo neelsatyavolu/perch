@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { AuditLog } from "../src/agent/audit";
-import { carriesData, classify, needsApproval, repeatKey, type Decision, type Kind, type Mode } from "../src/agent/permissions";
+import { carriesData, classify, isLocalHost, needsApproval, type Decision, type Kind, type Mode } from "../src/agent/permissions";
 
 const call = (name: string, args: Record<string, unknown> = {}) => ({ id: "c1", name, args });
 
@@ -90,7 +90,7 @@ test.each([
   // A question is an FAQ entry that opens its answer, not a command, even with a send word in it.
   [call("click", { ref: "e1" }), { role: "button", name: "WHERE SHOULD I SUBMIT MY TRANSCRIPT? \u2263" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "How do I delete my account?", expanded: false }, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Ready to submit?" }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Ready to submit?" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Can I pay later?" }, "payment"],
   // A button that opens or closes a menu only shows its items.
   [call("click", { ref: "e1" }), { role: "button", name: "Book", expanded: false }, "change"],
@@ -113,16 +113,11 @@ test("a drag is judged by its source and by what it is dropped on", () => {
   expect(classify(call("drag", { ref: "e5", dx: 0 }), undefined)).toBe("risky");
 });
 
-test("a drag by pixels lands on an element nobody identified, so it asks unless it moves a slider", () => {
-  // A message dragged by an offset onto a Trash or Delete zone must not run unasked in Guard mode.
-  const message = { role: "row", name: "Invoice from Acme" };
-  expect(classify(call("drag", { ref: "e5", dx: -600, dy: 120 }), message)).toBe("risky");
-  expect(needsApproval("guard", classify(call("drag", { ref: "e5", dx: -600, dy: 120 }), message))).toBe("ask");
+test("a drag by pixels is judged by what is dragged", () => {
+  expect(classify(call("drag", { ref: "e5", dx: -600, dy: 120 }), { role: "row", name: "Invoice from Acme" })).toBe("change");
+  expect(classify(call("drag", { ref: "e5", dx: 30, dy: 30 }), { role: "canvas", name: "" })).toBe("change");
   expect(classify(call("drag", { ref: "e5", dy: 80 }), { role: "button", name: "Buy now" })).toBe("payment");
-  // Sliders, scrollbars and splitters move along a track: there is nothing to drop onto.
   expect(classify(call("drag", { ref: "e5", dx: 40 }), { role: "slider", name: "Max price" })).toBe("change");
-  expect(classify(call("drag", { ref: "e5", dy: 200 }), { role: "scrollbar", name: "" })).toBe("change");
-  expect(classify(call("drag", { ref: "e5", dx: -80 }), { role: "separator", name: "Resize panel" })).toBe("change");
 });
 
 test.each([
@@ -227,7 +222,7 @@ test("titles, store names, carts, booking links and newsletters are not payments
   // Labels a benchmark agent was stopped on as payments.
   expect(classify(click, { role: "link", name: "The Book of Mormon" })).toBe("change");
   expect(classify(click, { role: "link", name: "Best Buy® - $100 Celebrate Balloons Gift Card" })).toBe("change");
-  expect(classify(click, { role: "button", name: "Subscribe" })).toBe("risky");
+  expect(classify(click, { role: "button", name: "Subscribe" })).toBe("change");
   // Their neighbours that are payments.
   for (const [role, name] of [
     ["button", "Place order"], ["button", "Pay $42.18"], ["button", "Buy now"], ["link", "Buy now"], ["button", "Complete purchase"],
@@ -236,7 +231,7 @@ test("titles, store names, carts, booking links and newsletters are not payments
     ["button", "Reserve"], ["button", "Book"], ["button", "Add to cart and buy now"], ["button", "Add to cart and check out"],
     ["link", "Rent The Book of Eli"], ["button", "Buy at Best Buy"], ["button", "Proceed to checkout"],
   ] as const) expect([name, classify(click, { role, name })]).toEqual([name, "payment"]);
-  for (const name of ["Send", "Post", "Delete", "Sign up", "Subscribe to our newsletter"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "risky"]);
+  for (const name of ["Send", "Post", "Delete"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "risky"]);
   // On a checkout page a cart or booking word still moves the order forward.
   expect(classify(click, { role: "button", name: "Add to order $14.99" }, { payment: true })).toBe("payment");
   expect(classify(click, { role: "link", name: "Reserve a PO Box" }, { payment: true })).toBe("payment");
@@ -289,38 +284,34 @@ test("Enter in a search, place, date or time field is a change; in a composer or
   expect(classify(enter, { role: "textbox", name: "Body" }, { field: { words: "comment-body", submit: "", search: false, multiline: false, post: false } })).toBe("risky");
   // The form's own submit button decides when Enter would press it.
   const form = (button: string, post = true) => ({ field: { words: "", submit: button, search: false, multiline: false, post } });
-  expect(classify(enter, { role: "textbox", name: "Email address" }, form("Sign up"))).toBe("risky");
+  expect(classify(enter, { role: "textbox", name: "Email address" }, form("Sign up"))).toBe("change");
   expect(classify(enter, { role: "textbox", name: "Gift note" }, form("Place order"))).toBe("payment");
   expect(classify(enter, { role: "textbox", name: "Title" }, form("Post"))).toBe("risky");
   expect(classify(enter, { role: "textbox", name: "Min price" }, form("Apply", false))).toBe("change");
   // Enter on a native checkbox or switch submits its form too.
-  expect(classify(enter, { role: "switch", name: "Email me updates" }, form("Sign up"))).toBe("risky");
+  expect(classify(enter, { role: "switch", name: "Email me updates" }, form("Post"))).toBe("risky");
   expect(classify(enter, { role: "checkbox", name: "Nonstop only" })).toBe("change");
-  // A form that posts with no named button might do anything: it asks.
-  expect(classify(enter, { role: "textbox", name: "Name" }, form(""))).toBe("risky");
+  // A single-line field in a form that posts, with no named button, only fills it in.
+  expect(classify(enter, { role: "textbox", name: "Name" }, form(""))).toBe("change");
+  expect(classify(enter, { role: "textbox", name: "Your answer" }, form(""))).toBe("change");
+  expect(classify(enter, { role: "textbox", name: "Answer" }, form("Submit"))).toBe("change");
+  // Focus on the page itself or on a game's canvas: Enter goes to the page's key handlers.
+  expect(classify(enter, { role: "document", name: "", editable: false })).toBe("change");
+  expect(classify(enter, { role: "canvas", name: "", editable: false })).toBe("change");
+  // A contenteditable chat box still sends.
+  expect(classify(enter, { role: "div", name: "", editable: true })).toBe("risky");
   // Nothing known with focus, or a frame: still asks.
   expect(classify(enter, undefined)).toBe("risky");
   expect(classify(enter, { role: "iframe", name: "" })).toBe("risky");
 });
 
-test("removing a search filter is a change; removing anything else still asks", () => {
+test("only dangerous actions ask: reaching people, what cannot be undone, final hand-ins", () => {
   const click = call("click", { ref: "e1" });
-  expect(classify(click, { role: "button", name: "Remove filter: Nonstop" })).toBe("change");
-  expect(classify(click, { role: "button", name: "Remove Under $500 filter" })).toBe("change");
-  expect(classify(click, { role: "button", name: "Remove" })).toBe("risky");
-  expect(classify(click, { role: "button", name: "Delete filter" })).toBe("risky");
-});
-
-test("an approved archive or unsubscribe on a site is remembered for the same button; sends, deletes and payments never are", () => {
-  const click = call("click", { ref: "e1" });
-  expect(repeatKey(click, { role: "button", name: "Archive" }, "mail.example", "risky")).toBe("mail.example|click|button|archive");
-  expect(repeatKey(click, { role: "button", name: "Unsubscribe" }, "mail.example", "risky")).toBeDefined();
-  for (const name of ["Send", "Delete", "Reply all", "Post", "Share", "Confirm", "Submit", "Archive and delete"]) {
-    expect([name, repeatKey(click, { role: "button", name }, "mail.example", "risky")]).toEqual([name, undefined]);
-  }
-  expect(repeatKey(click, { role: "button", name: "Archive" }, "mail.example", "payment")).toBeUndefined();
-  expect(repeatKey(click, undefined, "mail.example", "risky")).toBeUndefined();
-  expect(repeatKey(call("type", { ref: "e1", text: "x", submit: true }), { role: "textbox", name: "Archive" }, "mail.example", "risky")).toBeUndefined();
+  const kinds = (names: string[]) => names.map((name) => [name, classify(click, { role: "button", name })]);
+  const safe = ["Submit", "Submit answer", "Check", "Confirm", "OK", "Sign up", "Subscribe", "Unsubscribe", "Archive", "Remove", "Remove filter: Nonstop", "Remove from cart", "Cancel", "Save", "Next", "Continue", "Start quiz"];
+  expect(kinds(safe)).toEqual(safe.map((n) => [n, "change"]));
+  const risky = ["Send", "Reply all", "Forward", "Post comment", "Publish", "Share", "Invite people", "Delete", "Delete filter", "Discard draft", "Move to trash", "Submit application", "Submit assignment", "Turn in", "Submit for grading", "Remove member", "Leave workspace", "Cancel order", "Cancel subscription", "Close account", "Deactivate", "Deploy", "Transfer"];
+  expect(kinds(risky)).toEqual(risky.map((n) => [n, "risky"]));
 });
 
 test("pressing OK on the page's question is judged by its words", () => {
@@ -331,4 +322,18 @@ test("pressing OK on the page's question is judged by its words", () => {
   expect(classify(call, button, { confirm: "Pay $20 now to continue?" })).toBe("payment");
   expect(classify(call, button, { confirm: null })).toBe("risky");
   expect(classify({ ...call, args: { ref: "e1" } }, button, {})).toBe("change");
+});
+
+test("handing in a practice answer is a change; submitting an application or assignment asks", () => {
+  const click = call("click", { ref: "e1" });
+  for (const name of ["Submit", "Submit answer", "Check answer", "Check my answer", "Submit!", "Check"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "change"]);
+  for (const name of ["Submit application", "Submit assignment", "Turn in", "Submit for review"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "risky"]);
+});
+
+test("the person's own dev server is local", () => {
+  const saved = process.env.PERCH_GUARD_LOCALHOST;
+  delete process.env.PERCH_GUARD_LOCALHOST;
+  for (const host of ["localhost", "127.0.0.1", "app.localhost", "[::1]", "0.0.0.0"]) expect([host, isLocalHost(host)]).toEqual([host, true]);
+  for (const host of ["example.com", "localhost.evil.com", "10.0.0.1", "127.0.0.1.nip.io"]) expect([host, isLocalHost(host)]).toEqual([host, false]);
+  if (saved !== undefined) process.env.PERCH_GUARD_LOCALHOST = saved;
 });

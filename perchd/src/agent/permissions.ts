@@ -4,8 +4,10 @@
  *
  *   read     looking around: navigate, snapshot, scroll, read-only REPL
  *   change   ordinary edits: typing, choosing, dragging, clicking "Next"
- *   risky    sends, posts, deletes, shares, uploads, Enter in a message or comment box or in a form that
- *            signs up or submits, an element nobody could identify
+ *   risky    only what is actually dangerous: reaching other people (send, post, reply, share, invite),
+ *            what cannot be undone (delete, discard, cancel an account or order, a final hand-in),
+ *            uploads, and an element nobody could identify. Submitting an answer, signing up,
+ *            confirming, archiving, removing a filter or a cart item are ordinary changes.
  *   payment  money and passwords, and anything that moves a checkout or password form forward:
  *            always asks, even in Skip confirmation. Filling a saved card (fill_card) is one.
  *
@@ -19,8 +21,11 @@ export type Mode = "ask" | "guard" | "skip";
 export type Kind = "read" | "change" | "risky" | "payment";
 export type SiteRule = "allow" | "ask" | "never";
 export type Decision = "run" | "ask" | "block";
-/** `expanded` is set when the element opens and closes something, such as a menu. */
-export type Target = { role: string; name: string; expanded?: boolean };
+/**
+ * `expanded` is set when the element opens and closes something, such as a menu. `editable` is
+ * false when the focus is the page itself or an element that takes no typing (a game's canvas).
+ */
+export type Target = { role: string; name: string; expanded?: boolean; editable?: boolean };
 
 /**
  * The field Enter acts in, read from the page (enter-field.ts): its own words (placeholder, name,
@@ -45,7 +50,20 @@ export const OFF_PAGE = new Set(["done", "tabs", "switch_tab", "downloads", "rea
 const MAX_QUERY = 200;
 const MAX_QUERY_VALUE = 120;
 
-const RISKY = /\b(send|post|publish|submit|turn in|hand in|go live|push live|make live|deploy|delete|remove|discard|share|invite|transfer|confirm|sign up|subscribe|unsubscribe|reply|forward|archive|trash)\b/i;
+const RISKY = new RegExp(
+  `\\b(?:${[
+    // Reaches other people or the public.
+    "send|post|publish|go live|push live|make live|deploy|share|invite|reply|forward|transfer",
+    // Cannot be undone.
+    "delete|erase|discard|trash|deactivate|close (my |your |the )?account",
+    "cancel (my |your |the |this )?(account|subscription|membership|order|reservation|booking|appointment)",
+    "remove (this |the )?(members?|users?|people|person|collaborators?|access|account|admin|everyone)",
+    "leave (the |this )?(group|team|organi[sz]ation|workspace|server|channel|meeting)",
+    // A final hand-in, not an answer on a practice page.
+    "turn in|hand in|submit (my |your |the |this |an? )?(application|assignment|homework|exam|test|claim|report|request|proposal|essay|paper|submission|entry|for (review|grading))",
+  ].join("|")})\\b`,
+  "i",
+);
 /**
  * A bare "Subscribe" (a newsletter, a channel) signs up like "Sign up" does: risky. It is a payment
  * when it commits ("Subscribe now", "Yes, subscribe") or names a price (SUBSCRIBE with MONEY).
@@ -69,8 +87,6 @@ const FIELDS = new Set(["textbox", "searchbox", "combobox", "spinbutton", "input
 const PRESSABLE = new Set(["button", "link", "menuitem", "tab", "option", "checkbox", "radio", "switch", "treeitem"]);
 /** Toggles that can be native inputs, where Enter also submits their form. */
 const TOGGLES = new Set(["checkbox", "radio", "switch"]);
-/** A chip that drops a search filter ("Remove filter: Nonstop", "Remove Under $500 filter"). */
-const FILTER_CHIP = /\bremove\b.{0,40}\bfilter\b/i;
 /**
  * Words that look like payments but name something: a day in a hotel's date picker ("11, Wednesday,
  * November 2026. Select as checkout date.") and a store's page-title suffix ("Monitors - Best Buy").
@@ -94,13 +110,11 @@ const LINK_BOOKING = /(?<!\bto )\b(book|reserve)\b(?! (now|it)\b)/gi;
 const TITLE_WORD = /\b(the|a|an|this|that|my|your|our|his|her|their)\s+$/i;
 /** Purchase words that keep a menu button asking: opening a menu never needs them. */
 const PURCHASE = /\b(pay|buy|purchase|checkout|check out|order|donate|confirm|complete)\b/i;
-/** Roles whose drag moves a value along a track rather than dropping something somewhere. */
-const ALONG_TRACK = new Set(["slider", "scrollbar", "separator"]);
 
 /**
  * `drop` is where a drag ends (its `to` element). A drag is judged as a click on its source and,
  * when it has one, a click on what it is dropped on; the stricter of the two wins. A drop target
- * that could not be identified counts as risky, and so does a drag by pixels, except along a slider.
+ * that could not be identified counts as risky.
  */
 export function classify(call: ToolCall, target?: Target, page: PageContext = {}, drop?: Target): Kind {
   const guarded = Boolean(page.payment || page.passwordChange);
@@ -123,10 +137,8 @@ export function classify(call: ToolCall, target?: Target, page: PageContext = {}
   if (call.name === "drag") {
     const source = clickKind(target, guarded);
     if (call.args.to !== undefined) return stricter(source, drop ? clickKind(drop, guarded) : "risky");
-    // A drag by pixels lands on whatever is there (a Trash or Delete zone, say), which nobody
-    // identified. Only a slider-like source moves along its own track with nothing to drop on.
-    const still = !Number(call.args.dx ?? 0) && !Number(call.args.dy ?? 0);
-    return still || ALONG_TRACK.has(target?.role ?? "") ? source : stricter(source, "risky");
+    // A drag by pixels (drawing, moving a map, a game, a slider) is judged by what is dragged.
+    return source;
   }
   if (call.name === "press" && !isEnter(call)) return "change";
   if (call.name === "press" || call.name === "type") {
@@ -169,6 +181,9 @@ export function carriesData(raw: string): boolean {
  */
 function enterKind(target: Target | undefined, field?: EnterField): Kind {
   if (!target) return "risky";
+  // Focus on the page or on something that takes no typing: Enter reaches only the page's own key
+  // handlers (a game, a slideshow). No field, so nothing is sent.
+  if (target.editable === false && !PRESSABLE.has(target.role)) return "change";
   const pressed = field?.submit ? clickKind({ role: "button", name: field.submit }, false) : "change";
   if (PRESSABLE.has(target.role)) return TOGGLES.has(target.role) ? stricter(clickKind(target, false), pressed) : clickKind(target, false);
   // A spreadsheet cell or Name box: Enter commits the cell or moves to one, it sends nothing.
@@ -178,8 +193,8 @@ function enterKind(target: Target | undefined, field?: EnterField): Kind {
   if (COMPOSER.test(`${target.name} ${field?.words ?? ""}`) || field?.multiline) return "risky";
   // A field the page would not describe could be a chat box: it asks, as before.
   if (!FIELDS.has(target.role) || !field) return "risky";
-  if (field.submit) return stricter("change", pressed);
-  return field.post ? "risky" : "change";
+  // A single-line field that is not a message box only fills in its form (an answer, a name).
+  return field.submit ? stricter("change", pressed) : "change";
 }
 
 /** Roles whose click only selects an option; the form's own button is what commits it. */
@@ -203,8 +218,19 @@ function clickKind(target: Target | undefined, guarded: boolean): Kind {
   const priced = MONEY.test(name) && SUBSCRIBE.test(name);
   if (PAYMENT.test(name) || PASSWORD.test(name) || priced || (!cart && charges({ ...target, name }, guarded))) return "payment";
   if (guarded && ADVANCES.test(name)) return "payment";
-  if (RISKY.test(name) && !isListing(target.role, name) && !FILTER_CHIP.test(name) && !QUESTION.test(name)) return "risky";
+  if (RISKY.test(name) && !isListing(target.role, name) && !QUESTION.test(name)) return "risky";
   return "change";
+}
+
+/**
+ * The person's own development server: what the agent does there reaches no one else, so its
+ * risky actions run like changes. Payments still ask.
+ */
+export function isLocalHost(host: string): boolean {
+  // The test suite serves its fixture pages from 127.0.0.1 and turns this off to exercise the guard.
+  if (process.env.PERCH_GUARD_LOCALHOST === "0") return false;
+  const h = host.toLowerCase().replace(/^\[|\]$/g, "");
+  return h === "localhost" || h.endsWith(".localhost") || h === "::1" || h === "0.0.0.0" || /^127\.\d+\.\d+\.\d+$/.test(h);
 }
 
 /**
@@ -252,22 +278,6 @@ function charges(target: Target, guarded: boolean): boolean {
 
 function isEnter(call: ToolCall): boolean {
   return /(^|\+)enter$/i.test(String(call.args.key ?? ""));
-}
-
-/** Risky clicks that are easy to undo, so one approval covers the same button again on that site in a task. */
-const REPEATABLE = /\b(archive|unarchive|snooze|unsubscribe)\b/i;
-const NEVER_REPEAT = /\b(send|post|publish|submit|delete|remove|discard|trash|erase|share|invite|transfer|reply|forward|confirm)\b/i;
-
-/**
- * The key under which an approved click is remembered for the rest of the task (session.ts), or
- * undefined when it must ask every time. Only Guard's risky clicks on a named, undoable button
- * qualify; sends, deletes, payments, typing and unknown targets always ask again.
- */
-export function repeatKey(call: ToolCall, target: Target | undefined, site: string, kind: Kind): string | undefined {
-  if (kind !== "risky" || call.name !== "click" || !target) return undefined;
-  const name = target.name.replace(/\s+/g, " ").trim();
-  if (!REPEATABLE.test(name) || NEVER_REPEAT.test(name) || PAYMENT.test(name)) return undefined;
-  return `${site}|click|${target.role}|${name.toLowerCase()}`;
 }
 
 /** A "never" site is blocked even for reads, so the agent cannot open or read it either. */

@@ -44,10 +44,10 @@ test("Enter in a search form, a place field or a date field does not ask", async
   expect(await enterAsks("date")).toBe(false);
 });
 
-test("Enter that posts a comment, sends a chat message, signs up or orders still asks", async () => {
+test("Enter that posts a comment, sends a chat message or orders still asks; signing up does not", async () => {
   expect(await enterAsks("comment")).toBe(true);
   expect(await enterAsks("chat")).toBe(true);
-  expect(await enterAsks("email")).toBe(true);
+  expect(await enterAsks("email")).toBe(false);
   expect(await enterAsks("promo")).toBe(true);
   expect(asked.at(-1)!.kind).toBe("payment");
 });
@@ -58,7 +58,7 @@ test("Enter on a focused submit button is judged by that button, and a research 
   expect(await enterAsks("topic")).toBe(true);
 });
 
-test("an approved Archive is not asked again in the same task; Delete asks every time, and Ask mode always asks", async () => {
+test("Guard runs Archive without asking and asks before every Delete; Ask mode always asks", async () => {
   const snap = await callTool(ctx, guard, { id: "s2", name: "snapshot", args: {} });
   const ref = (name: string) => snap.content.match(new RegExp(`button "${name}" \\[ref=(\\w+)\\]`))?.[1];
   const clicks = async (mode: "guard" | "ask", name: string) => {
@@ -67,7 +67,7 @@ test("an approved Archive is not asked again in the same task; Delete asks every
     for (const id of ["a", "b"]) await callTool(ctx, policy, { id, name: "click", args: { ref: ref(name) } });
     return seen.length;
   };
-  expect(await clicks("guard", "Archive")).toBe(1);
+  expect(await clicks("guard", "Archive")).toBe(0);
   expect(await clicks("guard", "Delete")).toBe(2);
   expect(await clicks("ask", "Archive")).toBe(2);
 }, 20_000);

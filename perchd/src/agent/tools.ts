@@ -399,11 +399,12 @@ export async function focusedTarget(ctx: ToolContext): Promise<Target | undefine
   return ctx.tab
     .evaluate<Target | null>(`(() => {
       const el = document.activeElement;
-      if (!el || el === document.body) return null;
+      if (!el || el === document.body || el === document.documentElement) return { role: 'document', name: '', editable: false };
       const t = (el.getAttribute('type') || '').toLowerCase();
+      const editable = el.tagName === 'IFRAME' ? undefined : el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.getAttribute('role') === 'textbox';
       const role = el.getAttribute('role') || (el.tagName === 'SELECT' ? 'combobox' : t === 'search' ? 'searchbox' : /INPUT|TEXTAREA/.test(el.tagName) ? 'textbox' : el.tagName === 'BUTTON' ? 'button' : el.tagName.toLowerCase());
       const name = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('placeholder') || el.getAttribute('name') || el.innerText || '';
-      return { role, name: name.trim().slice(0, 80) };
+      return { role, name: name.trim().slice(0, 80), editable };
     })()`)
     .then((t) => t ?? undefined)
     .catch(() => undefined);

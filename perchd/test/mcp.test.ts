@@ -17,7 +17,7 @@ function rpc(method: string, params: object = {}): Promise<any> {
 }
 
 beforeAll(async () => {
-  proc = Bun.spawn(["bun", "run", join(import.meta.dir, "../src/mcp.ts"), "--profile", profile.dir, "--audit", join(profile.dir, "audit.jsonl")], { stdin: "pipe", stdout: "pipe", stderr: "ignore" });
+  proc = Bun.spawn(["bun", "run", join(import.meta.dir, "../src/mcp.ts"), "--profile", profile.dir, "--audit", join(profile.dir, "audit.jsonl")], { stdin: "pipe", stdout: "pipe", stderr: "ignore", env: { ...process.env } });
   (async () => {
     const decoder = new TextDecoder();
     const reader = (proc.stdout as ReadableStream<Uint8Array>).getReader();

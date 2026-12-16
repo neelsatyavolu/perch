@@ -15,7 +15,55 @@ const POLL_MS = 100;
 const LISTED = 5;
 const SHIFT = 8;
 
-export async function typeKeys(tab: Tab, text: string): Promise<void> {
+/**
+ * Types text into the focused field. In a rich editor (`rich`: a contenteditable field), text with
+ * newlines goes in a line at a time with Shift+Enter between lines: inserted in one step, editors
+ * such as TipTap leave the caret one character early for each newline, so the next key lands
+ * inside the text ("a look!" became "a !look"). Shift+Enter is the key editors take as a new line
+ * and chat boxes do not take as send.
+ */
+export async function typeKeys(tab: Tab, text: string, opts: { rich?: boolean } = {}): Promise<void> {
+  const lines = opts.rich ? splitLines(text) : [text];
+  for (const [i, line] of lines.entries()) {
+    if (i > 0) await shiftEnter(tab);
+    if (i < lines.length - 1) await insertLine(tab, line);
+    else if (line) await typeLine(tab, line);
+  }
+}
+
+/** Inserts text at the focus in one step, as a paste does; in a rich editor, line by line as typeKeys does. */
+export async function insertText(tab: Tab, text: string, opts: { rich?: boolean } = {}): Promise<void> {
+  const lines = opts.rich ? splitLines(text) : [text];
+  for (const [i, line] of lines.entries()) {
+    if (i > 0) await shiftEnter(tab);
+    await insertLine(tab, line);
+  }
+}
+
+/** Evaluated in the page: whether the field with the focus is a rich editor, looking into the frames and shadow roots the page can reach. */
+export const FOCUS_IS_RICH = `(() => {
+  let el = document.activeElement;
+  while (el) {
+    const inner = el.shadowRoot?.activeElement ?? (el.tagName === 'IFRAME' ? (() => { try { return el.contentDocument?.activeElement; } catch { return null; } })() : null);
+    if (!inner) break;
+    el = inner;
+  }
+  return Boolean(el && el.isContentEditable);
+})()`;
+
+const splitLines = (text: string): string[] => text.replace(/\r\n?/g, "\n").split("\n");
+
+async function insertLine(tab: Tab, line: string): Promise<void> {
+  if (line) await tab.send("Input.insertText", { text: line });
+}
+
+async function shiftEnter(tab: Tab): Promise<void> {
+  const base = { key: "Enter", code: "Enter", windowsVirtualKeyCode: 13, modifiers: SHIFT };
+  await tab.send("Input.dispatchKeyEvent", { type: "keyDown", ...base, text: "\r", unmodifiedText: "\r" });
+  await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
+}
+
+async function typeLine(tab: Tab, text: string): Promise<void> {
   const keyed = text.length > KEY_BY_KEY_LIMIT ? text.slice(-1) : text;
   if (keyed.length < text.length) await tab.send("Input.insertText", { text: text.slice(0, -1) });
   for (const ch of keyed) {

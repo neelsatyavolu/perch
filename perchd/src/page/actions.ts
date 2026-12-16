@@ -145,7 +145,8 @@ export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: 
     const watch = !opts.submit && text !== "" && !(await call<boolean>(tab, node, "function () { return this.type === 'password' || this.type === 'number' || (this.tagName === 'TEXTAREA' && !this.getAttribute('role') && !this.getAttribute('aria-autocomplete')); }"));
     const suggestions = () => call<string[]>(tab, node, VISIBLE_SUGGESTIONS);
     const before = watch ? await suggestions() : [];
-    if (text) await typeKeys(tab, text);
+    const rich = await call<boolean>(tab, node, "function () { return this.isContentEditable; }");
+    if (text) await typeKeys(tab, text, { rich });
     else await press(tab, "Delete");
     if (opts.submit) await press(tab, "Enter");
     // What the field shows is checked before suggestions are waited for, which can take a second.
@@ -194,17 +195,19 @@ async function innerField(tab: Tab, node: Node): Promise<Node> {
 }
 
 /**
- * What a field shows, unless it holds a secret; null for a secret. Rich editors are not read:
- * they turn text into lists, links and chips, and some (Google Docs) empty their input after each key.
+ * What a field shows, unless it holds a secret; null for a secret. A rich editor's text is marked
+ * rich: editors turn text into lists, links and chips, and some (Google Docs) empty their input after
+ * each key, so it is only checked for typed characters that landed out of order.
  */
 const SHOWN_TEXT = `function (remembered) {
   if (remembered || (${IS_SECRET_JS})(this)) return null;
+  if (this.isContentEditable) return { text: String(this.innerText ?? ''), rich: true };
   if (this.tagName !== 'INPUT' && this.tagName !== 'TEXTAREA') return null;
   // A field with no box is an editor's hidden input (MathQuill, code editors): it hands each key to
   // the editor and empties itself, so its value says nothing about what was typed.
   const r = this.getBoundingClientRect();
   if (r.width <= 2 || r.height <= 2) return null;
-  return String(this.value ?? '');
+  return { text: String(this.value ?? ''), rich: false };
 }`;
 
 /**
@@ -213,13 +216,30 @@ const SHOWN_TEXT = `function (remembered) {
  */
 async function shownNote(tab: Tab, node: Node, text: string): Promise<string> {
   const remembered = rememberedSecrets(tab).has(secretKey(node.backendNodeId, node.session));
-  const shown = await call<string | null>(tab, node, SHOWN_TEXT, [remembered]).catch(() => null);
+  const shown = await call<{ text: string; rich: boolean } | null>(tab, node, SHOWN_TEXT, [remembered]).catch(() => null);
   if (shown === null) return "";
-  const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
-  if (squeeze(shown) === squeeze(text)) return "";
-  if (!squeeze(shown)) return "; the field is still empty: the page did not take the text. Click the field and use type_text, or check for a message near it";
-  const cut = shown.length > SHOWN_LIMIT ? `${shown.slice(0, SHOWN_LIMIT)}…` : shown;
-  return `; the field now shows "${cut}"`;
+  const [got, want] = [squeeze(shown.text), squeeze(text)];
+  if (got === want) return "";
+  if (shown.rich) return sameLetters(got, want) ? `; the field now shows "${around(got, want)}" (characters out of order). Select all, delete, and type it again` : "";
+  if (!got) return "; the field is still empty: the page did not take the text. Click the field and use type_text, or check for a message near it";
+  return `; the field now shows "${around(got, want)}"`;
+}
+
+const squeeze = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Whether two texts hold the same characters, in any order. */
+function sameLetters(a: string, b: string): boolean {
+  const sorted = (s: string) => [...s.replace(/ /g, "")].sort().join("");
+  return sorted(a) === sorted(b);
+}
+
+/** What the field shows, cut to SHOWN_LIMIT around the first place it differs from what was typed. */
+function around(shown: string, typed: string): string {
+  if (shown.length <= SHOWN_LIMIT) return shown;
+  let at = 0;
+  while (at < shown.length && shown[at] === typed[at]) at++;
+  const start = Math.max(0, Math.min(at - SHOWN_LIMIT / 2, shown.length - SHOWN_LIMIT));
+  return `${start > 0 ? "…" : ""}${shown.slice(start, start + SHOWN_LIMIT)}${start + SHOWN_LIMIT < shown.length ? "…" : ""}`;
 }
 
 const SHOWN_LIMIT = 200;

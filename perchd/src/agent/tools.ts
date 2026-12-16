@@ -21,6 +21,7 @@ import { repl } from "../page/repl";
 import { formatNetwork } from "./network";
 import { clickAt, hoverAt, screenshot } from "../page/screenshot";
 import { snapshot } from "../page/snapshot";
+import { FOCUS_IS_RICH, insertText } from "../page/typing";
 import type { PageContext, Target } from "./permissions";
 import { changeNotes } from "./changes";
 import { TOOL_SPECS, validate } from "./tool-specs";
@@ -563,7 +564,8 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       return withPage(ctx, tab, r.ok ? { ok: true, note: `clicked at ${a.x}, ${a.y} in the screenshot` } : r, "click_at", unseen);
     }
     case "type_text": {
-      await tab.send("Input.insertText", { text: String(a.text) });
+      const rich = await tab.evaluate<boolean>(FOCUS_IS_RICH).catch(() => false);
+      await insertText(tab, String(a.text), { rich });
       return edited(ctx, tab, { ok: true, note: `typed ${String(a.text).length} characters at the focus` }, "type_text");
     }
     case "save_pdf": {

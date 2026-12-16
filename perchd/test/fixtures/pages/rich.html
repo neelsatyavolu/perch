@@ -1,0 +1,22 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>Rich editors</title></head>
+<body>
+<p>Comment</p>
+<div id="comment" contenteditable="true" role="textbox" aria-label="Comment" style="min-height:60px;border:1px solid #ccc"></div>
+<p>Misplacing</p>
+<div id="scramble" contenteditable="true" role="textbox" aria-label="Misplacing" style="min-height:60px;border:1px solid #ccc"></div>
+<script>
+// Like a chat composer: plain Enter sends, Shift+Enter starts a new line.
+window.sent = 0;
+document.getElementById('comment').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); window.sent++; }
+});
+// Like an editor that lost track of its caret: a typed "!" lands before the last word.
+document.getElementById('scramble').addEventListener('keydown', (e) => {
+  if (e.key !== '!') return;
+  e.preventDefault();
+  const el = e.currentTarget;
+  el.textContent = el.textContent.replace(/(\S+)$/, '!$1');
+});
+</script>
+</body></html>

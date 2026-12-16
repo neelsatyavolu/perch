@@ -65,3 +65,21 @@ test("press maps shifted symbols to their base key", () => {
   // A letter named with Control stays Control+A: models write it in capitals.
   expect(parseKey("Control+A")).toMatchObject({ def: { code: "KeyA", keyCode: 65 }, modifiers: 2 });
 });
+
+test("multi-line text in a rich editor goes in line by line with Shift+Enter, never a plain Enter", async () => {
+  const tab = await env.browser.newTab(env.site.url("/rich.html"));
+  const snap = await snapshot(tab);
+  const text = "Hi there! I built a live 3D model of SFO.\n\nThe planes are real.\n\nThanks for taking a look!";
+  expect(await type(tab, snap.refs, refOf(snap, 'textbox "Comment"'), text)).toEqual({ ok: true, note: `typed ${text.length} characters` });
+  expect(await tab.evaluate<string>("document.getElementById('comment').innerText")).toBe(text);
+  expect(await tab.evaluate<number>("window.sent")).toBe(0);
+  await tab.close();
+});
+
+test("type says so when a rich editor puts the typed characters out of order", async () => {
+  const tab = await env.browser.newTab(env.site.url("/rich.html"));
+  const snap = await snapshot(tab);
+  const typed = await type(tab, snap.refs, refOf(snap, 'textbox "Misplacing"'), "Thanks for taking a look!");
+  expect(typed.ok && typed.note).toContain('the field now shows "Thanks for taking a !look" (characters out of order)');
+  await tab.close();
+});

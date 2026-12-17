@@ -6,6 +6,7 @@ import { browserExecutable, startDaemon } from "../daemon/daemon";
 import { FileKeychain, MacKeychain } from "../daemon/keychain";
 import { startPolicyWatcher } from "../policy/watch";
 import { parseArgs } from "./args";
+import { perchAppOf, serveThroughApp } from "./serve-app";
 import { pathsFor, type CliIO } from "./io";
 
 export async function serve(argv: string[], io: CliIO): Promise<number> {
@@ -19,7 +20,12 @@ export async function serve(argv: string[], io: CliIO): Promise<number> {
   const a = parseArgs(argv, { flags: ["--headless"], options: ["--browser"] });
   const paths = pathsFor(io);
   mkdirSync(paths.home, { recursive: true, mode: 0o700 });
-  const executable = browserExecutable(a.options.get("--browser") ?? io.env.PERCH_BROWSER);
+  const explicit = a.options.get("--browser") ?? io.env.PERCH_BROWSER;
+  const executable = browserExecutable(explicit);
+  // Perch runs its own perchd: open it rather than start a second Perch (serve-app.ts). This is
+  // also what a client's autostart lands on, from any version of the client.
+  const app = explicit || a.flags.has("--headless") ? null : perchAppOf(executable);
+  if (app) return serveThroughApp(app, paths.socket, io);
   const policy = startPolicyWatcher();
   const daemon = await startDaemon({
     policy,

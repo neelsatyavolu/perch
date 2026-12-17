@@ -164,7 +164,7 @@ export type Server = {
   enforce(): void;
 };
 
-async function socketInUse(path: string): Promise<boolean> {
+export async function socketInUse(path: string): Promise<boolean> {
   try {
     const s = await Bun.connect({ unix: path, socket: { data() {} } });
     s.end();

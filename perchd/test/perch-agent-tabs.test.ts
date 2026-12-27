@@ -17,7 +17,7 @@ const call = (name: string, args: Record<string, unknown> = {}) => ({ id: "c", n
 test.skipIf(!executable)("agent tabs open in Perch's hidden window, take clicks and stay out of the user's tabs", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   try {
     const browser = await Browser.adopt(launched.conn);
     expect(browser.agentTabs).toBe(true);
@@ -40,7 +40,7 @@ test.skipIf(!executable)("agent tabs open in Perch's hidden window, take clicks 
 test.skipIf(!executable)("a page the agent opens from the user's tab moves into the agent tabs", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   try {
     const browser = await Browser.adopt(launched.conn);
     // The sidebar's agent works in the user's own tab, which has a link that opens a new tab.
@@ -66,7 +66,7 @@ test.skipIf(!executable)("a page the agent opens from the user's tab moves into 
 test.skipIf(!executable)("an agent tab shown in the user's window goes back when the user switches away", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   const userTabs = async () => (await launched.conn.send<{ tabs: { url: string }[] }>("Perch.getTabs")).tabs.map((t) => t.url);
   try {
     const browser = await Browser.adopt(launched.conn);
@@ -91,7 +91,7 @@ test.skipIf(!executable)("an agent tab shown in the user's window goes back when
 test.skipIf(!executable)("a popup an agent tab opens becomes another agent tab, never a window of its own", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   const userTabs = async () => (await launched.conn.send<{ tabs: { url: string }[] }>("Perch.getTabs")).tabs.map((t) => t.url);
   try {
     const browser = await Browser.adopt(launched.conn);
@@ -115,7 +115,7 @@ test.skipIf(!executable)("a popup an agent tab opens becomes another agent tab, 
 test.skipIf(!executable)("perch focus moves an agent tab into the user's window rather than showing the hidden one", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   const userTabs = async () => (await launched.conn.send<{ tabs: { url: string }[] }>("Perch.getTabs")).tabs.map((t) => t.url);
   try {
     const browser = await Browser.adopt(launched.conn);
@@ -136,7 +136,7 @@ test.skipIf(!executable)("perch focus moves an agent tab into the user's window 
 test.skipIf(!executable)("closing a window an agent tab was shown in leaves Perch running", async () => {
   const site = startFixtures();
   const profile = tempProfile();
-  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run"] });
+  const launched = await Browser.launch({ userDataDir: profile.dir, executable, headless: true, args: ["--no-first-run", "--use-mock-keychain"] });
   try {
     const { conn } = launched;
     const browser = await Browser.adopt(conn);

@@ -16,7 +16,7 @@ test.each<[string, Record<string, unknown>, RowId[]]>([
   ["MCPServerEnabled", { MCPServerEnabled: false }, ["client-rules"]],
   ["AllowedMCPClients", { AllowedMCPClients: ["codex"] }, ["client-rules"]],
   ["AllowedModelProviders", { AllowedModelProviders: ["anthropic"] }, ["providers"]],
-  ["AllowedModels", { AllowedModels: ["anthropic/claude-sonnet-5-5"] }, ["providers"]],
+  ["AllowedModels", { AllowedModels: ["anthropic/claude-sonnet-5-6"] }, ["providers"]],
   ["ModelEndpoints", { ModelEndpoints: [] }, ["providers"]],
   ["ImportEnabled", { ImportEnabled: { data: ["bookmarks"] } }, ["import-browsers"]],
   ["BuiltInExtensions", { BuiltInExtensions: { backrow: false } }, ["built-in-backrow"]],

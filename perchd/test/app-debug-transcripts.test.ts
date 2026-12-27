@@ -20,7 +20,7 @@ const store = (limits = {}) => TranscriptStore.open(dir, vault, limits);
 test("a run's events are read back in order", async () => {
   const s = await store();
   const w = s.writer("chat-1");
-  w.record({ kind: "run", runId: "r1", task: "Find flights", model: "claude-opus-5-5", mode: "guard" });
+  w.record({ kind: "run", runId: "r1", task: "Find flights", model: "claude-opus-5-6", mode: "guard" });
   w.record({ kind: "turn", ms: 900, text: "Looking", calls: [{ id: "c1", name: "navigate", args: { url: "https://example.com" } }] });
   w.record({ kind: "tool", id: "c1", name: "navigate", ms: 300, approved: null, error: false, content: "Page: Example" });
   w.record({ kind: "end", outcome: "final", text: "Done", ms: 1500 });

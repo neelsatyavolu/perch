@@ -40,7 +40,7 @@ type Picked = { model: Model; effort?: Effort } | string;
 async function pickModel(spec: string): Promise<Picked> {
   if (spec === "fake") return { model: fakeModel([[{ type: "tool_call", call: { id: "c1", name: "done", args: { answer: "The fake model does nothing." } } }, { type: "done" }]]) };
   const envKey = process.env.ANTHROPIC_API_KEY;
-  if (spec.startsWith("anthropic") && envKey) return { model: anthropicModel({ model: spec.split(":")[1] ?? "claude-sonnet-5-5", apiKey: async () => envKey }) };
+  if (spec.startsWith("anthropic") && envKey) return { model: anthropicModel({ model: spec.split(":")[1] ?? "claude-sonnet-5-6", apiKey: async () => envKey }) };
   try {
     const parsed = parseModelSpec(spec);
     const registry = await openRegistry();

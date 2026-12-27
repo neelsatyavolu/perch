@@ -11,7 +11,7 @@ import type { ChatEffort, ComposerModel } from "../api";
 import { Check, ChevronDown, ChevronRight, ExternalLink, Icon, Search } from "./icons";
 import { ProviderGlyph } from "./ProviderMark";
 
-/** A model's name without its maker: "Sonnet 5.5", not "Claude Sonnet 5.5". */
+/** A model's name without its maker: "Sonnet 5.6", not "Claude Sonnet 5.6". */
 export const modelName = (label: string): string => label.replace(/^Claude\s+/, "");
 
 type Row =

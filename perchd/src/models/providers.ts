@@ -27,16 +27,16 @@ export type ProviderDef = {
   defaults: Partial<Record<Role, string>>;
 };
 
-const CLAUDE = { default: "claude-opus-5-5", deep: "claude-opus-5-5", standard: "claude-sonnet-5-5", fast: "claude-haiku-5-5" };
+const CLAUDE = { default: "claude-opus-5-6", deep: "claude-opus-5-6", standard: "claude-sonnet-5-6", fast: "claude-haiku-5-5" };
 const GPT = { default: "gpt-6-astra", deep: "gpt-6-astra", standard: "gpt-6.1-sol", fast: "gpt-6-luna", visual: "gpt-6.1-sol", image: "gpt-image-2.5-sunburst" };
 const GROK = { default: "grok-4.7", deep: "grok-4.7", standard: "grok-4.7", fast: "grok-4.7", visual: "grok-4.7", image: "grok-imagine-image-2.0" };
 
 export const PROVIDERS: Readonly<Record<ProviderId, ProviderDef>> = Object.freeze({
   codex: { id: "codex", label: "ChatGPT", kind: "subscription", auth: "oauth", chat: "responses", images: "codex", baseUrl: "https://chatgpt.com/backend-api/codex", defaults: GPT },
-  claude: { id: "claude", label: "Claude", kind: "subscription", auth: "oauth", chat: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaults: { ...CLAUDE, visual: "claude-sonnet-5-5" } },
+  claude: { id: "claude", label: "Claude", kind: "subscription", auth: "oauth", chat: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaults: { ...CLAUDE, visual: "claude-sonnet-5-6" } },
   "claude-code": { id: "claude-code", label: "Claude Code", kind: "subscription", auth: "cli", chat: "runner", baseUrl: "", defaults: CLAUDE },
   grok: { id: "grok", label: "Grok", kind: "subscription", auth: "oauth", chat: "responses", images: "xai", baseUrl: "https://api.x.ai/v1", defaults: GROK },
-  anthropic: { id: "anthropic", label: "Anthropic", kind: "api", auth: "key", chat: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaults: { ...CLAUDE, visual: "claude-sonnet-5-5" } },
+  anthropic: { id: "anthropic", label: "Anthropic", kind: "api", auth: "key", chat: "anthropic", baseUrl: "https://api.anthropic.com/v1", defaults: { ...CLAUDE, visual: "claude-sonnet-5-6" } },
   openai: { id: "openai", label: "OpenAI", kind: "api", auth: "key", chat: "responses", images: "openai", baseUrl: "https://api.openai.com/v1", defaults: GPT },
   xai: { id: "xai", label: "xAI", kind: "api", auth: "key", chat: "responses", images: "xai", baseUrl: "https://api.x.ai/v1", defaults: GROK },
   gemini: {

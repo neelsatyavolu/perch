@@ -21,7 +21,7 @@ import type { Effort, Model } from "./types";
 const LIST_TTL_MS = 10 * 60_000;
 const PROBE_TTL_MS = 60_000;
 /** Claude Code's models when the shared catalog has no claude list (an old cached copy). */
-const CLAUDE_MODELS = ["claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+const CLAUDE_MODELS = ["claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"];
 
 export type ProviderState = "connected" | "signed-out" | "expired" | "not-installed" | "not-set-up";
 export type ProviderStatus = {

@@ -79,9 +79,9 @@ test("site patterns match the way Settings' site rules are written", () => {
 });
 
 test("model, client and import rules", () => {
-  const policy = { AllowedModelProviders: ["anthropic"], AllowedModels: ["anthropic/claude-sonnet-5-5"], AllowedMCPClients: ["codex"], ImportEnabled: { data: ["bookmarks"] } };
-  expect(allowsModel("anthropic", "claude-sonnet-5-5", policy)).toBe(true);
-  expect(allowsModel("anthropic", "claude-opus-5-5", policy)).toBe(false);
+  const policy = { AllowedModelProviders: ["anthropic"], AllowedModels: ["anthropic/claude-sonnet-5-6"], AllowedMCPClients: ["codex"], ImportEnabled: { data: ["bookmarks"] } };
+  expect(allowsModel("anthropic", "claude-sonnet-5-6", policy)).toBe(true);
+  expect(allowsModel("anthropic", "claude-opus-5-6", policy)).toBe(false);
   expect(allowsModel("openai", "gpt-6-astra", policy)).toBe(false);
   expect(allowsClient("codex", policy)).toBe(true);
   expect(allowsClient("grok", policy)).toBe(false);
@@ -148,14 +148,14 @@ test.skipIf(process.platform !== "darwin")("the CoreFoundation reader returns a 
     write("AgentEnabled", "-bool", "false");
     write("MaxPermissionMode", "-string", "guard");
     write("UpdateDelayDays", "-int", "7");
-    write("AllowedModels", "-array", "anthropic/claude-sonnet-5-5", "openai/gpt-6-astra");
+    write("AllowedModels", "-array", "anthropic/claude-sonnet-5-6", "openai/gpt-6-astra");
     write("ImportEnabled", "<dict><key>browsers</key><array><string>chrome</string></array></dict>");
     const values = cfPreferences(domain).read(["AgentEnabled", "MaxPermissionMode", "UpdateDelayDays", "AllowedModels", "ImportEnabled", "Missing"]);
     expect(values).toEqual([
       { name: "AgentEnabled", value: false, forced: false },
       { name: "MaxPermissionMode", value: "guard", forced: false },
       { name: "UpdateDelayDays", value: 7, forced: false },
-      { name: "AllowedModels", value: ["anthropic/claude-sonnet-5-5", "openai/gpt-6-astra"], forced: false },
+      { name: "AllowedModels", value: ["anthropic/claude-sonnet-5-6", "openai/gpt-6-astra"], forced: false },
       { name: "ImportEnabled", value: { browsers: ["chrome"] }, forced: false },
     ]);
     expect(resolve(values).policy).toEqual({});

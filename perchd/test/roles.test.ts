@@ -23,10 +23,10 @@ test("ChatGPT alone fills all six roles with its own tiers", () => {
 });
 
 test("subscriptions come before API keys; image goes to a provider that makes images", () => {
-  const roles = resolveRoles(defaultSettings(), avail([["anthropic", ["claude-opus-5-5"]], ["claude-code", []], ["gemini", []]]));
-  expect(roles.default).toMatchObject({ provider: "claude-code", model: "claude-opus-5-5" });
+  const roles = resolveRoles(defaultSettings(), avail([["anthropic", ["claude-opus-5-6"]], ["claude-code", []], ["gemini", []]]));
+  expect(roles.default).toMatchObject({ provider: "claude-code", model: "claude-opus-5-6" });
   // Claude Code runs whole tasks, so it cannot be the Visual model; the Anthropic key can.
-  expect(roles.visual).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5" });
+  expect(roles.visual).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6" });
   expect(roles.image).toMatchObject({ provider: "gemini", model: "gemini-nano-banana-2.1" });
 });
 
@@ -38,9 +38,9 @@ test("a local server alone uses its first suitable model; vision only for Visual
 });
 
 test("an explicit choice is kept with its effort and fast setting", () => {
-  const settings = withRoles({ deep: { provider: "anthropic", model: "claude-opus-5-5", effort: "max", fast: true } });
-  const roles = resolveRoles(settings, avail([["codex", []], ["anthropic", ["claude-opus-5-5", "claude-sonnet-5-5"]]]));
-  expect(roles.deep).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5", effort: "max", fast: true, source: "chosen" });
+  const settings = withRoles({ deep: { provider: "anthropic", model: "claude-opus-5-6", effort: "max", fast: true } });
+  const roles = resolveRoles(settings, avail([["codex", []], ["anthropic", ["claude-opus-5-6", "claude-sonnet-5-6"]]]));
+  expect(roles.deep).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6", effort: "max", fast: true, source: "chosen" });
 });
 
 test("a choice whose provider is gone falls back and says why", () => {
@@ -72,14 +72,14 @@ test("an effort the model does not take is dropped", () => {
 
 test("validateRoleChoice explains what is wrong", () => {
   const a = avail([["ollama", ["qwen3:8b", "llava:13b"]], ["openai", ["gpt-6-astra", "gpt-image-2.5-flare"]], ["claude-code", []]]);
-  expect(() => validateRoleChoice("deep", { provider: "anthropic", model: "claude-opus-5-5" }, a)).toThrow("Connect Anthropic first");
+  expect(() => validateRoleChoice("deep", { provider: "anthropic", model: "claude-opus-5-6" }, a)).toThrow("Connect Anthropic first");
   expect(() => validateRoleChoice("deep", { provider: "ollama", model: "missing" }, a)).toThrow("does not offer missing");
   expect(() => validateRoleChoice("visual", { provider: "ollama", model: "qwen3:8b" }, a)).toThrow("cannot read images");
   expect(() => validateRoleChoice("image", { provider: "openai", model: "gpt-6-astra" }, a)).toThrow("cannot make images");
   expect(() => validateRoleChoice("image", { provider: "ollama", model: "llava:13b" }, a)).toThrow("cannot make images");
   expect(() => validateRoleChoice("deep", { provider: "openai", model: "gpt-image-2.5-flare" }, a)).toThrow("cannot use Perch's tools");
-  expect(() => validateRoleChoice("visual", { provider: "claude-code", model: "claude-opus-5-5" }, a)).toThrow("Claude Code");
+  expect(() => validateRoleChoice("visual", { provider: "claude-code", model: "claude-opus-5-6" }, a)).toThrow("Claude Code");
   expect(() => validateRoleChoice("deep", { provider: "ollama", model: "qwen3:8b", effort: "high" }, a)).toThrow("effort");
   expect(validateRoleChoice("image", { provider: "openai", model: "gpt-image-2.5-flare" }, a)).toEqual({ provider: "openai", model: "gpt-image-2.5-flare" });
-  expect(validateRoleChoice("deep", { provider: "anthropic", model: "claude-opus-5-5", effort: "max" }, avail([["anthropic", ["claude-opus-5-5"]]]))).toMatchObject({ effort: "max" });
+  expect(validateRoleChoice("deep", { provider: "anthropic", model: "claude-opus-5-6", effort: "max" }, avail([["anthropic", ["claude-opus-5-6"]]]))).toMatchObject({ effort: "max" });
 });

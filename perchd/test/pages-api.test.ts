@@ -157,7 +157,7 @@ beforeAll(async () => {
     ].map((e) => JSON.stringify(e)).join("\n") + "\n",
   );
 
-  providers = fakeServer((req) => (req.path === "/anthropic/v1/models" ? json({ data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5" }, { id: "claude-sonnet-5-5" }] }) : json({}, 404)));
+  providers = fakeServer((req) => (req.path === "/anthropic/v1/models" ? json({ data: [{ id: "claude-opus-5-6", display_name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6" }] }) : json({}, 404)));
   const modelKeychain = settingsKeychain();
   const registry = createModelRegistry({
     store: await SettingsStore.open({ dir: join(dir, "models"), keychain: modelKeychain }),
@@ -194,7 +194,7 @@ beforeAll(async () => {
     runner: async function* () {
       yield { type: "final", text: "Done." };
     },
-    models: [{ id: "fake", label: "Fake", provider: "test", efforts: ["medium"] }, { id: "fake-2", label: "Fake 2", provider: "test", efforts: ["low", "medium", "high"] }, { id: "claude-code:claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] }],
+    models: [{ id: "fake", label: "Fake", provider: "test", efforts: ["medium"] }, { id: "fake-2", label: "Fake 2", provider: "test", efforts: ["low", "medium", "high"] }, { id: "claude-code:claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] }],
     allowedOrigins: ["chrome://perch-settings"],
     token: TOKEN,
     browserToken: BROWSER_TOKEN,
@@ -280,7 +280,7 @@ test("onboarding", async () => {
 
 test("the new tab composer picks the model, effort and mode the next chat starts with", async () => {
   const first = await api.getComposer();
-  expect(first.models.map((m) => m.id)).toEqual(["fake", "fake-2", "claude-code:claude-sonnet-5-5"]);
+  expect(first.models.map((m) => m.id)).toEqual(["fake", "fake-2", "claude-code:claude-sonnet-5-6"]);
   const next = await api.setComposer({ model: "fake-2", effort: "high", mode: "ask" });
   expect(next).toMatchObject({ model: "fake-2", effort: "high", mode: "ask" });
   expect(app.info().defaults).toMatchObject({ model: "fake-2", effort: "high", mode: "ask" });
@@ -352,11 +352,11 @@ test("models: keys go in and only a hint comes out; roles and models", async () 
   expect(opened[0]).toStartWith("https://");
 
   const models = await api.listModels();
-  expect(models).toContainEqual({ id: "anthropic:claude-opus-5-5", label: "Claude Opus 5.5", provider: "anthropic", vision: expect.any(Boolean), imageGeneration: false });
+  expect(models).toContainEqual({ id: "anthropic:claude-opus-5-6", label: "Claude Opus 5.6", provider: "anthropic", vision: expect.any(Boolean), imageGeneration: false });
   expect((await raw("listModels", [1])).status).toBe(400);
 
-  expect(await api.setTaskModel("deep", { modelId: "anthropic:claude-opus-5-5", effort: "high" })).toEqual({ role: "deep", modelId: "anthropic:claude-opus-5-5", effort: "high", fast: false });
-  expect(await api.setTaskModel("deep", { fast: true })).toMatchObject({ modelId: "anthropic:claude-opus-5-5", effort: "high", fast: true });
+  expect(await api.setTaskModel("deep", { modelId: "anthropic:claude-opus-5-6", effort: "high" })).toEqual({ role: "deep", modelId: "anthropic:claude-opus-5-6", effort: "high", fast: false });
+  expect(await api.setTaskModel("deep", { fast: true })).toMatchObject({ modelId: "anthropic:claude-opus-5-6", effort: "high", fast: true });
   expect((await api.getTaskModels()).find((t) => t.role === "deep")).toMatchObject({ effort: "high", fast: true });
   expect((await fails(api.setTaskModel("deep", { modelId: "nobody:nothing" }))).status).toBe(400);
   expect((await fails(api.setTaskModel("boss" as never, {}))).status).toBe(400);
@@ -369,18 +369,18 @@ test("models: keys go in and only a hint comes out; roles and models", async () 
 
 // After the models test, which signs in to Claude Code.
 test("Settings → Models' Default model follows the chat pick, and picking it there sets the chat default", async () => {
-  await patchDefaults({ model: "claude-code:claude-sonnet-5-5" });
-  expect((await api.getTaskModels()).find((t) => t.role === "default")?.modelId).toBe("claude-code:claude-sonnet-5-5");
+  await patchDefaults({ model: "claude-code:claude-sonnet-5-6" });
+  expect((await api.getTaskModels()).find((t) => t.role === "default")?.modelId).toBe("claude-code:claude-sonnet-5-6");
   await patchDefaults({ model: "fake" });
   // A chat model the registry doesn't know leaves the Default role as it was.
-  expect((await api.getTaskModels()).find((t) => t.role === "default")?.modelId).toBe("claude-code:claude-sonnet-5-5");
+  expect((await api.getTaskModels()).find((t) => t.role === "default")?.modelId).toBe("claude-code:claude-sonnet-5-6");
 
-  await api.setTaskModel("default", { modelId: "claude-code:claude-sonnet-5-5" });
-  expect(app.info().defaults.model).toBe("claude-code:claude-sonnet-5-5");
-  expect((await api.getComposer()).model).toBe("claude-code:claude-sonnet-5-5");
+  await api.setTaskModel("default", { modelId: "claude-code:claude-sonnet-5-6" });
+  expect(app.info().defaults.model).toBe("claude-code:claude-sonnet-5-6");
+  expect((await api.getComposer()).model).toBe("claude-code:claude-sonnet-5-6");
   // A role model that isn't a chat model leaves the chat default alone.
-  await api.setTaskModel("default", { modelId: "claude-code:claude-opus-5-5" });
-  expect(app.info().defaults.model).toBe("claude-code:claude-sonnet-5-5");
+  await api.setTaskModel("default", { modelId: "claude-code:claude-opus-5-6" });
+  expect(app.info().defaults.model).toBe("claude-code:claude-sonnet-5-6");
   await api.setTaskModel("default", { modelId: null });
   await patchDefaults({ model: "fake" });
 });

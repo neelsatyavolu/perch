@@ -118,6 +118,6 @@ test("parseSettings validates every field", () => {
   expect(() => parseSettings({ ...defaultSettings(), roles: { visual: { provider: "openai", model: "" } } })).toThrow("model");
   expect(() => parseSettings({ ...defaultSettings(), roles: { sideways: { provider: "openai", model: "x" } } })).toThrow("role");
   expect(() => parseSettings({ ...defaultSettings(), roles: { deep: { provider: "openai", model: "x", effort: "huge" } } })).toThrow("effort");
-  const ok = parseSettings({ ...defaultSettings(), roles: { deep: { provider: "anthropic", model: "claude-opus-5-5", effort: "high", fast: true } } });
-  expect(ok.roles.deep).toEqual({ provider: "anthropic", model: "claude-opus-5-5", effort: "high", fast: true });
+  const ok = parseSettings({ ...defaultSettings(), roles: { deep: { provider: "anthropic", model: "claude-opus-5-6", effort: "high", fast: true } } });
+  expect(ok.roles.deep).toEqual({ provider: "anthropic", model: "claude-opus-5-6", effort: "high", fast: true });
 });

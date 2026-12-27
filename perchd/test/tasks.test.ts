@@ -24,10 +24,10 @@ beforeEach(async () => {
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
-const defaults: ChatSettings = { mode: "guard", model: "claude-code:claude-sonnet-5-5", effort: "medium", scope: "current" };
+const defaults: ChatSettings = { mode: "guard", model: "claude-code:claude-sonnet-5-6", effort: "medium", scope: "current" };
 const info = (): AppInfo => ({
   models: [
-    { id: "claude-code:claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "Claude Code", efforts: ["low", "medium", "high"] },
+    { id: "claude-code:claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "Claude Code", efforts: ["low", "medium", "high"] },
     { id: "codex:gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "Codex", efforts: ["low", "medium", "high"] },
   ],
   defaults,
@@ -185,5 +185,5 @@ test("durations and Aside-style exec arguments parse", () => {
   expect(parseDuration("45")).toBe(45_000);
   expect(() => parseDuration("soon")).toThrow(/duration/);
   expect(parseExecArgs(["-m", "openai/gpt-6.1-sol", "--effort", "low", "--json", "--timeout", "5m", "Find", "it"])).toEqual({ provider: "codex", model: "gpt-6.1-sol", thinking: "low", task: "Find it" });
-  expect(parseExecArgs(["--model", "claude-code/claude-opus-5-5", "Go"])).toMatchObject({ provider: "claude-code", model: "claude-opus-5-5", task: "Go" });
+  expect(parseExecArgs(["--model", "claude-code/claude-opus-5-6", "Go"])).toMatchObject({ provider: "claude-code", model: "claude-opus-5-6", task: "Go" });
 });

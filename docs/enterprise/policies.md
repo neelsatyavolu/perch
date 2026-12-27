@@ -59,7 +59,7 @@ Example:
 
 ## AllowedModels
 
-Model ids in the form provider/model, for example anthropic/claude-sonnet-5-5. Models not listed are hidden, and a chat on one stops with "Your organization doesn't allow this model." When unset, every model of an allowed provider is allowed.
+Model ids in the form provider/model, for example anthropic/claude-sonnet-5-6. Models not listed are hidden, and a chat on one stops with "Your organization doesn't allow this model." When unset, every model of an allowed provider is allowed.
 
 Type: list. Default: unset.
 
@@ -67,7 +67,7 @@ Example:
 
 ```json
 [
-  "anthropic/claude-sonnet-5-5",
+  "anthropic/claude-sonnet-5-6",
   "openai/gpt-6.1-sol"
 ]
 ```

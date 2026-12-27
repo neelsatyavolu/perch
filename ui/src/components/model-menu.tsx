@@ -11,7 +11,7 @@ import type { Effort, ModelInfo } from "../api/types";
 import { Icon } from "./icon";
 import { ProviderMark } from "./provider-mark";
 
-/** A model's name without its maker: "Sonnet 5.5", not "Claude Sonnet 5.5". */
+/** A model's name without its maker: "Sonnet 5.6", not "Claude Sonnet 5.6". */
 export const modelName = (label: string): string => label.replace(/^Claude\s+/, "");
 
 type Row =

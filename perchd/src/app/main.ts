@@ -31,8 +31,8 @@ function arg(argv: string[], name: string): string | undefined {
 
 const MODELS: ModelInfo[] = [
   { id: "scripted", label: "Scripted (no model)", provider: "Perch", efforts: ["medium"] },
-  { id: "claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "Anthropic API key", efforts: ["low", "medium", "high"] },
-  { id: "claude-opus-5-5", label: "Claude Opus 5.5", provider: "Anthropic API key", efforts: ["low", "medium", "high"] },
+  { id: "claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "Anthropic API key", efforts: ["low", "medium", "high"] },
+  { id: "claude-opus-5-6", label: "Claude Opus 5.6", provider: "Anthropic API key", efforts: ["low", "medium", "high"] },
 ];
 
 async function model(id: string): Promise<Model | string> {

@@ -2,7 +2,7 @@
  * Perch benchmark runner.
  *
  *   bun run bench/run.ts --suite bu|om2w [--agent claude-code|codex] [--limit N] [--per-category K] [--only ids.txt] [--concurrency 2]
- *                        [--model claude-sonnet-5-5] [--effort low|medium|high] [--judge claude-opus-5-5] [--out <dir>] [--resume]
+ *                        [--model claude-sonnet-5-6] [--effort low|medium|high] [--judge claude-opus-5-6] [--out <dir>] [--resume]
  *                        [--executable <Perch.app/Contents/MacOS/Perch>]   drive a real Perch build in a window
  *
  * Suites: BU Bench V1 (bench/data/bu-bench-v1.json, from Aside's published runner) and
@@ -119,8 +119,8 @@ function summarize(results: Result[], label: string): string {
 
 async function main(): Promise<void> {
   const suite = arg("--suite", "bu")!;
-  const model = arg("--model", "claude-sonnet-5-5")!;
-  const judgeModel = arg("--judge", "claude-opus-5-5")!;
+  const model = arg("--model", "claude-sonnet-5-6")!;
+  const judgeModel = arg("--judge", "claude-opus-5-6")!;
   const concurrency = Number(arg("--concurrency", "2"));
   const out = arg("--out", join(ROOT, "results", `${suite}-${model}`))!;
   mkdirSync(out, { recursive: true });

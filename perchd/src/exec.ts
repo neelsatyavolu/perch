@@ -34,7 +34,7 @@ export function parseExecArgs(argv: string[]): ExecArgs {
   drop("--json", "--standalone");
   const providerName = take("-p", "--provider");
   const named = take("-m", "--model");
-  const spec = named ? (named.includes("/") || !providerName ? named : `${providerName}/${named}`) : "claude-code/claude-sonnet-5-5";
+  const spec = named ? (named.includes("/") || !providerName ? named : `${providerName}/${named}`) : "claude-code/claude-sonnet-5-6";
   const [given, ...rest] = spec.includes("/") ? spec.split("/") : [spec.startsWith("gpt") ? "codex" : "claude-code", spec];
   const provider = PROVIDERS[given!] ?? given!;
   const thinking = take("--thinking", "--effort");
@@ -42,7 +42,7 @@ export function parseExecArgs(argv: string[]): ExecArgs {
   const task = args.join(" ").trim();
   if (provider !== "claude-code" && provider !== "codex") throw new Error(`provider "${provider}" needs Perch's own sign-in, which is not built yet; use claude-code/<model> or codex/<model>`);
   if (!task) throw new Error("give the task in quotes");
-  return { provider, model: rest.join("/") || (provider === "codex" ? "gpt-6-astra" : "claude-sonnet-5-5"), ...(thinking ? { thinking } : {}), ...(logDump ? { logDump } : {}), task };
+  return { provider, model: rest.join("/") || (provider === "codex" ? "gpt-6-astra" : "claude-sonnet-5-6"), ...(thinking ? { thinking } : {}), ...(logDump ? { logDump } : {}), task };
 }
 
 export async function main(argv: string[]): Promise<number> {

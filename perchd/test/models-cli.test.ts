@@ -4,7 +4,7 @@ import { parseEndpointArgs, parseModelSpec, parseRoleArg } from "../src/models-c
 test("model specs name a role, a provider, or a provider and model", () => {
   expect(parseModelSpec("role:deep")).toEqual({ role: "deep" });
   expect(parseModelSpec("codex")).toEqual({ provider: "codex" });
-  expect(parseModelSpec("anthropic:claude-opus-5-5")).toEqual({ provider: "anthropic", model: "claude-opus-5-5" });
+  expect(parseModelSpec("anthropic:claude-opus-5-6")).toEqual({ provider: "anthropic", model: "claude-opus-5-6" });
   expect(parseModelSpec("ollama:qwen3:8b")).toEqual({ provider: "ollama", model: "qwen3:8b" });
   expect(() => parseModelSpec("role:image")).toThrow("generate");
   expect(() => parseModelSpec("nope:x")).toThrow("Unknown provider");

@@ -17,7 +17,7 @@ export type Routine = {
   readonly schedule: Schedule;
   readonly enabled: boolean;
   readonly mode: Mode;
-  /** A model id such as "anthropic:claude-sonnet-5-5"; empty means the profile's default model. */
+  /** A model id such as "anthropic:claude-sonnet-5-6"; empty means the profile's default model. */
   readonly model?: string;
   readonly missed: MissedPolicy;
   /** A heartbeat: each run sends the task into this existing chat instead of starting a new one. */

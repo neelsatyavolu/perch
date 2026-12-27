@@ -17,12 +17,12 @@ test("every provider is described, and default models carry the capabilities the
 });
 
 test("known models have exact metadata", () => {
-  expect(describeModel("anthropic", "claude-opus-5-5")).toMatchObject({ label: "Claude Opus 5.5", vision: true, tools: true, context: 1_000_000, tier: "flagship" });
-  expect(describeModel("anthropic", "claude-opus-5-5").efforts).toContain("max");
+  expect(describeModel("anthropic", "claude-opus-5-6")).toMatchObject({ label: "Claude Opus 5.6", vision: true, tools: true, context: 1_000_000, tier: "flagship" });
+  expect(describeModel("anthropic", "claude-opus-5-6").efforts).toContain("max");
   expect(describeModel("grok", "grok-4.7")).toMatchObject({ context: 500_000, vision: true, tools: true });
   expect(describeModel("openai", "gpt-image-2.5-sunburst")).toMatchObject({ imageOutput: true, tools: false });
   // OpenRouter ids carry the vendor in front.
-  expect(describeModel("openrouter", "anthropic/claude-sonnet-5-5")).toMatchObject({ label: "Claude Sonnet 5.5", vision: true, provider: "openrouter", id: "anthropic/claude-sonnet-5-5" });
+  expect(describeModel("openrouter", "anthropic/claude-sonnet-5-6")).toMatchObject({ label: "Claude Sonnet 5.6", vision: true, provider: "openrouter", id: "anthropic/claude-sonnet-5-6" });
 });
 
 test("unknown models get conservative guesses", () => {

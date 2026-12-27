@@ -306,7 +306,7 @@ export class Tab {
    */
   private async frameLoaded(session: string): Promise<void> {
     // about:blank is the empty document a frame has before its own arrives, never one from another site.
-    const expression = "(document.readyState === 'complete' && document.URL !== 'about:blank') || new Promise((r) => addEventListener('load', () => r(true), { once: true }))";
+    const expression = "(document.readyState === 'complete' && document.URL !== 'about:blank') || new Promise((r) => addEventListener('load', () => document.URL !== 'about:blank' && r(true)))";
     const loaded = () => this.sendIn(session, "Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
     // The frame's first, empty document may be replaced while it is asked; the second try asks the real one.
     await loaded().catch(loaded).catch(() => undefined);

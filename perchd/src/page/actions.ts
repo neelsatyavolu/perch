@@ -421,7 +421,11 @@ export function upload(tab: Tab, refs: RefTable, ref: string, paths: string[]): 
  * Whether the page shows the text, in its same-process frames and open shadow roots too. Spacing
  * and capitals are ignored: a page can show "Order placed" in capitals or with fixed spaces.
  */
-const IS_SHOWN_JS = "(el) => { const s = getComputedStyle(el); return s.visibility !== 'hidden' && (el.getClientRects().length > 0 || s.display === 'contents'); }";
+const IS_SHOWN_JS = `(el) => {
+  // A wrapper without a box of its own is shown when what it sits in is.
+  while (el && getComputedStyle(el).display === 'contents') el = el.assignedSlot || el.parentElement || (el.getRootNode().host ?? null);
+  return Boolean(el) && getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0;
+}`;
 const SHOWS_TEXT = (text: string) => `(() => {
   const plain = (s) => s.replace(/\\s+/g, ' ').toLowerCase();
   const want = plain(${JSON.stringify(text)});
@@ -431,7 +435,7 @@ const SHOWS_TEXT = (text: string) => `(() => {
   const roots = [document];
   for (let i = 0; i < roots.length; i++) {
     const root = roots[i];
-    if (root.body ? has(root.body) : [...root.children].some((el) => shown(el) && has(el))) return true;
+    if (root.body ? shown(root.body) && has(root.body) : [...root.children].some((el) => shown(el) && has(el))) return true;
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) roots.push(el.shadowRoot);
       else if (el.tagName === 'IFRAME' && shown(el)) { try { if (el.contentDocument) roots.push(el.contentDocument); } catch {} }

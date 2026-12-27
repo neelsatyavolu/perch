@@ -13,12 +13,17 @@ const SHORTEST = 3;
 
 const flat = (text: string) => text.replace(/\s+/g, " ").trim();
 const escaped = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+/** A card number or code is looked for however the page spaces it: 4111 1111 for 41111111. */
+const pattern = (text: string) => {
+  const digits = text.replace(/[\s-]/g, "");
+  return /^\d{4,}$/.test(digits) ? [...digits].join("[\\s-]*") : escaped(text);
+};
 
 /** Replaces each of the texts wherever it stands on its own: a code of 123 is not taken out of $1,234. */
 export function hider(texts: readonly string[]): (text: string) => string {
   const secrets = [...new Set(texts.map(flat))].filter((t) => t.length >= SHORTEST && !/^[•*]+$/.test(t)).sort((a, b) => b.length - a.length);
   if (!secrets.length) return (text) => text;
-  const any = new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])(?:${secrets.map(escaped).join("|")})(?![\\p{L}\\p{N}]|[.,]\\d)`, "gu");
+  const any = new RegExp(`(?<![\\p{L}\\p{N}]|\\d[.,])(?:${secrets.map(pattern).join("|")})(?![\\p{L}\\p{N}]|[.,]\\d)`, "gu");
   return (text) => {
     const line = flat(text);
     const hidden = line.replace(any, REDACTED);
@@ -35,7 +40,7 @@ const FIELD_TEXT = `function () {
     type: this.getAttribute('type') || '',
     autocomplete: this.getAttribute('autocomplete') || '',
     value: list ? [...this.selectedOptions].map((o) => o.label).join(' ') : String(this.value || ''),
-    options: list ? [...this.options].map((o) => o.label) : [],
+    options: list ? [...this.options].flatMap((o) => [o.label, o.text, o.getAttribute('aria-label') || '']) : [],
   };
 }`;
 
@@ -55,15 +60,26 @@ const SECRET_FIELDS = `function () {
  * which are remembered as such, and those seen as secret before.
  */
 export async function secretTexts(tab: Tab, documentId: number, session: string | undefined): Promise<string[]> {
-  const send = <T>(method: string, params: object) => tab.sendIn<T>(session, method, params);
+  const objectGroup = `perch-secrets-${++reads}`;
+  try {
+    return await readSecrets(tab, documentId, session, objectGroup);
+  } finally {
+    void tab.sendIn(session, "Runtime.releaseObjectGroup", { objectGroup }).catch(() => undefined);
+  }
+}
+
+let reads = 0;
+
+async function readSecrets(tab: Tab, documentId: number, session: string | undefined, objectGroup: string): Promise<string[]> {
+  const send = <T>(method: string, params: object) => tab.sendIn<T>(session, method, { ...params, objectGroup });
   const remembered = rememberedSecrets(tab);
   const document = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId: documentId });
   const fields = await send<{ result: { objectId: string } }>("Runtime.callFunctionOn", { objectId: document.object.objectId, functionDeclaration: SECRET_FIELDS });
-  const { result } = await send<{ result: { name: string; value?: { objectId?: string } }[] }>("Runtime.getProperties", { objectId: fields.result.objectId, ownProperties: true });
+  const { result } = await tab.sendIn<{ result: { name: string; value?: { objectId?: string } }[] }>(session, "Runtime.getProperties", { objectId: fields.result.objectId, ownProperties: true });
   await Promise.all(
     result.map(async ({ name, value }) => {
       if (!/^\d+$/.test(name) || !value?.objectId) return;
-      const { node } = await send<{ node: { backendNodeId: number } }>("DOM.describeNode", { objectId: value.objectId });
+      const { node } = await tab.sendIn<{ node: { backendNodeId: number } }>(session, "DOM.describeNode", { objectId: value.objectId });
       remembered.add(secretKey(node.backendNodeId, session));
     }),
   );
@@ -76,7 +92,15 @@ export async function secretTexts(tab: Tab, documentId: number, session: string 
       const attrs = { type: value.type, autocomplete: value.autocomplete };
       // A list of saved cards gives away every choice, also once the page has dropped the marking.
       return [value.value, ...(hasSecretOptions(attrs) || !isSecretField(attrs) ? value.options : [])];
-    }).map((read) => read.catch(() => [] as string[])), // The page has removed the field.
+    }).map((read, i) =>
+      read.catch((error) => {
+        // The page has removed the field, so it is not asked about again.
+        if (/No node/i.test(String(error))) remembered.delete(secretKey(known[i]!, session));
+        return [] as string[];
+      }),
+    ),
   );
-  return texts.flat();
+  // A code typed one digit a box is spelled out by the boxes together.
+  const single = texts.map(([value]) => value ?? "").filter((value) => /^\d$/.test(value));
+  return [...texts.flat(), single.join("")];
 }

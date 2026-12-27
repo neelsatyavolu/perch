@@ -2,6 +2,7 @@ import { afterAll, beforeAll, expect, test } from "bun:test";
 import { click, waitFor } from "../src/page/actions";
 import { find } from "../src/page/find";
 import { refsFor } from "../src/page/refs";
+import { snapshot } from "../src/page/snapshot";
 import { wheelScroll } from "../src/page/scrolling";
 import { setup } from "./helpers";
 
@@ -108,4 +109,38 @@ test("a scroll already at the end waits for a list that is loading", async () =>
   expect(await wheelScroll(tab, 500)).toContain("more content loaded at the end");
   await tab.close();
   list.stop(true);
+});
+
+test("names never carry a card number in another spacing, a code typed one digit a box, or a saved card's own label", async () => {
+  const digits = [7, 3, 9, 1, 5, 8].map((d) => `<input autocomplete="one-time-code" value="${d}">`).join("");
+  const page = `<h2>Card <input autocomplete="cc-number" value="4111111111111111"></h2><a href="/c">Pay with 4111-1111 1111 1111</a><h3>Code ${digits}</h3>
+    <select aria-label="Saved" autocomplete="cc-number"><option aria-label="Visa ending 4242">Personal</option></select><p>Order 739158001 of 5 items</p>`;
+  const shop = Bun.serve({ port: 0, fetch: () => html(page) });
+  const tab = await env.browser.newTab(`http://127.0.0.1:${shop.port}/`);
+  const seen = (await snapshot(tab)).text + JSON.stringify(await find(tab, {}));
+  expect(seen).not.toMatch(/4111|4242|7\s*3\s*9\s*1\s*5\s*8(?!\d)/);
+  expect(seen).toContain("Order 739158001 of 5 items");
+  await tab.close();
+  shop.stop(true);
+});
+
+test("a secret field the page has removed does not stop the others from being hidden", async () => {
+  const shop = Bun.serve({ port: 0, fetch: () => html(`<div id=a><input autocomplete="cc-number" value="5500000000000004"></div><h2>Card <input autocomplete="cc-number" value="4111111111111111"></h2>`) });
+  const tab = await env.browser.newTab(`http://127.0.0.1:${shop.port}/`);
+  await snapshot(tab);
+  await tab.evaluate("a.remove(); true");
+  await tab.send("HeapProfiler.collectGarbage");
+  expect((await snapshot(tab)).text).not.toMatch(/4111/);
+  expect(JSON.stringify(await find(tab, {}))).not.toMatch(/4111/);
+  await tab.close();
+  shop.stop(true);
+});
+
+test("wait_for does not count the text of a body or a wrapper that is not shown", async () => {
+  const tab = await env.browser.newTab(`http://127.0.0.1:${outer.port}/`);
+  await tab.evaluate(`document.body.innerHTML = '<div id=hidden style="display:none"></div>'; hidden.attachShadow({ mode: 'open' }).innerHTML = '<div style="display:contents">Wrapped text</div>'; true`);
+  expect(await waitFor(tab, { text: "Wrapped text", timeoutMs: 300 })).toMatchObject({ ok: false });
+  await tab.evaluate(`document.body.innerHTML = 'Body text'; document.body.style.display = 'none'; true`);
+  expect(await waitFor(tab, { text: "Body text", timeoutMs: 300 })).toMatchObject({ ok: false });
+  await tab.close();
 });

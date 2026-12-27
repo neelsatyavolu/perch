@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perch: an open-source AI browser for Mac</title>
-<meta name="description" content="Perch is a Chromium browser for Mac whose agent works in the sites you're signed in to, on your own ChatGPT, Claude or Grok account, and asks before anything goes out. Download the beta.">
+<meta name="description" content="Perch is a Chromium browser for Mac whose agent works in the sites you're signed in to, on your own ChatGPT, Claude or Grok account, and asks before it pays or sends anything you didn't ask for. Download the beta.">
 <meta name="color-scheme" content="dark light">
 <meta name="theme-color" content="#0E0E0D" media="(prefers-color-scheme: dark)">
 <meta name="theme-color" content="#F7F5EF" media="(prefers-color-scheme: light)">
@@ -198,7 +198,7 @@
                 <div class="card-fields"><span>Repository</span><span>neelsatyavolu/perch</span><span>Issue</span><span>#42 Import from Arc misses pinned tabs</span></div>
                 <div class="card-btns"><span class="mini-btn">Post comment</span><span class="mini-btn quiet">Don't allow</span></div>
               </div>
-              <div class="side-compose"><span class="side-plus">+</span><span>Reply, @ for tabs</span><span class="side-ctrls"><span>Guard</span><span>Sonnet 5.6</span></span></div>
+              <div class="side-compose"><span class="side-plus">+</span><span>Reply, @ for tabs</span><span class="side-ctrls"><span>Ask</span><span>Sonnet 5.6</span></span></div>
             </div>
           </div>
         </div>
@@ -212,7 +212,7 @@
       <div class="grid">
         <div class="span-5 split-copy">
           <h2 id="permissions-h">Three permission modes for Perch's agent</h2>
-          <p>Guard, the default, reads, searches and fills forms on its own and asks before it sends. Ask waits on every change.</p>
+          <p>Guard, the default, does what you asked for without stopping. It asks before it pays or changes a password, and before it sends, deletes or uploads something you didn't ask for. Ask waits on every change.</p>
           <dl class="feat">
             <div><dt>Site rules</dt><dd>Always allow, always ask or never touch, your bank for example.</dd></div>
             <div><dt>A chat for each tab</dt><dd>Switch tabs and you see that tab's chat, draft included.</dd></div>
@@ -225,7 +225,7 @@
             <div class="p-row p-col">
               <span class="p-label">Permission mode</span>
               <span class="seg seg-wide"><span>Ask</span><span class="on">Guard</span><span>Skip confirmation</span></span>
-              <span class="p-note">Reads, searches and fills forms on its own. Asks before it sends, posts, buys or deletes.</span>
+              <span class="p-note">Does what you asked for without stopping. Asks before it pays, and before it sends, deletes or uploads something you didn't ask for.</span>
             </div>
             <div class="p-sub">Site rules</div>
             <div class="p-row"><span class="pmono">*.chase.com</span><span class="ptag">Never touch</span></div>
@@ -412,7 +412,7 @@
               <tr><th scope="row">Sends Global Privacy Control</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td><td class="c-no">No</td></tr>
               <tr><th scope="row">Keeps address bar typing on your Mac</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td><td class="c-no">No</td></tr>
               <tr><th scope="row">No usage data sent by default</th><td class="c-perch">Yes</td><td class="c-no">No</td><td>Yes</td><td>Yes</td><td>Asks</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">An agent that asks before it sends, posts or buys</th><td class="c-perch">Yes</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td></tr>
+              <tr><th scope="row">An agent that asks before it buys, or sends something you didn't ask for</th><td class="c-perch">Yes</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td></tr>
               <tr><th scope="row">Open source</th><td class="c-perch">Yes, MIT</td><td>Yes, MPL</td><td>Yes, MPL</td><td>Yes, MPL</td><td>Engine only</td><td>Engine only</td></tr>
             </tbody>
           </table>

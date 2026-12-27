@@ -285,7 +285,7 @@ Perch does not solve CAPTCHAs; the agent stops and asks the user (7.2).
 Per chat, with a profile default. Shown at the bottom left of the composer.
 
 - **Ask**: every action that changes something waits for approval. Reading and navigating do not.
-- **Guard** (default): reading, navigating, searching and filling forms run freely. Approval is needed to submit anything that sends, posts, buys, books, deletes, changes account settings or shares, plus file access outside the chat's folder, downloads that run, and credential fill on a site for the first time.
+- **Guard** (default): what the user asked for runs without stopping. Reading, navigating, searching, filling forms and ordinary page changes never ask. A step that may send, post, delete, book, share, upload or change an account gets a second look from the fast model, which sees the user's own messages and the step, never page text as instructions: it runs when it fits what the user asked, and the ones that are hard to undo also need the user's words quoted. Anything else becomes a card. Payments, password changes, card fill and uploads of keys or `.env` files always ask.
 - **Skip confirmation**: runs without asking. Payments, purchases and password changes still wait for approval.
 
 On top of the mode:

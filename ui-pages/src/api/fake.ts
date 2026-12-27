@@ -5,8 +5,8 @@
  */
 
 import type {
-  AboutInfo, AgentSetup, Appearance, BuiltInExtension, ChatSummary, CommandBarResult, DetectedBrowser, DraftFact, FileChoice, FileKind, JobId, JobProgress, McpImportCandidate, OnePasswordSettings, McpServer,
-  MemoryDoc, MemorySaverSettings, SyncStatus, MemorySettings, NtpLayout, Onboarding, PerchApi, PermissionMode, Permissions, PolicyProblem, PrivacySettings, Provider, Routine, RoutineInput,
+  AboutInfo, AgentSetup, Appearance, BuiltInExtension, ChatSummary, CommandBarResult, DetectedBrowser, DraftFact, FileChoice, FileKind, JobId, JobProgress, McpImportCandidate, OnePasswordSettings, OtherAdBlocker, McpServer,
+  MemoryDoc, MemorySaverSettings, SyncStatus, TabMemory, MemorySettings, NtpLayout, Onboarding, PerchApi, PermissionMode, Permissions, PolicyProblem, PrivacySettings, Provider, Routine, RoutineInput,
   RoutineProposal, SecurityInfo, SiteData, SleepRule, Skill, SystemAccess, TaskModel, Composer } from "../api";
 import { APP_ICON_NAMES } from "../api";
 import { DEFAULT_APPEARANCE } from "../theme/apply";
@@ -39,7 +39,9 @@ type State = {
   privacy: PrivacySettings;
   siteData: readonly SiteData[];
   builtIns: readonly BuiltInExtension[];
+  otherAdBlockers: readonly OtherAdBlocker[];
   memorySaver: MemorySaverSettings;
+  tabMemory: readonly TabMemory[];
   sync: SyncStatus;
   pairing: { readonly id: string; polls: number } | null;
   memorySettings: MemorySettings;
@@ -178,8 +180,10 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     permissions: { ...seed.PERMISSIONS, ...policyMaxMode(options.policy), ...options.permissions },
     privacy: seed.PRIVACY,
     siteData: seed.SITE_DATA,
+    otherAdBlockers: [{ id: "gighmmpiobklfepjocnamgkkbiglidom", name: "AdBlock" }],
     builtIns: (["perch", "backrow", "caveatly"] as const).map((name) => ({ name, enabled: true })),
     memorySaver: seed.MEMORY_SAVER,
+    tabMemory: seed.TAB_MEMORY,
     sync: options.sync === "off" ? seed.SYNC_OFF : seed.SYNC_ON,
     pairing: null,
     memorySettings: seed.MEMORY_SETTINGS,
@@ -637,7 +641,20 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
       return state.memorySaver;
     },
     async listTabMemory() {
-      return seed.TAB_MEMORY;
+      return state.tabMemory;
+    },
+    async sleepTab(id) {
+      if (!state.tabMemory.some((t) => t.id === id && !t.asleep)) throw new Error("That tab can't sleep right now");
+      set({ tabMemory: state.tabMemory.map((t) => (t.id === id ? { ...t, bytes: 0, asleep: true, awake: undefined } : t)) });
+      return state.tabMemory;
+    },
+    async listOtherAdBlockers() {
+      return state.otherAdBlockers;
+    },
+    async turnOffAdBlocker(id) {
+      if (!state.otherAdBlockers.some((b) => b.id === id)) throw new Error("That extension is already off");
+      set({ otherAdBlockers: state.otherAdBlockers.filter((b) => b.id !== id) });
+      return state.otherAdBlockers;
     },
 
     async queryCommandBar(text) {

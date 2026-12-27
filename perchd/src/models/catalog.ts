@@ -33,8 +33,11 @@ const chat = (label: string, context: number | null, efforts: RoleEffort[], tier
 const image = (label: string): Known => ({ label, vision: true, tools: false, imageOutput: true, context: null, efforts: [] });
 
 const KNOWN: Readonly<Record<string, Known>> = Object.freeze({
+  "claude-fable-5-2": chat("Claude Fable 5.2", 1_000_000, CLAUDE_EFFORTS, "flagship"),
   "claude-fable-5-1": chat("Claude Fable 5.1", 1_000_000, CLAUDE_EFFORTS, "flagship"),
+  "claude-opus-5-6": chat("Claude Opus 5.6", 1_000_000, CLAUDE_EFFORTS, "flagship"),
   "claude-opus-5-5": chat("Claude Opus 5.5", 1_000_000, CLAUDE_EFFORTS, "flagship"),
+  "claude-sonnet-5-6": chat("Claude Sonnet 5.6", 1_000_000, CLAUDE_EFFORTS, "standard"),
   "claude-sonnet-5-5": chat("Claude Sonnet 5.5", 1_000_000, CLAUDE_EFFORTS, "standard"),
   "claude-haiku-5-5": chat("Claude Haiku 5.5", 1_000_000, CLAUDE_EFFORTS, "fast"),
   "gpt-6-astra": chat("GPT-6 Astra", null, FULL, "flagship"),

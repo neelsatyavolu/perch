@@ -69,13 +69,36 @@ describe("Performance", () => {
     await r.findByText("Weekend playlist");
     const rows = [...document.getElementById("tab-memory")!.querySelectorAll(".srow")].map((row) => row.textContent);
     expect(rows).toEqual([
-      "Weekend playlist241.8 MB",
-      "Inbox (12) - Example Mail182.4 MB",
-      "perch/ui-pages at main96.3 MB",
+      "Weekend playlistAwake: playing sound241.8 MB",
+      "Inbox (12) - Example MailAwake: it can send you notifications182.4 MBSleep now",
+      "perch/ui-pages at main96.3 MBSleep now",
       "Quarterly plan - Example DocsAsleep",
       "Morning headlinesAsleep",
     ]);
     expect(document.querySelector("#tab-memory .tab-total")?.textContent).toBe("Total 520.5 MB");
+  });
+
+  test("Sleep now puts a tab to sleep, and a tab that can't says so", async () => {
+    const r = renderWithApi(<Settings />);
+    fireEvent.click(await r.findByRole("button", { name: "Put Inbox (12) - Example Mail to sleep" }));
+    await waitFor(() => expect(document.querySelector("#tab-memory .tab-total")?.textContent).toBe("Total 338.1 MB"));
+    expect(r.queryByRole("button", { name: "Put Inbox (12) - Example Mail to sleep" })).toBeNull();
+    await expect(r.api.sleepTab(99)).rejects.toThrow("can't sleep right now");
+  });
+
+  test("another ad blocker can be turned off", async () => {
+    const r = renderWithApi(<Settings />);
+    fireEvent.click(await r.findByRole("button", { name: "Turn off AdBlock" }));
+    await waitFor(() => expect(document.getElementById("other-ad-blockers")).toBeNull());
+    expect(await r.api.listOtherAdBlockers()).toEqual([]);
+  });
+
+  test("another ad blocker is left alone while Perch's own is off", async () => {
+    const api = createFakeApi({ stepMs: 0 });
+    await api.setPrivacy({ contentBlocker: false });
+    const off = renderWithApi(<Settings />, { api });
+    await off.findByText("Weekend playlist");
+    expect(document.getElementById("other-ad-blockers")).toBeNull();
   });
 
   test("Refresh loads the list again", async () => {

@@ -74,6 +74,24 @@ def test_write_manifest_stamps_the_contents_so_a_changed_extension_replaces_the_
     assert first != _stamp_after(tmp_path / "d", {"background/other.js": "one", "icon.png": "x"})
 
 
+def test_a_changed_perch_extension_gets_a_new_version_so_its_service_worker_is_replaced(tmp_path: Path):
+    # Chromium keeps a registered worker while the version is the same (service_worker_task_queue.cc),
+    # so with a fixed version a profile ran the worker of its first Perch for good.
+    def version(name: str, script: str, **entry: object) -> str:
+        folder = tmp_path / name
+        folder.mkdir()
+        (folder / "index.js").write_text(script)
+        (folder / "manifest.json").write_text(json.dumps({"name": "D", "version": "0.1.0"}))
+        write_manifest(folder, Bundled.from_json(_entry(**entry)))
+        return json.loads((folder / "manifest.json").read_text())["version"]
+
+    first = version("a", "one", source="x")
+    assert first == version("b", "one", source="x")
+    assert first != version("c", "two", source="x")
+    parts = [int(n) for n in first.split(".")]
+    assert len(parts) == 4 and parts[:2] == [0, 1] and all(0 <= n <= 65535 for n in parts)
+
+
 def test_stage_builds_a_local_extension_and_copies_its_dist(tmp_path: Path):
     repo = tmp_path / "repo"
     (repo / "ext").mkdir(parents=True)

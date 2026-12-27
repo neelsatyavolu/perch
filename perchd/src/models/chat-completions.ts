@@ -6,7 +6,7 @@
 import { openStream, redactSecrets, sseJson, upstreamMessage } from "./http";
 import type { ProviderId } from "./ids";
 import { PROVIDERS } from "./providers";
-import { imageMediaType, ModelError, parseArgs, type Message, type Model, type ToolCall, type TurnEvent, type TurnRequest } from "./types";
+import { imageMediaType, ModelError, parseArgs, type Message, type Model, type ToolCall, type TurnEvent, type TurnRequest, type Usage } from "./types";
 
 export type ChatCompletionsOptions = {
   provider: ProviderId;
@@ -18,7 +18,14 @@ export type ChatCompletionsOptions = {
   /** How this provider takes reasoning effort; omitted when it does not. */
   effortParam?: "reasoning_effort" | "reasoning";
   headers?: Record<string, string>;
+  /** See Model.shortContext: local servers, and endpoints whose room for history is unknown. */
+  shortContext?: boolean;
 };
+
+/** Keeps a task's requests on the OpenRouter provider that has its start cached. */
+const SESSION = `perch-${crypto.randomUUID()}`;
+/** Claude caches only what it is asked to. */
+const CACHE_POINT = { cache_control: { type: "ephemeral" } };
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 type ChatMessage = Record<string, unknown>;
@@ -30,7 +37,7 @@ function toolCallOut(call: ToolCall): Record<string, unknown> {
 }
 
 /** Tool results must follow their assistant message directly, so screenshots go in one user message after them. */
-export function toChatMessages(system: string, messages: Message[]): ChatMessage[] {
+export function toChatMessages(system: string, messages: Message[], from?: string): ChatMessage[] {
   const out: ChatMessage[] = [{ role: "system", content: system }];
   let pending: string[] = [];
   const flush = () => {
@@ -46,7 +53,7 @@ export function toChatMessages(system: string, messages: Message[]): ChatMessage
     }
     flush();
     if (m.role === "user") out.push({ role: "user", content: m.image ? [{ type: "text", text: m.text }, imagePart(m.image)] : m.text });
-    else out.push({ role: "assistant", content: m.text || null, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map(toolCallOut) } : {}) });
+    else out.push({ role: "assistant", content: m.text || null, ...(m.toolCalls.length ? { tool_calls: m.toolCalls.map(toolCallOut) } : {}), ...(from && m.reasoning?.from === from ? { reasoning_details: m.reasoning.items } : {}) });
   }
   flush();
   return out;
@@ -68,11 +75,27 @@ function mergeToolDelta(calls: Map<number, PendingCall>, delta: any): Map<number
   return new Map(calls).set(index, next);
 }
 
+/** The pieces of OpenRouter's reasoning_details put together: a piece carries on the last one of its type and index. */
+export function joinReasoning(pieces: readonly Record<string, unknown>[]): Record<string, unknown>[] {
+  return pieces.reduce<Record<string, unknown>[]>((out, piece) => {
+    const last = out.at(-1);
+    if (!last || last.type !== piece.type || last.index !== piece.index) return [...out, piece];
+    const grown = ["text", "summary", "data"].filter((k) => typeof piece[k] === "string").map((k) => [k, `${last[k] ?? ""}${piece[k]}`]);
+    const known = Object.entries(piece).filter(([, v]) => v !== null && v !== undefined);
+    return [...out.slice(0, -1), { ...last, ...Object.fromEntries(known), ...Object.fromEntries(grown) }];
+  }, []);
+}
+
 export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: typeof fetch = fetch): Model {
   const label = PROVIDERS[opts.provider].label;
   let effortRejected = false;
+  let reasoningRejected = false;
+  const id = `${opts.provider}:${opts.model}`;
+  const router = opts.provider === "openrouter";
+  const claude = router && /^~?anthropic\//.test(opts.model);
   return {
-    id: `${opts.provider}:${opts.model}`,
+    id,
+    ...(opts.shortContext ? { shortContext: true } : {}),
     async *turn(req: TurnRequest, signal: AbortSignal): AsyncIterable<TurnEvent> {
       const key = await opts.apiKey();
       let effort = effortRejected || !opts.effortParam ? undefined : req.effort;
@@ -82,8 +105,11 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
           model: opts.model,
           stream: true,
           stream_options: { include_usage: true },
-          messages: toChatMessages(req.system, req.messages),
-          ...(req.tools.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: "auto" } : {}),
+          messages: toChatMessages(req.system, req.messages, router && !reasoningRejected ? id : undefined).map((m) =>
+            claude && m.role === "system" ? { ...m, content: [{ type: "text", text: m.content, ...CACHE_POINT }] } : m),
+          ...(router ? { session_id: SESSION } : {}),
+          ...(claude ? CACHE_POINT : {}),
+          ...(req.tools.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: req.toolChoice === "none" ? "none" : "auto" } : {}),
           ...effortField,
         };
         const headers: Record<string, string> = { "content-type": "application/json", accept: "text/event-stream", ...(opts.headers ?? {}) };
@@ -96,6 +122,11 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
         signal,
         describe: (status, text) => upstreamMessage(status, text, hint),
         adjust: (text) => {
+          // Reasoning it will not take back: the task goes on without it.
+          if (router && !reasoningRejected && /reasoning_details|signature|thinking/i.test(text)) {
+            reasoningRejected = true;
+            return true;
+          }
           if (!effort || !/effort|reasoning/i.test(text)) return false;
           effort = undefined;
           effortRejected = true;
@@ -103,16 +134,18 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
         },
       });
       let calls = new Map<number, PendingCall>();
-      let usage: { input: number; output: number } | undefined;
+      let usage: Usage | undefined;
+      const pieces: Record<string, unknown>[] = [];
       let finished = false;
       const clean = (message: string) => (key ? redactSecrets(message).split(key).join("[redacted]") : redactSecrets(message));
       for await (const chunk of sseJson(stream, signal)) {
         if (chunk?.error) throw new ModelError(clean(String(chunk.error.message ?? chunk.error ?? "The model failed.")));
-        if (chunk?.usage) usage = { input: chunk.usage.prompt_tokens ?? 0, output: chunk.usage.completion_tokens ?? 0 };
+        if (chunk?.usage) usage = { input: chunk.usage.prompt_tokens ?? 0, output: chunk.usage.completion_tokens ?? 0, ...(chunk.usage.prompt_tokens_details?.cached_tokens ? { cached: chunk.usage.prompt_tokens_details.cached_tokens } : {}) };
         const choice = chunk?.choices?.[0];
         if (choice?.finish_reason) finished = true;
         const delta = choice?.delta;
         if (typeof delta?.content === "string" && delta.content) yield { type: "text", delta: delta.content };
+        if (router && Array.isArray(delta?.reasoning_details)) pieces.push(...delta.reasoning_details);
         if (Array.isArray(delta?.tool_calls)) {
           for (const d of delta.tool_calls) calls = mergeToolDelta(calls, d);
         }
@@ -124,6 +157,7 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
         if (!c.name) continue;
         yield { type: "tool_call", call: { id: c.id || `call_${index}`, name: c.name, args: parseArgs(c.json), ...(c.meta ? { meta: c.meta } : {}) } };
       }
+      if (pieces.length) yield { type: "reasoning", reasoning: { from: id, items: joinReasoning(pieces) } };
       yield usage ? { type: "done", usage } : { type: "done" };
     },
   };

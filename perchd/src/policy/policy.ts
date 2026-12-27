@@ -147,6 +147,16 @@ export function siteMatches(pattern: string, hostRaw: string): boolean {
 type SiteRule = "allow" | "ask" | "never";
 
 /**
+ * The person's own rule for a site (Settings → Permissions), or undefined. "never" wins over
+ * everything; otherwise the longest pattern that matches does, so mail.example.com can differ from example.com.
+ */
+export function ownSiteRule(rules: readonly { readonly pattern: string; readonly rule: SiteRule }[], host: string): SiteRule | undefined {
+  const matching = rules.filter((r) => siteMatches(r.pattern, host));
+  if (matching.some((r) => r.rule === "never")) return "never";
+  return [...matching].sort((a, b) => b.pattern.length - a.pattern.length)[0]?.rule;
+}
+
+/**
  * The rule for a site: the company's rule wins over the person's own, and "never" cannot be
  * loosened. A person's stricter rule still applies (their "never" beats a company "ask").
  */

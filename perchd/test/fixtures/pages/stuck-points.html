@@ -1,0 +1,25 @@
+<!doctype html><title>Stuck points</title>
+<style>
+  body { margin: 0; font: 14px sans-serif; }
+  #widget { position: fixed; right: 0; bottom: 0; width: 300px; height: 420px; border: 0; background: #def; z-index: 9; }
+  .cell { position: relative; width: 40px; height: 40px; } .cell button { width: 40px; height: 40px; }
+  .cell span { position: absolute; inset: 0; background: #ffc; }
+  #wide { width: 100%; height: 40px; }
+  #panel { display: none; }
+</style>
+<p>Answer the question.</p>
+<label>Sign of f' <select id="sign"><option></option><option>positive</option><option>negative</option><option disabled>zero</option></select></label>
+<label>State <select id="state"></select></label>
+<div class="cell"><div role="checkbox" aria-checked="false" tabindex="0" aria-label="December 24, 2026" style="width:40px;height:40px"></div><span onclick="note('picked 24')">24</span></div>
+<label>Passengers <input id="pax" readonly value="1 adult" onclick="document.getElementById('panel').style.display='block'"></label>
+<div id="panel"><button onclick="note('two adults')">2 adults</button></div>
+<div style="height:300px"></div>
+<button id="wide" onclick="note('saved')">Save choices</button>
+<div style="text-align:right"><button id="corner" onclick="note('continued')">Continue to next question</button></div>
+<div id="log" role="status"></div>
+<iframe id="widget" title="LiveChat chat widget" srcdoc="<p>Chat with us</p>"></iframe>
+<script>
+  const note = (t) => { document.getElementById('log').textContent = t; };
+  const s = document.getElementById('state');
+  for (let i = 1; i <= 60; i++) s.add(new Option('State number ' + i));
+</script>

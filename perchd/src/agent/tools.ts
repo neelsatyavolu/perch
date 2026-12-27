@@ -22,7 +22,8 @@ import { formatNetwork } from "./network";
 import { clickAt, hoverAt, screenshot } from "../page/screenshot";
 import { snapshot } from "../page/snapshot";
 import { FOCUS_IS_RICH, insertText } from "../page/typing";
-import type { PageContext, Target } from "./permissions";
+import type { Target } from "./permissions";
+import { SECRET_FILE } from "./page-facts";
 import { changeNotes } from "./changes";
 import { TOOL_SPECS, validate } from "./tool-specs";
 
@@ -46,6 +47,8 @@ export type ToolContext = {
   passwordManager?: () => Promise<PasswordManager | null>;
   /** Set while a script runs: its typing and editing keys answer without reading the page back (edited). */
   quiet?: boolean;
+  /** Sites the user keeps the agent off, for reads that follow redirects outside a tab. */
+  blocked?: (host: string) => boolean;
   close(): Promise<void>;
 };
 
@@ -178,10 +181,12 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
     }
     const notes = [result.error, ...tab.takeDialogNotes()].join("\n");
     // A gone ref means the page changed under the model: show it the page now, saving a step.
-    if (/^ref e\d+ is gone/.test(result.error)) return { content: `${notes}. The page now:\n\n${await page(ctx, tab)}`, isError: true };
+    // A dropdown that opened something other than a list also shows what it opened.
+    if (/^ref e\d+ is gone|^opened | to open its picker: /.test(result.error)) return { content: `${notes}. The page now:\n\n${await page(ctx, tab)}`, isError: true };
     return { content: notes, isError: true };
   }
-  await tab.settle();
+  // A click has already waited for a file picker (keepingFilePickerClosed).
+  await tab.settle(action === "click");
   const popup = SENDS.has(action) ? await followPopup(ctx, tab) : null;
   if (popup) return { content: `${[result.note, ...tab.takeDialogNotes()].join("\n")}\n${popup}` };
   const before = ctx.lastSnapshot.get(tab);
@@ -219,6 +224,24 @@ async function edited(ctx: ToolContext, tab: Tab, result: ActionResult, action: 
   return { content: [result.note, ...tab.takeDialogNotes()].filter(Boolean).join("\n") || "done" };
 }
 
+/** Chromium's answers to an address that is a download, or an error with no page. */
+const NOT_A_PAGE = /net::ERR_(ABORTED|HTTP_RESPONSE_CODE_FAILURE|INVALID_RESPONSE)/;
+
+/**
+ * Opens a page and returns openPage's note. An address that turns out to be a file (an export, a
+ * JSON feed) can't be shown as a page, so its text comes back instead, as read_document gives it.
+ */
+export async function openOrRead(ctx: ToolContext, tab: Tab, url: string): Promise<string | ToolResult> {
+  try {
+    return await openPage(tab, normalizeUrl(url));
+  } catch (error) {
+    if (!(error instanceof Error) || !NOT_A_PAGE.test(error.message)) throw error;
+    const read = await readDocument(ctx, normalizeUrl(url), 0).catch((e: Error) => e);
+    if (!(read instanceof Error)) return { ...read, content: `This address is a file, not a page, so nothing opened. Read with read_document instead: ${read.content}` };
+    return { content: `${url} did not open as a page: it is a download, or the site answered with an error. read_document could not read it either: ${read.message}. If it is a download, the downloads tool lists it.`, isError: true };
+  }
+}
+
 async function readDocument(ctx: ToolContext, url: string, from: number, page?: number): Promise<ToolResult> {
   let doc = cachedDocument(ctx.workDir, url);
   if (!doc || !existsSync(doc.path)) {
@@ -226,7 +249,7 @@ async function readDocument(ctx: ToolContext, url: string, from: number, page?: 
     const cookies = async (u: string) =>
       (await tab.send<{ cookies: { name: string; value: string }[] }>("Network.getCookies", { urls: [u] })).cookies.map((c) => `${c.name}=${c.value}`).join("; ");
     const { userAgent } = await ctx.browser.conn.send<{ userAgent: string }>("Browser.getVersion");
-    const fetched = await fetchDocument(url, cookies, userAgent);
+    const fetched = await fetchDocument(url, cookies, userAgent, { blocked: ctx.blocked });
     const path = freeName(ctx.workDir, fetched.name);
     writeFileSync(path, fetched.bytes);
     const text = await documentText(fetched.bytes, fetched.name, fetched.type).catch((e: Error) => e);
@@ -282,6 +305,24 @@ export async function liveTarget(ctx: ToolContext, call: ToolCall): Promise<Targ
   const ref = call.args.ref;
   if (!ctx.tab || typeof ref !== "string" || !REF.test(ref)) return undefined;
   return describeRef(ctx.tab, refsFor(ctx.tab), ref);
+}
+
+/**
+ * The call again on the same element, when its ref went stale while the user was reading a card:
+ * the one element of the page now with that role and name. Unchanged when the ref still works, or
+ * when there is no such element or more than one.
+ */
+export async function sameTarget(ctx: ToolContext, call: ToolCall, target: Target | undefined): Promise<ToolCall> {
+  if (!ctx.tab || !target?.name || typeof call.args.ref !== "string" || (await liveTarget(ctx, call))) return call;
+  const same = await lookalikes(ctx, target);
+  return same.length === 1 ? { ...call, args: { ...call.args, ref: same[0]! } } : call;
+}
+
+/** The refs of every element on the page with this role and name. */
+export async function lookalikes(ctx: ToolContext, target: Target): Promise<string[]> {
+  if (!ctx.tab) return [];
+  const { text } = await snapshot(ctx.tab, { full: true }).catch(() => ({ text: "" }));
+  return [...text.matchAll(/- (\S+) "((?:[^"\\]|\\.)*)" \[ref=(e\d+)\]/g)].filter((m) => m[1] === target.role && m[2]!.replace(/\\(.)/g, "$1") === target.name).map((m) => m[3]!);
 }
 
 /**
@@ -353,26 +394,6 @@ async function frameBox(tab: Tab, frameId: string): Promise<{ left: number; top:
   }
 }
 
-const PAGE_CONTEXT_JS = `(() => {
-  const visible = (el) => el.getClientRects().length > 0 && getComputedStyle(el).visibility !== 'hidden';
-  const words = (el) => [el.name, el.id, el.getAttribute('aria-label'), el.placeholder, el.getAttribute('autocomplete')].join(' ');
-  const inputs = [...document.querySelectorAll('input')].filter(visible);
-  const card = inputs.some((el) => /(^|\\s)cc-/i.test(el.getAttribute('autocomplete') || '') || /card.?number|cardnumber|\\bcvc\\b|\\bcvv\\b|security code|expiration date/i.test(words(el)));
-  const payFrame = [...document.querySelectorAll('iframe')].filter(visible).some((f) =>
-    /js\\.stripe\\.com|braintree|adyen|paypal|squareup|klarna|affirm|checkout\\.com|payments?\\./i.test(f.src) || /payment|card number|secure (card|checkout)/i.test(f.title || ''));
-  const checkoutUrl = /checkout|payment|\\/pay(\\/|$)|\\/order\\/(review|confirm)|\\/cart\\/confirm|\\/booking\\/(confirm|review|payment)/i.test(location.pathname);
-  const passwords = inputs.filter((el) => el.type === 'password');
-  const newPassword = passwords.some((el) => /new-password/i.test(el.getAttribute('autocomplete') || '')) ||
-    (passwords.length >= 2 && passwords.some((el) => /new|confirm/i.test(words(el))));
-  return { payment: card || payFrame || checkoutUrl, passwordChange: newPassword };
-})()`;
-
-/** Whether the current page is a checkout or a password change; both make more actions ask. */
-export async function pageContext(ctx: ToolContext): Promise<PageContext> {
-  if (!ctx.tab) return {};
-  return ctx.tab.evaluate<PageContext>(PAGE_CONTEXT_JS).catch(() => ({}));
-}
-
 /** What an approval card shows besides the target: the text, files or form values that go out. */
 export async function approvalDetail(ctx: ToolContext, call: ToolCall): Promise<string> {
   const a = call.args;
@@ -394,7 +415,7 @@ export async function approvalDetail(ctx: ToolContext, call: ToolCall): Promise<
   return [fields ? `with ${fields}` : "", ok].filter(Boolean).join(" ");
 }
 
-/** For a key press: the focused element, which is what the key acts on. */
+/** For a key press: the focused element, which is what the key acts on. An editor's own text is not its name. */
 export async function focusedTarget(ctx: ToolContext): Promise<Target | undefined> {
   if (!ctx.tab) return undefined;
   return ctx.tab
@@ -403,8 +424,9 @@ export async function focusedTarget(ctx: ToolContext): Promise<Target | undefine
       if (!el || el === document.body || el === document.documentElement) return { role: 'document', name: '', editable: false };
       const t = (el.getAttribute('type') || '').toLowerCase();
       const editable = el.tagName === 'IFRAME' ? undefined : el.isContentEditable || /INPUT|TEXTAREA|SELECT/.test(el.tagName) || el.getAttribute('role') === 'textbox';
-      const role = el.getAttribute('role') || (el.tagName === 'SELECT' ? 'combobox' : t === 'search' ? 'searchbox' : /INPUT|TEXTAREA/.test(el.tagName) ? 'textbox' : el.tagName === 'BUTTON' ? 'button' : el.tagName.toLowerCase());
-      const name = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || el.getAttribute('placeholder') || el.getAttribute('name') || el.innerText || '';
+      const press = el.tagName === 'INPUT' && /^(submit|button|reset|image)$/.test(t);
+      const role = el.getAttribute('role') || (press ? 'button' : el.tagName === 'A' && el.href ? 'link' : el.tagName === 'SELECT' ? 'combobox' : t === 'search' ? 'searchbox' : /INPUT|TEXTAREA/.test(el.tagName) ? 'textbox' : el.tagName === 'BUTTON' ? 'button' : el.tagName.toLowerCase());
+      const name = el.getAttribute('aria-label') || (el.labels && el.labels[0] && el.labels[0].innerText) || (press && (el.value || el.alt)) || el.getAttribute('placeholder') || el.getAttribute('name') || (el.isContentEditable ? '' : el.innerText) || '';
       return { role, name: name.trim().slice(0, 80), editable };
     })()`)
     .then((t) => t ?? undefined)
@@ -484,7 +506,9 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.name === "open_tab") {
     ctx.tab = await ctx.browser.newTab();
     ctx.owned.push(ctx.tab);
-    const note = await openPage(ctx.tab, normalizeUrl(a.url));
+    const opened = await openOrRead(ctx, ctx.tab, String(a.url));
+    if (typeof opened !== "string") return opened;
+    const note = opened;
     return { content: `opened ${a.url} in a new tab${note ? `\n${note}` : ""}\n\n${await page(ctx, ctx.tab)}` };
   }
   const tab = await currentTab(ctx);
@@ -496,7 +520,8 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   focusClicks.delete(tab);
   switch (call.name) {
     case "navigate": {
-      const note = await openPage(tab, normalizeUrl(a.url));
+      const note = await openOrRead(ctx, tab, String(a.url));
+      if (typeof note !== "string") return note;
       return { content: `${note ? `${note}\n\n` : ""}${await page(ctx, tab)}` };
     }
     case "snapshot":
@@ -593,9 +618,6 @@ const RECENT_MS = 3_600_000;
 
 /** A whole page number from the model, or undefined. */
 const pageArg = (value: unknown): number | undefined => (value === undefined || value === null ? undefined : Math.max(1, Math.floor(Number(value)) || 1));
-
-/** Keys, certificates, password stores and dotfiles such as .env: never read, even when just downloaded. */
-const SECRET_FILE = /^\.|^id_(rsa|dsa|ecdsa|ed25519)\b|\.(pem|key|p12|pfx|kdbx|keychain(-db)?|asc|gpg|ppk)$/i;
 
 /** `path` when it is a file directly in Downloads changed in the last hour, else null. Nothing else on the Mac is reachable. */
 export function recentDownload(path: string, dir = downloadsDir(), now = Date.now()): string | null {

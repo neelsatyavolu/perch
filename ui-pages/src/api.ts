@@ -296,6 +296,8 @@ export type PrivacySettings = {
   readonly backgroundConnections: readonly BackgroundConnection[];
 };
 export type PrivacyPatch = Partial<Omit<PrivacySettings, "backgroundConnections" | "blockerExceptions">>;
+/** An ad blocker from the Web Store that is on beside Perch's own. */
+export type OtherAdBlocker = { readonly id: string; readonly name: string };
 /** An extension Perch ships built in: it can be turned off but not removed (spec 5.6, 5.7, 5.9). */
 export type BuiltInName = "perch" | "backrow" | "caveatly";
 export type BuiltInExtension = { readonly name: BuiltInName; readonly enabled: boolean };
@@ -310,7 +312,16 @@ export type SleepRule = { readonly kind: SleepRuleKind; readonly pattern: string
 /** timeoutMinutes 0 means memory saver is off. sleepPinned lets pinned tabs sleep too (off when left out). */
 export type MemorySaverSettings = { readonly timeoutMinutes: number; readonly rules: readonly SleepRule[]; readonly sleepPinned?: boolean };
 /** A loaded tab's memory; a sleeping tab reports bytes 0. */
-export type TabMemory = { readonly title: string; readonly url: string; readonly bytes: number; readonly asleep: boolean };
+export type TabMemory = {
+  readonly id?: number;
+  readonly title: string;
+  readonly url: string;
+  readonly bytes: number;
+  readonly asleep: boolean;
+  /** What keeps it from sleeping; left out for a tab that will sleep when its time comes. */
+  readonly awake?: TabAwake;
+};
+export type TabAwake = "open" | "agent" | "sound" | "pip" | "pdf" | "exempt" | "notifications" | "sharing" | "device" | "pinned" | "devtools" | "updates" | "typing";
 
 /* ---------- Sync ---------- */
 
@@ -592,6 +603,11 @@ export interface PerchApi {
   /** Parses what the person typed (Lulltab's forms) and adds it; rejects with a sentence when it can't be read. */
   addSleepRule(input: string): Promise<MemorySaverSettings>;
   listTabMemory(): Promise<readonly TabMemory[]>;
+  /** Puts a tab to sleep now and returns the new list; rejects for one on screen or in use by an agent. */
+  sleepTab(id: number): Promise<readonly TabMemory[]>;
+  listOtherAdBlockers(): Promise<readonly OtherAdBlocker[]>;
+  /** Turns one off and returns the ones still on. */
+  turnOffAdBlocker(id: string): Promise<readonly OtherAdBlocker[]>;
 
   // Command bar (chrome://perch-command-bar); the browser answers these
   /** Open tabs, history and bookmarks matching `text`, best first, at most 8 of each kind. Empty text: the open tabs. */
@@ -740,7 +756,7 @@ export const API_METHODS = [
   "getPermissions", "setPermissionMode", "addSiteRule", "removeSiteRule", "setClientMode", "listAuditLog", "exportAuditLog", "getPolicy",
   "getPrivacy", "setPrivacy", "setBackgroundConnection", "removeBlockerException", "listSiteData", "forgetSite",
   "listBuiltInExtensions", "setBuiltInExtension",
-  "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory",
+  "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory", "sleepTab", "listOtherAdBlockers", "turnOffAdBlocker",
   "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture", "getAgentSetup", "connectAgents", "startMemoryChat",
   "getSync", "startSyncPairing", "checkSyncPairing", "syncNow", "removeSyncDevice", "turnOffSync", "revealRecoveryKey",
   "getSecurity", "exportBackup", "restoreFromRecoveryKey", "startFresh",

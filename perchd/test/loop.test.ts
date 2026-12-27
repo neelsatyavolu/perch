@@ -27,9 +27,9 @@ const refIn = (req: TurnRequest, label: string) => {
 
 async function run(
   script: Parameters<typeof fakeModel>[0],
-  opts: { approve?: boolean | ((req: ApprovalRequest) => boolean); maxSteps?: number; maxMs?: number; mode?: Mode; signal?: AbortSignal } = {},
+  opts: { approve?: boolean | ((req: ApprovalRequest) => boolean); maxSteps?: number; maxMs?: number; mode?: Mode; signal?: AbortSignal; short?: boolean } = {},
 ) {
-  const model = fakeModel(script);
+  const model = Object.assign(fakeModel(script), opts.short ? { shortContext: true } : {});
   const audit = new AuditLog(join(dir, `audit-${++n}.jsonl`));
   const events: StepEvent[] = [];
   const approve = async (req: ApprovalRequest) => (typeof opts.approve === "function" ? opts.approve(req) : opts.approve ?? false);
@@ -88,18 +88,40 @@ test("the loop stops at maxSteps with a clear message", async () => {
   expect(events.at(-1)).toEqual({ type: "error", message: "Stopped after 3 steps without finishing. Ask again with more detail, or raise the limit." });
 });
 
-test("older snapshots are collapsed in what the model sees", async () => {
+test("a model with little room sees older snapshots collapsed at every step", async () => {
   const { model } = await run([
     () => tool("navigate", { url: env.site.url("/mail.html") }),
     () => tool("snapshot"),
     () => tool("snapshot"),
     () => say("done"),
-  ]);
+  ], { short: true });
   const seen = model.requests.at(-1)!.messages.filter((m) => m.role === "tool") as Extract<Message, { role: "tool" }>[];
   expect(seen).toHaveLength(3);
   expect(seen[0]!.content).toMatch(/^\[older page snapshot of http:\/\/127\.0\.0\.1:\d+\/mail\.html, \d+ lines\]$/);
   expect(seen[1]!.content).toMatch(/^\[older page snapshot/);
   expect(seen[2]!.content).toContain('button "Compose"');
+});
+
+test("what a model has been sent stays as it was, so providers can read it from their cache", async () => {
+  const thought = { from: "fake", items: [{ type: "thinking", thinking: "", signature: "s1" }] };
+  const { model } = await run([
+    () => [{ type: "reasoning", reasoning: thought }, ...tool("navigate", { url: env.site.url("/mail.html") })],
+    () => tool("snapshot"),
+    () => tool("snapshot"),
+    () => say("done"),
+  ]);
+  const sent = model.requests.map((r) => r.messages);
+  for (let i = 1; i < sent.length; i++) expect(sent[i]!.slice(0, sent[i - 1]!.length)).toEqual(sent[i - 1]!);
+  expect(sent.at(-1)![1]).toMatchObject({ role: "assistant", reasoning: thought });
+  for (const r of model.requests) expect({ system: r.system, tools: r.tools }).toEqual({ system: model.requests[0]!.system, tools: model.requests[0]!.tools });
+});
+
+test("the last turn of a task that ran out of steps keeps the same tools and history", async () => {
+  const { model } = await run((req) => (req.toolChoice === "none" ? say("Best answer.") : tool("tabs")), { maxSteps: 2 });
+  const [last, before] = [model.requests.at(-1)!, model.requests.at(-2)!];
+  expect(last.toolChoice).toBe("none");
+  expect(last.tools).toEqual(before.tools);
+  expect(last.messages.slice(0, before.messages.length)).toEqual(before.messages);
 });
 
 test("done ends the task with its answer", async () => {
@@ -111,12 +133,19 @@ test("the first done after real work gets one check turn, the second finishes", 
   let review = "";
   const { events } = await run([
     () => tool("tabs"),
+    () => tool("tabs"),
+    () => tool("tabs"),
     () => tool("done", { answer: "Draft answer" }),
     (req) => { review = lastTool(req).content; return tool("done", { answer: "Checked answer" }); },
   ]);
   expect(review).toMatch(/from memory/);
   expect(events.at(-1)).toEqual({ type: "final", text: "Checked answer" });
   expect(events.filter((e) => e.type === "final")).toHaveLength(1);
+});
+
+test("a task answered after a look or two is not sent back to check itself", async () => {
+  const { events } = await run([() => tool("tabs"), () => tool("done", { answer: "Two tabs are open." })]);
+  expect(events.at(-1)).toEqual({ type: "final", text: "Two tabs are open." });
 });
 
 test("a model error ends the task with that message", async () => {
@@ -338,3 +367,18 @@ test("budget and repeated-call notes reach the model in tool results", async () 
   expect(seen).toContain("Budget: 1 of 5 steps left");
 }, 15_000);
 const lastCallArgs = (req: TurnRequest) => (([...req.messages].reverse().find((m) => m.role === "assistant") as { toolCalls: { args: Record<string, unknown> }[] }).toolCalls[0]!.args);
+
+test("a model's notes show as progress, never in the answer, and memory gets the chat without its pages", async () => {
+  let chat: readonly Message[] = [];
+  const memory = { specs: [], handles: () => false, context: async () => "", chatEnded: (c: readonly Message[]) => void (chat = c) } as unknown as NonNullable<Parameters<typeof runTask>[0]["memory"]>;
+  const model = fakeModel([
+    () => [{ type: "note", delta: "Checking mail." }, { type: "reasoning", reasoning: { from: "fake", items: [{ type: "thinking" }] } }, ...tool("navigate", { url: env.site.url("/mail.html") })],
+    () => [{ type: "note", delta: "All read." }, ...say("You have one message.")],
+  ]);
+  const events: StepEvent[] = [];
+  for await (const event of runTask({ model, browser: env.browser, task: "Any mail?", mode: "guard", approve: async () => false, audit: new AuditLog(join(dir, `audit-${++n}.jsonl`)), memory })) events.push(event);
+  expect(events.filter((e) => e.type === "text").map((e) => (e as { delta: string }).delta)).toEqual(["Checking mail.", "All read.", "\n\n", "You have one message."]);
+  expect(events.at(-1)).toEqual({ type: "final", text: "You have one message." });
+  expect(chat.map((m) => (m.role === "tool" ? m.content : m.text))).toEqual(["Any mail?", "", "", "You have one message."]);
+  expect(JSON.stringify(chat)).not.toContain("thinking");
+});

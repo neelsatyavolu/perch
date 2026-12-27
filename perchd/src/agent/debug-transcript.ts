@@ -4,13 +4,14 @@
  * so a run that went wrong can be read back with `perch transcript`. Never kept for incognito chats.
  */
 
+import type { Usage } from "../models/types";
 /** Long tool results keep their start and end: enough to see what came back, small on disk. */
 export const KEEP_HEAD = 6_000;
 export const KEEP_TAIL = 2_000;
 
 export type TranscriptEvent =
   | { kind: "run"; runId: string; task: string; model: string; mode: string; effort?: string; agent?: string }
-  | { kind: "turn"; ms: number; text: string; calls: { id: string; name: string; args: unknown }[]; usage?: { input: number; output: number }; error?: string }
+  | { kind: "turn"; ms: number; text: string; calls: { id: string; name: string; args: unknown }[]; usage?: Usage; error?: string }
   | { kind: "tool"; id: string; name: string; ms: number; approved: boolean | null; error: boolean; content: string; imageBytes?: number }
   | { kind: "step"; label: string; detail?: string }
   | { kind: "output"; output: string }

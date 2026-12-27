@@ -114,6 +114,42 @@ const LOCK_DOWN = `(() => {
 
 const sandboxes = new WeakMap<CdpConnection, Promise<Tab>>();
 
+/** A scratch tab is a process of its own, so it closes once no code has run in it for this long. */
+let scratchIdleMs = 60_000;
+export function setScratchIdleMs(ms: number): void {
+  scratchIdleMs = ms;
+}
+/** The calls running in each scratch tab, and once there are none, the timer that closes it. */
+const inUse = new WeakMap<Tab, number>();
+const idleTimers = new WeakMap<Tab, ReturnType<typeof setTimeout>>();
+
+/** How many calls a scratch tab has taken: each leaves a world behind, so it is replaced after this many. */
+const callsTaken = new WeakMap<Tab, number>();
+const CALLS_PER_TAB = 100;
+
+/** Runs `work` in the scratch tab, which stays open for as long as any call is in it. */
+async function withSandbox<T>(conn: CdpConnection, work: (scratch: Tab) => Promise<T>): Promise<T> {
+  const scratch = await sandbox(conn);
+  clearTimeout(idleTimers.get(scratch));
+  inUse.set(scratch, (inUse.get(scratch) ?? 0) + 1);
+  const taken = (callsTaken.get(scratch) ?? 0) + 1;
+  callsTaken.set(scratch, taken);
+  // Worn out: the next call opens a new one, and this one closes once the calls in it are done.
+  if (taken === CALLS_PER_TAB) sandboxes.delete(conn);
+  try {
+    return await work(scratch);
+  } finally {
+    const left = inUse.get(scratch)! - 1;
+    inUse.set(scratch, left);
+    if (left === 0 && !scratch.closed && callsTaken.get(scratch)! >= CALLS_PER_TAB) void discardSandbox(conn, scratch);
+    else if (left === 0 && !scratch.closed) {
+      const timer = setTimeout(() => void discardSandbox(conn, scratch), scratchIdleMs);
+      timer.unref();
+      idleTimers.set(scratch, timer);
+    }
+  }
+}
+
 /** One sealed scratch tab per browser: no network, DOM writes blocked, hidden from tab lists. */
 async function sandbox(conn: CdpConnection): Promise<Tab> {
   let pending = sandboxes.get(conn);
@@ -137,7 +173,7 @@ async function sandbox(conn: CdpConnection): Promise<Tab> {
   }
   const tab = await pending;
   if (!tab.closed) return tab;
-  sandboxes.delete(conn);
+  if (sandboxes.get(conn) === pending) sandboxes.delete(conn);
   return sandbox(conn);
 }
 
@@ -146,27 +182,22 @@ const REPL_LIMIT_MS = 10_000;
 
 /** Stops whatever runs in the scratch tab and closes it; the next call makes a new one. */
 async function discardSandbox(conn: CdpConnection, scratch: Tab): Promise<void> {
-  sandboxes.delete(conn);
+  clearTimeout(idleTimers.get(scratch));
+  // Only this one: a call may have opened its replacement already.
+  const current = sandboxes.get(conn);
+  if (current && (await current.catch(() => scratch)) === scratch && sandboxes.get(conn) === current) sandboxes.delete(conn);
   await scratch.send("Runtime.terminateExecution").catch(() => undefined);
-  await conn.send("Target.closeTarget", { targetId: scratch.id }).catch(() => undefined);
+  await conn.send("Target.closeTarget", { targetId: scratch.id }).then(() => Tab.hidden.delete(scratch.id), () => undefined);
 }
 
-const worldsMade = new WeakMap<Tab, number>();
 /** A world's name picks it: the same name gives back the same world, so each one gets its own. */
 let worldSerial = 0;
-/** Worlds stay until the scratch tab navigates; it is reset after this many. */
-const WORLDS_PER_RESET = 100;
 
 /**
  * Every REPL call runs in a world of its own on the scratch tab: code from one call cannot leave
  * anything behind (a replaced helper or prototype) that changes how the next copy is cleaned.
  */
 async function freshWorld(scratch: Tab): Promise<number> {
-  const made = (worldsMade.get(scratch) ?? 0) + 1;
-  if (made > WORLDS_PER_RESET) {
-    await scratch.send("Page.navigate", { url: "about:blank" });
-    worldsMade.set(scratch, 1);
-  } else worldsMade.set(scratch, made);
   const { frameTree } = await scratch.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
   const { executionContextId } = await scratch.send<{ executionContextId: number }>("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: `perch-repl-${++worldSerial}` });
   await scratch.send("Runtime.evaluate", { expression: LOCK_DOWN, contextId: executionContextId });
@@ -209,13 +240,13 @@ type FieldState = [string, { value?: string; checked?: boolean; selected?: boole
  * code. Secret fields found here are remembered, so they stay secret once shown as text; fields
  * that are or were secret give no state, and the copy strips theirs.
  */
-async function liveFields(tab: Tab, rootNodeId: number): Promise<FieldState[] | null> {
+async function liveFields(tab: Tab, documentId: number): Promise<FieldState[] | null> {
   try {
     const { frameTree } = await tab.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
     const { executionContextId } = await tab.send<{ executionContextId: number }>("Page.createIsolatedWorld", { frameId: frameTree.frame.id, worldName: "perch-repl-fields" });
-    const resolve = async (node: { nodeId?: number; backendNodeId?: number }) =>
+    const resolve = async (node: { backendNodeId: number }) =>
       (await tab.send<{ object: { objectId: string } }>("DOM.resolveNode", { ...node, executionContextId })).object.objectId;
-    const doc = await resolve({ nodeId: rootNodeId });
+    const doc = await resolve({ backendNodeId: documentId });
     const remembered = rememberedSecrets(tab);
     const found = await tab.send<{ result: { objectId?: string } }>("Runtime.callFunctionOn", { objectId: doc, functionDeclaration: FIND_SECRETS, returnByValue: false });
     if (found.result.objectId) {
@@ -243,14 +274,19 @@ async function liveFields(tab: Tab, rootNodeId: number): Promise<FieldState[] | 
 }
 
 export async function repl(tab: Tab, code: string): Promise<ReplResult> {
-  const { root } = await tab.send<{ root: { nodeId: number } }>("DOM.getDocument", { depth: 0 });
-  const { outerHTML } = await tab.send<{ outerHTML: string }>("DOM.getOuterHTML", { nodeId: root.nodeId });
-  const fields = await liveFields(tab, root.nodeId);
+  // By its backend id: node ids start over at every getDocument, another call's included.
+  const { root } = await tab.send<{ root: { backendNodeId: number } }>("DOM.getDocument", { depth: 0 });
+  const { outerHTML } = await tab.send<{ outerHTML: string }>("DOM.getOuterHTML", { backendNodeId: root.backendNodeId });
+  const fields = await liveFields(tab, root.backendNodeId);
   // Without the field list the copy cannot tell which fields hold secrets, so nothing runs.
   if (!fields) return { result: undefined, error: FIELDS_UNREADABLE };
   const url = await tab.url();
-  const scratch = await sandbox(tab.conn);
-  const body = /\b(return|await)\b|^\s*(const|let|var|throw|if|for|while)\b/.test(code) ? code : `return (${code}\n);`;
+  return withSandbox(tab.conn, (scratch) => runInCopy(tab, scratch, code, { outerHTML, fields, url }));
+}
+
+/** Runs the code on a cleaned copy of the page, in the scratch tab. */
+async function runInCopy(tab: Tab, scratch: Tab, code: string, page: { outerHTML: string; fields: FieldState[]; url: string }): Promise<ReplResult> {
+  const { outerHTML, fields, url } = page;
   // The copy is made and cleaned first, by code of ours alone. The model's code is compiled on its
   // own afterwards and given only the cleaned copy, so it cannot reach the raw HTML.
   const clean = `(() => {
@@ -276,7 +312,8 @@ export async function repl(tab: Tab, code: string): Promise<ReplResult> {
   type Run = { result: { value?: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } };
   // A syntax error is the person's code's own, not the wrapper's: `1+` says "Unexpected end of input".
   // Checked by the page's own engine, which words it as the person will see it run.
-  const syntax = (await syntaxError(scratch, contextId, body)) && ((await scriptError(scratch, contextId, code)) || "the code has a syntax error");
+  const body = await functionBody(scratch, contextId, code);
+  const syntax = (await syntaxError(scratch, contextId, body)) && (await syntaxMessage(scratch, contextId, code));
   if (syntax) return { result: undefined, error: syntax };
   const running = scratch.send<Run>("Runtime.callFunctionOn", {
     functionDeclaration: `async function (document, href) {\n const location = new URL(href);\n const __value = await (async () => {\n ${body}\n })();\n return (${SERIALIZE})(__value);\n }`,
@@ -315,6 +352,19 @@ async function scriptError(scratch: Tab, contextId: number, code: string): Promi
     .catch(() => null);
   const d = r?.exceptionDetails;
   return (d?.exception?.description ?? d?.text ?? "").split("\n")[0]!.replace(/^(Uncaught )?SyntaxError: /, "");
+}
+
+/** The code as a function body: a lone expression gives its value; statements run as they are and return what they say. */
+async function functionBody(scratch: Tab, contextId: number, code: string): Promise<string> {
+  const expression = `return (${code.trim().replace(/;+$/, "")}\n);`;
+  return (await syntaxError(scratch, contextId, expression)) ? code : expression;
+}
+
+/** What is wrong with code that does not parse. A top-level return or await is fine here, so an error about one hides the real one. */
+async function syntaxMessage(scratch: Tab, contextId: number, code: string): Promise<string> {
+  const alone = await scriptError(scratch, contextId, code);
+  const real = !alone || /illegal return|await is only valid/i.test(alone) ? await syntaxError(scratch, contextId, code) : alone;
+  return real || "the code has a syntax error";
 }
 
 /** The message of a syntax error in `code` as an async function body, from the page's engine; "" when it parses. */

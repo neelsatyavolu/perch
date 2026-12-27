@@ -28,6 +28,7 @@ export function describeApproval(req: ApprovalRequest, ids: Ids): ApprovalCard {
     title,
     confirm: cut(confirm),
     danger: req.kind === "payment" || DESTRUCTIVE.test(confirm),
+    ...(req.siteChoice ? { alwaysSite: req.site } : {}),
     ...extra,
   });
   switch (req.call.name) {

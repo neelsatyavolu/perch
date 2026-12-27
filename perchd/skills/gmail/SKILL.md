@@ -33,7 +33,7 @@ Open a prefilled compose window:
 
 `https://mail.google.com/mail/u/0/?view=cm&fs=1&to=<addr>&cc=<addr>&su=<subject>&body=<body>`
 
-URL-encode every value; use `%0A` for new lines in the body. Check the To, Subject and body fields in the snapshot before sending. Sending waits for the user's approval in Guard and Ask modes.
+URL-encode every value; use `%0A` for new lines in the body. Check the To, Subject and body fields in the snapshot before sending. In Guard, an email the user asked you to send goes without another question; one they did not ask for waits for them. In Ask mode every send waits.
 
 To reply, open the thread and click "Reply" (or "Reply all" when the task says everyone), type into the message body, then click "Send".
 

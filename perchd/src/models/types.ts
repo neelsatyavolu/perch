@@ -6,9 +6,16 @@ export type ToolSpec = { name: string; description: string; parameters: object }
 /** Reasoning effort as an API takes it: "none" is the Responses API's lowest, "max" the Claude API's highest. */
 export type Effort = "none" | "low" | "medium" | "high" | "xhigh" | "max";
 
+/**
+ * What a model wrote in one turn as its provider returned it, reasoning included, to be sent back
+ * unchanged: without it a model works its plan out again after every step. `from` is the id of the
+ * model it came from; no other model is sent it.
+ */
+export type Reasoning = { from: string; items: Record<string, unknown>[] };
+
 export type Message =
   | { role: "user"; text: string; image?: string }
-  | { role: "assistant"; text: string; toolCalls: ToolCall[] }
+  | { role: "assistant"; text: string; toolCalls: ToolCall[]; reasoning?: Reasoning }
   | { role: "tool"; callId: string; name: string; content: string; image?: string };
 
 /** toolChoice "none" asks for an answer in text only, as in the final turn of a task. */
@@ -16,11 +23,19 @@ export type TurnRequest = { system: string; messages: Message[]; tools: ToolSpec
 
 export type TurnEvent =
   | { type: "text"; delta: string }
+  /** A line on what it is doing, apart from its answer: shown as progress, never part of the text. */
+  | { type: "note"; delta: string }
   | { type: "tool_call"; call: ToolCall }
-  | { type: "done"; usage?: { input: number; output: number } };
+  | { type: "reasoning"; reasoning: Reasoning }
+  | { type: "done"; usage?: Usage };
+
+/** Tokens: `input` is everything the model read, `cached` the part of it that came from the provider's cache. */
+export type Usage = { input: number; output: number; cached?: number };
 
 export interface Model {
   id: string;
+  /** It has little room for history (a model on the user's own computer), so old pages go at every step. */
+  shortContext?: boolean;
   turn(req: TurnRequest, signal: AbortSignal): AsyncIterable<TurnEvent>;
 }
 

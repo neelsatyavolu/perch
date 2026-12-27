@@ -41,7 +41,18 @@ test("the approval card shows what goes out and its button names the action", as
   expect(buttons.map((b) => b.textContent)).toEqual(["Type and press Enter", "Don’t allow"]);
   expect(buttons.some((b) => /^(ok|confirm)$/i.test(b.textContent ?? ""))).toBe(false);
   await act(async () => buttons[0]!.click());
-  expect(decide).toHaveBeenCalledWith(true, undefined);
+  expect(decide).toHaveBeenCalledWith(true, undefined, undefined);
+});
+
+test("a card that offers it can stop asking on its site, and others do not", async () => {
+  const decide = mock(async (_ok: boolean, _login?: unknown, _always?: true) => {});
+  const el = mount(<ApprovalCard card={{ ...card, alwaysSite: "mail.example" }} onDecide={decide} />);
+  const always = el.querySelector<HTMLButtonElement>("button.always")!;
+  expect(always.textContent).toBe("Always allow on mail.example");
+  await act(async () => always.click());
+  expect(decide).toHaveBeenCalledWith(true, undefined, true);
+  act(() => render(<ApprovalCard card={card} onDecide={decide} />, el));
+  expect(el.querySelector("button.always")).toBeNull();
 });
 
 test("the approval card leads with what, then where, and its decision buttons are full-size", () => {
@@ -71,7 +82,7 @@ test("a sign-in card with nothing saved asks for the login, and only sends it wi
   });
   expect(confirm.disabled).toBe(false);
   await act(async () => confirm.click());
-  expect(decide).toHaveBeenCalledWith(true, { username: "grace@example.com", password: "hunter2" });
+  expect(decide).toHaveBeenCalledWith(true, { username: "grace@example.com", password: "hunter2" }, undefined);
   expect(pass!.value).toBe("");
 });
 
@@ -128,7 +139,7 @@ test("stopped and failed replies say so in words", () => {
 
 const models: ModelInfo[] = [
   { id: "gpt-6-astra", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high"] },
-  { id: "opus", label: "Claude Opus 5.5", provider: "Claude Code", efforts: ["medium"] },
+  { id: "opus", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["medium"] },
 ];
 const settings: ChatSettings = { mode: "guard", model: "gpt-6-astra", effort: "high", scope: "current" };
 
@@ -239,7 +250,7 @@ test("mode, effort and model pickers change the chat's settings", () => {
   // The picker opens on the providers; a provider opens its models.
   expect([...el.querySelectorAll(".mm [role='option']")].map((o) => o.textContent)).toEqual(["ChatGPT", "Claude Code"]);
   click([...el.querySelectorAll(".mm [role='option']")].find((o) => o.textContent === "Claude Code")!);
-  click([...el.querySelectorAll('[role="option"]')].find((o) => o.textContent!.startsWith("Opus 5.5"))!);
+  click([...el.querySelectorAll('[role="option"]')].find((o) => o.textContent!.startsWith("Opus 5.6"))!);
   // Opus has no "high" effort here, so the effort falls back to one it has.
   expect(calls.settings.at(-1)).toEqual({ model: "opus", effort: "medium" });
 });
@@ -251,7 +262,7 @@ test("the model picker searches across providers and works from the keyboard", (
   expect(document.activeElement).toBe(search);
   search.value = "opus";
   act(() => void search.dispatchEvent(new Event("input", { bubbles: true })));
-  expect([...el.querySelectorAll(".mm [role='option'] .opt-label")].map((o) => o.textContent)).toEqual(["Opus 5.5"]);
+  expect([...el.querySelectorAll(".mm [role='option'] .opt-label")].map((o) => o.textContent)).toEqual(["Opus 5.6"]);
   act(() => void search.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   expect(calls.settings.at(-1)).toEqual({ model: "opus", effort: "medium" });
   expect(el.querySelector(".mm")).toBeNull();
@@ -302,7 +313,7 @@ test("the effort slider is a slider: arrows, Home and End move it, and Escape cl
 
 test("Fast mode shows in the effort picker only for ChatGPT models, and is kept with the chat", () => {
   const chatgpt: ModelInfo = { id: "codex:gpt-6-astra", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high"] };
-  const claude: ModelInfo = { id: "claude-code:opus", label: "Claude Opus 5.5", provider: "Claude Code", efforts: ["low", "medium", "high"] };
+  const claude: ModelInfo = { id: "claude-code:opus", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["low", "medium", "high"] };
   const off = composer({ models: [chatgpt, claude], settings: { ...settings, model: chatgpt.id } });
   click(off.el.querySelector('[aria-label="Effort"]'));
   const sw = off.el.querySelector<HTMLElement>('[role="switch"]')!;

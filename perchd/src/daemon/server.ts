@@ -11,7 +11,7 @@ import type { Socket, UnixSocketListener } from "bun";
 import type { ApprovalRequest, CallPolicy } from "../agent/session";
 import type { AuditLog } from "../agent/audit";
 import { PRIVATE_AUDIT } from "../agent/audit-seal";
-import type { Mode } from "../agent/permissions";
+import type { Mode, SiteRule } from "../agent/permissions";
 import type { Progress } from "../agent/progress";
 import { AGENT_OFF, agentAllowed, allowsClient, capMode, CLIENTS_OFF, siteRuleFor, type PolicyView } from "../policy/policy";
 import type { ClientRecord, ClientRegistry } from "./clients";
@@ -67,6 +67,8 @@ export type ServerOptions = {
   approvalTimeoutMs?: number;
   /** The sidebar run a session id belongs to, if any. */
   sidebar?: (session: string) => SidebarRun | undefined;
+  /** The person's own site rules (Settings → Permissions). */
+  siteRule?: (host: string) => SiteRule | undefined;
   /** Company policy (spec 12.2): which clients may connect, the mode cap and site rules. */
   policy?: PolicyView;
   /** Inside Perch: approvals and first connections go to a card in the browser (src/app/outside-approvals.ts). */
@@ -76,6 +78,8 @@ export type ServerOptions = {
 /** How the browser asks the user for outside clients that cannot ask themselves. */
 export type BrowserApprovals = {
   approve(session: AgentSession, request: ApprovalRequest, signal: AbortSignal): Promise<boolean>;
+  /** Guard's second look (guard-check.ts) for a client that asks its user itself: true when the prompt its agent is working on asks for the step. */
+  review?(session: AgentSession, request: ApprovalRequest, signal: AbortSignal): Promise<boolean>;
   allowClient(name: string, signal: AbortSignal): Promise<boolean>;
   /** A tool call an outside session made, for its chat's list of steps, with the prompt its agent is working on when known. */
   step?(session: AgentSession, call: ToolCall, prompt?: string): void;
@@ -106,7 +110,7 @@ export class Connection {
 
   /** The client's rules: its registered mode, its approvals, its name in the audit log. */
   policy(): CallPolicy {
-    const own = this.ownPolicy();
+    const own: CallPolicy = { ...this.ownPolicy(), ...(this.opts.siteRule ? { siteRule: this.opts.siteRule } : {}) };
     const company = this.opts.policy?.current();
     if (!company) return own;
     return { ...own, mode: capMode(own.mode, company), siteRule: (host) => siteRuleFor(host, own.siteRule?.(host), company) };
@@ -123,12 +127,12 @@ export class Connection {
     };
   }
 
-  private approve(request: ApprovalRequest): Promise<boolean> {
-    if (!this.hello.interactive) {
-      // A client that cannot ask (Codex has no elicitation): inside Perch the browser asks instead.
-      const browser = this.opts.browser?.();
-      return browser ? browser.approve(this.session, request, this.gone.signal).catch(() => false) : Promise.resolve(false);
-    }
+  private async approve(request: ApprovalRequest): Promise<boolean> {
+    const browser = this.opts.browser?.();
+    // A client that cannot ask (Codex has no elicitation): inside Perch the browser asks instead.
+    if (!this.hello.interactive) return browser ? browser.approve(this.session, request, this.gone.signal).catch(() => false) : false;
+    if (request.guardOnly && (await browser?.review?.(this.session, request, this.gone.signal).catch(() => false))) return true;
+    if (this.gone.signal.aborted) return false;
     const id = this.nextAsk++;
     const ask: ApproveAsk = { type: "approve", id, summary: request.summary, kind: request.kind, site: request.site };
     return new Promise((resolve) => {

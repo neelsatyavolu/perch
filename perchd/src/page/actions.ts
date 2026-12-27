@@ -10,7 +10,7 @@ import { selectFromListbox } from "./listbox";
 import { setSlider } from "./slider";
 import { drag as dragTo, type DragTarget } from "./drag";
 import type { RefTable } from "./refs";
-import { IS_SECRET_JS, rememberedSecrets, secretKey } from "./secrets";
+import { hasSecretOptions, IS_SECRET_JS, isSecretField, rememberedSecrets, secretKey } from "./secrets";
 import { ANNOUNCES_SUGGESTIONS, suggestionNote, typeKeys, VISIBLE_SUGGESTIONS } from "./typing";
 
 export type ActionResult = { ok: true; note: string } | { ok: false; error: string };
@@ -99,11 +99,22 @@ const CLICK_BLOCKED = `function () {
   return null;
 }`;
 
+/** Whether a dropdown's choices are secret themselves (saved cards), now or when it was last seen. */
+async function hidesOptions(tab: Tab, node: Node): Promise<boolean> {
+  const attrs = { autocomplete: await call<string>(tab, node, "function () { return this.getAttribute('autocomplete') || ''; }") };
+  return hasSecretOptions(attrs) || (!isSecretField(attrs) && rememberedSecrets(tab).has(secretKey(node.backendNodeId, node.session)));
+}
+
+/** A dropdown's choices for an error message, unless they are secret. */
+async function optionList(tab: Tab, node: Node, options: string[] = []): Promise<string> {
+  return (await hidesOptions(tab, node)) ? "(hidden: they hold card or password details)" : options.join(", ");
+}
+
 async function clickRefusal(tab: Tab, node: Node, label: string): Promise<string | null> {
   const blocked = await call<{ disabled?: true; options?: string[] } | null>(tab, node, CLICK_BLOCKED);
   if (!blocked) return null;
   if (blocked.disabled) return disabled(label);
-  return `${label} is a dropdown; use select with one of its options: ${(blocked.options ?? []).join(", ")}`;
+  return `${label} is a dropdown; use select with one of its options: ${await optionList(tab, node, blocked.options)}`;
 }
 
 async function checkedState(tab: Tab, node: Node): Promise<string> {
@@ -136,6 +147,7 @@ export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: 
     // Typing at a link or a button would send the keys to whatever has focus, where a page's own
     // keyboard shortcuts could act; only something that takes text gets them.
     const state = await call<"text" | "readonly" | "disabled" | "none">(tab, node, FIELD_STATE);
+    if (state === "readonly") return openPickerOf(tab, node, await describe(tab, chosen));
     if (state !== "text") return fail(notTypable(await describe(tab, chosen), state));
     if (node.owner !== undefined) await tab.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node.owner }).catch(() => undefined);
     await tab.sendIn(node.session, "DOM.scrollIntoViewIfNeeded", { objectId: node.objectId }).catch(() => undefined);
@@ -166,10 +178,15 @@ const FIELD_STATE = `function () {
   return this.disabled ? 'disabled' : this.readOnly ? 'readonly' : 'text';
 }`;
 
-function notTypable(label: string, state: "readonly" | "disabled" | "none"): string {
+/** Custom date pickers and dropdowns often draw a read-only field that opens a panel when clicked: a person would click it, so Perch does. */
+async function openPickerOf(tab: Tab, node: Node, label: string): Promise<ActionResult> {
+  const clicked = await clickNode(tab, node, label);
+  // Still an error, so a batch does not go on to submit a form without the value.
+  return clicked.ok ? fail(`${label} is read-only, so nothing was typed. Perch clicked it to open its picker: choose from what appears`) : clicked;
+}
+
+function notTypable(label: string, state: "disabled" | "none"): string {
   if (state === "disabled") return disabled(label);
-  // Custom date pickers and dropdowns often draw a read-only field that opens a panel when clicked.
-  if (state === "readonly") return `${label} is read-only; click it to open its picker, then choose from what appears`;
   return `${label} isn't a text field; type into a field, or click this instead`;
 }
 
@@ -284,6 +301,8 @@ export function select(tab: Tab, refs: RefTable, ref: string, choice: string): P
     if (!(await call<boolean>(tab, node, "function () { return this.tagName === 'SELECT'; }"))) {
       return (await selectFromListbox(tab, node, choice)) ?? fail(`${await describe(tab, node)} isn't a dropdown; click it instead`);
     }
+    // Read first: choosing can make the page redraw the field.
+    const hidden = await hidesOptions(tab, node);
     const result = await call<{ chosen?: string; options?: string[]; disabled?: string }>(
       tab,
       node,
@@ -300,9 +319,9 @@ export function select(tab: Tab, refs: RefTable, ref: string, choice: string): P
       }`,
       [choice],
     );
-    if (result.disabled !== undefined) return fail(`option "${result.disabled}" is disabled; choose another: ${(result.options ?? []).join(", ")}`);
-    if (result.chosen === undefined) return fail(`no option "${choice}"; options are: ${(result.options ?? []).join(", ")}`);
-    return ok(`selected "${result.chosen}"`);
+    if (result.disabled !== undefined) return fail(`${hidden ? "that option" : `option "${result.disabled}"`} is disabled; choose another: ${await optionList(tab, node, result.options)}`);
+    if (result.chosen === undefined) return fail(`no option "${choice}"; options are: ${await optionList(tab, node, result.options)}`);
+    return ok(hidden ? "selected that option" : `selected "${result.chosen}"`);
   });
 }
 
@@ -398,6 +417,52 @@ export function upload(tab: Tab, refs: RefTable, ref: string, paths: string[]): 
   });
 }
 
+/**
+ * Whether the page shows the text, in its same-process frames and open shadow roots too. Spacing
+ * and capitals are ignored: a page can show "Order placed" in capitals or with fixed spaces.
+ */
+const IS_SHOWN_JS = "(el) => { const s = getComputedStyle(el); return s.visibility !== 'hidden' && (el.getClientRects().length > 0 || s.display === 'contents'); }";
+const SHOWS_TEXT = (text: string) => `(() => {
+  const plain = (s) => s.replace(/\\s+/g, ' ').toLowerCase();
+  const want = plain(${JSON.stringify(text)});
+  const has = (el) => plain(el.innerText || '').includes(want);
+  // A box on the page, or a wrapper without one of its own; innerText of anything else is its source text.
+  const shown = ${IS_SHOWN_JS};
+  const roots = [document];
+  for (let i = 0; i < roots.length; i++) {
+    const root = roots[i];
+    if (root.body ? has(root.body) : [...root.children].some((el) => shown(el) && has(el))) return true;
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) roots.push(el.shadowRoot);
+      else if (el.tagName === 'IFRAME' && shown(el)) { try { if (el.contentDocument) roots.push(el.contentDocument); } catch {} }
+    }
+  }
+  return false;
+})()`;
+
+const FRAME_WAIT_MS = 1000;
+
+/** Whether the page shows the element a frame from another site sits in, which the frame itself can't tell. */
+async function frameShown(tab: Tab, frameId: string): Promise<boolean> {
+  const { backendNodeId } = await tab.send<{ backendNodeId: number }>("DOM.getFrameOwner", { frameId });
+  const { object } = await tab.send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId });
+  return call<boolean>(tab, object, `function () { return (${IS_SHOWN_JS})(this); }`);
+}
+
+/** Whether the text shows anywhere on the page, frames from other sites included. */
+async function showsText(tab: Tab, text: string): Promise<boolean> {
+  const expression = SHOWS_TEXT(text);
+  if (await tab.evaluate<boolean>(expression)) return true;
+  // A frame too stuck to answer does not hold up the look at the rest.
+  const frames = [...tab.frameSessions].map(([frameId, session]) =>
+    Promise.race([
+      tab.sendIn<{ result: { value?: boolean } }>(session, "Runtime.evaluate", { expression, returnByValue: true }).then((r) => r.result.value === true && frameShown(tab, frameId)).catch(() => false),
+      Bun.sleep(FRAME_WAIT_MS).then(() => false),
+    ]),
+  );
+  return (await Promise.all(frames)).some(Boolean);
+}
+
 /** Waits until the text is on the page, or with `gone` until it is not (a "Loading…" message). */
 export function waitFor(tab: Tab, opts: { text?: string; timeoutMs?: number; gone?: boolean }): Promise<ActionResult> {
   return attempt(async () => {
@@ -406,7 +471,7 @@ export function waitFor(tab: Tab, opts: { text?: string; timeoutMs?: number; gon
     const gone = opts.gone === true;
     const started = Date.now();
     while (Date.now() - started < timeout) {
-      const there = await tab.evaluate<boolean>(`document.body?.innerText.includes(${JSON.stringify(text)}) ?? false`);
+      const there = await showsText(tab, text);
       if (there !== gone) return ok(gone ? `"${text}" is gone from the page` : `"${text}" is on the page`);
       await Bun.sleep(100);
     }
@@ -416,12 +481,15 @@ export function waitFor(tab: Tab, opts: { text?: string; timeoutMs?: number; gon
 
 export function back(tab: Tab): Promise<ActionResult> {
   return attempt(async () => {
-    const history = await tab.send<{ currentIndex: number; entries: { id: number; url: string }[] }>("Page.getNavigationHistory");
+    const read = () => tab.send<{ currentIndex: number; entries: { id: number; url: string }[] }>("Page.getNavigationHistory");
+    const history = await read();
     const previous = history.entries[history.currentIndex - 1];
     if (!previous) return fail("there is no earlier page in this tab");
     await tab.send("Page.navigateToHistoryEntry", { entryId: previous.id });
-    for (let i = 0; i < 100 && (await tab.url().catch(() => "")) !== previous.url; i++) await Bun.sleep(25);
-    for (let i = 0; i < 100 && (await tab.evaluate<string>("document.readyState").catch(() => "")) !== "complete"; i++) await Bun.sleep(25);
+    // The place in the history, not the address: a page that rewrites its own address never matched.
+    // Loading is waited for by settle, as after any other action.
+    const arrived = async () => (await read().catch(() => history)).currentIndex !== history.currentIndex;
+    for (let i = 0; i < 100 && !(await arrived()); i++) await Bun.sleep(25);
     return ok(`went back to ${previous.url}`);
   });
 }

@@ -1,6 +1,6 @@
 import { useState } from "preact/hooks";
-import type { MemorySaverSettings, SleepRule, TabMemory } from "../../api";
-import { SLEEP_RULES, sleepRuleText } from "../../lib/labels";
+import type { MemorySaverSettings, SleepRule, TabAwake, TabMemory } from "../../api";
+import { SLEEP_RULES, TAB_AWAKE, sleepRuleText } from "../../lib/labels";
 import { MANAGED_NOTE } from "../../lib/managed";
 import { errorText, useAction, useApi, useLoad } from "../../ui/frame";
 import { useManaged } from "../../ui/useManaged";
@@ -20,17 +20,30 @@ const TIMEOUTS: readonly { minutes: number; label: string }[] = [
 
 const mb = (bytes: number) => `${(bytes / 1_000_000).toFixed(1)} MB`;
 
+/** Tabs the person has to finish with first: sleeping would cut something off or lose what they typed. */
+const BUSY: ReadonlySet<TabAwake> = new Set(["open", "agent", "sound", "pip", "sharing", "device", "typing"]);
+
 function TabMemoryCard() {
+  const act = useAction();
+  const api = useApi();
   const tabs = useLoad((a) => a.listTabMemory());
   const list: readonly TabMemory[] = [...(tabs.data ?? [])].sort((a, b) => b.bytes - a.bytes);
   const total = list.reduce((sum, t) => sum + t.bytes, 0);
+  const sleep = async (id: number, title: string) => {
+    const next = await act((): Promise<readonly TabMemory[]> => api.sleepTab(id), `${title} is asleep`);
+    if (next) tabs.set(next);
+  };
   return (
     <Group label="Memory by tab" id="tab-memory">
       <div class="card">
         {tabs.data && list.length === 0 && <p class="empty">No tabs are open.</p>}
         {list.map((t, i) => (
-          <Row key={`${t.url}-${i}`} title={<span class="tab-title" title={t.title}>{t.title}</span>}>
+          <Row key={t.id ?? `${t.url}-${i}`} title={<span class="tab-title" title={t.title}>{t.title}</span>}
+            detail={t.awake && t.awake !== "open" ? `Awake: ${TAB_AWAKE[t.awake]}` : undefined}>
             {t.asleep ? <span class="mute">Asleep</span> : <span class="mono">{mb(t.bytes)}</span>}
+            {!t.asleep && t.id !== undefined && !(t.awake && BUSY.has(t.awake)) && (
+              <button type="button" class="btn" aria-label={`Put ${t.title} to sleep`} onClick={() => sleep(t.id!, t.title)}>Sleep now</button>
+            )}
           </Row>
         ))}
       </div>
@@ -39,6 +52,30 @@ function TabMemoryCard() {
         {list.length > 0 && <span class="tab-total">Total <span class="mono">{mb(total)}</span></span>}
         <button type="button" class="btn" onClick={tabs.reload}>Refresh</button>
       </div>
+    </Group>
+  );
+}
+
+/** Shown only when another ad blocker is on beside Perch's own: both run in every tab, for one job. */
+function OtherAdBlockers() {
+  const act = useAction();
+  const api = useApi();
+  const blockers = useLoad((a) => a.listOtherAdBlockers());
+  const privacy = useLoad((a) => a.getPrivacy());
+  if (!blockers.data?.length || !privacy.data?.contentBlocker) return null;
+  return (
+    <Group label="Another ad blocker is on" id="other-ad-blockers">
+      <div class="card">
+        {blockers.data.map((b) => (
+          <Row key={b.id} title={b.name} detail="Perch already blocks ads and trackers. This one does it again in every tab, which uses more memory">
+            <button type="button" class="btn" aria-label={`Turn off ${b.name}`} onClick={async () => {
+              const left = await act(() => api.turnOffAdBlocker(b.id), `${b.name} is off`);
+              if (left) blockers.set(left);
+            }}>Turn off</button>
+          </Row>
+        ))}
+      </div>
+      <p class="note">You can turn it back on from the extensions page.</p>
     </Group>
   );
 }
@@ -122,6 +159,7 @@ export function Performance() {
         {isLocked && <p class="note">{MANAGED_NOTE}</p>}
       </Group>
 
+      <OtherAdBlockers />
       <TabMemoryCard />
     </div>
   );

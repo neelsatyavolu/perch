@@ -116,7 +116,7 @@ test("a link off screen and a button clipped by its closed menu get their own cl
   await tab.evaluate(HIDDEN_TARGETS);
   const snap = await snapshot(tab, { full: true });
   const link = await click(tab, snap.refs, refOf(snap, 'link "Store finder"'));
-  expect(link).toEqual({ ok: true, note: 'clicked link "Store finder" with a script click: it is off screen, hidden or clipped (perhaps in a closed menu), so check the page changed as you expected' });
+  expect(link).toEqual({ ok: true, note: 'clicked link "Store finder" with a script click: it is off screen, hidden, clipped (perhaps in a closed menu) or under a floating widget, so check the page changed as you expected' });
   expect(await tab.evaluate<string>("location.hash")).toBe("#stores");
   expect(await click(tab, snap.refs, refOf(snap, 'button "Track order"'))).toMatchObject({ ok: true, note: expect.stringContaining("with a script click") });
   expect(await out()).toBe("Clicked track");

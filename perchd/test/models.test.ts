@@ -63,9 +63,11 @@ test("Codex: text deltas, one tool call, usage", async () => {
   expect(headers.originator).toBe("codex_cli_rs");
   expect(headers["chatgpt-account-id"]).toBe("acct_9");
   const body = JSON.parse(String(seen[0]!.init.body));
-  expect(body).toMatchObject({ model: "gpt-6-astra", instructions: "You are Perch.", store: false, stream: true, parallel_tool_calls: false, reasoning: { effort: "high" } });
+  expect(body).toMatchObject({ model: "gpt-6-astra", instructions: expect.stringContaining("You are Perch"), store: false, stream: true, parallel_tool_calls: false, reasoning: { effort: "high" } });
   expect(body.tools[0]).toEqual({ type: "function", name: "navigate", description: "Open a URL", parameters: REQ.tools[0]!.parameters, strict: false });
+  expect(body.prompt_cache_key).toMatch(/^perch-/);
   expect(body.input).toEqual([
+    { role: "developer", content: [{ type: "input_text", text: "You are Perch." }] },
     { role: "user", content: [{ type: "input_text", text: "Open mail" }] },
     { type: "function_call", call_id: "call_1", name: "navigate", arguments: '{"url":"https://mailroom.app"}' },
     { type: "function_call_output", call_id: "call_1", output: "opened mailroom.app" },
@@ -121,7 +123,7 @@ const ANTHROPIC_STREAM = sse([
 
 test("Anthropic: text, a streamed tool call, usage, and the request shape", async () => {
   const seen: { url: string; init: RequestInit }[] = [];
-  const model = anthropicModel({ model: "claude-opus-5-5", apiKey: async () => "sk-ant-SECRET" }, fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }], seen));
+  const model = anthropicModel({ model: "claude-opus-5-6", apiKey: async () => "sk-ant-SECRET" }, fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }], seen));
   expect(await collect(model)).toEqual([
     { type: "text", delta: "Checking." },
     { type: "tool_call", call: { id: "toolu_1", name: "click", args: { ref: "e12" } } },
@@ -132,7 +134,7 @@ test("Anthropic: text, a streamed tool call, usage, and the request shape", asyn
   expect(headers["x-api-key"]).toBe("sk-ant-SECRET");
   expect(headers["anthropic-version"]).toBe("2023-06-01");
   const body = JSON.parse(String(seen[0]!.init.body));
-  expect(body).toMatchObject({ model: "claude-opus-5-5", system: "You are Perch.", stream: true });
+  expect(body).toMatchObject({ model: "claude-opus-5-6", system: [{ type: "text", text: "You are Perch.", cache_control: { type: "ephemeral" } }], stream: true });
   expect(body.tools[0]).toEqual({ name: "navigate", description: "Open a URL", input_schema: REQ.tools[0]!.parameters });
   expect(body.messages).toEqual([
     { role: "user", content: [{ type: "text", text: "Open mail" }] },
@@ -143,14 +145,14 @@ test("Anthropic: text, a streamed tool call, usage, and the request shape", asyn
 
 test("Anthropic: effort, prompt caching, room for thinking, one tool call at a time", async () => {
   const seen: { url: string; init: RequestInit }[] = [];
-  const model = anthropicModel({ model: "claude-opus-5-5", apiKey: async () => "sk-ant-SECRET" }, fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }], seen));
+  const model = anthropicModel({ model: "claude-opus-5-6", apiKey: async () => "sk-ant-SECRET" }, fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }], seen));
   await collect(model);
   const body = JSON.parse(String(seen[0]!.init.body));
   expect(body.output_config).toEqual({ effort: "high" });
   expect(body.cache_control).toEqual({ type: "ephemeral" });
   expect(body.max_tokens).toBeGreaterThanOrEqual(32_000);
   expect(body.tool_choice).toEqual({ type: "auto", disable_parallel_tool_use: true });
-  expect(body.thinking).toBeUndefined();
+  expect(body.thinking).toEqual({ type: "adaptive", display: "updates" });
 });
 
 test("Anthropic: the final turn asks for text only, and a model without effort is retried without it", async () => {
@@ -172,7 +174,7 @@ test("Anthropic: a refusal ends the turn with a plain message", async () => {
     { type: "message_delta", delta: { stop_reason: "refusal" }, usage: { output_tokens: 1 } },
     { type: "message_stop" },
   ]);
-  const model = anthropicModel({ model: "claude-opus-5-5", apiKey: async () => "k" }, fakeFetch([{ status: 200, body: refusal }]));
+  const model = anthropicModel({ model: "claude-opus-5-6", apiKey: async () => "k" }, fakeFetch([{ status: 200, body: refusal }]));
   await expect(collect(model)).rejects.toThrow("Claude declined to continue this task");
 });
 
@@ -187,7 +189,7 @@ test("Responses: the final turn asks for text only, and screenshots go at high d
 
 test("Anthropic: the effort goes in output_config; a 400 about it retries once without", async () => {
   const seen: { url: string; init: RequestInit }[] = [];
-  const model = anthropicModel({ model: "claude-opus-5-5", apiKey: async () => "sk-ant-SECRET" },
+  const model = anthropicModel({ model: "claude-opus-5-6", apiKey: async () => "sk-ant-SECRET" },
     fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }, { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error","message":"output_config.effort: unsupported value"}}' }, { status: 200, body: ANTHROPIC_STREAM }], seen));
   await collect(model, { ...REQ, effort: "max" });
   expect(JSON.parse(String(seen[0]!.init.body)).output_config).toEqual({ effort: "max" });
@@ -200,15 +202,15 @@ test("Anthropic: the effort goes in output_config; a 400 about it retries once w
 
 test("Anthropic fast mode: speed and its beta header; a 400 about it retries once at normal speed", async () => {
   const seen: { url: string; init: RequestInit }[] = [];
-  const model = anthropicModel({ model: "claude-opus-5-5", apiKey: async () => "sk-ant-SECRET", fast: true },
+  const model = anthropicModel({ model: "claude-opus-5-6", apiKey: async () => "sk-ant-SECRET", fast: true },
     fakeFetch([{ status: 200, body: ANTHROPIC_STREAM }, { status: 400, body: '{"type":"error","error":{"type":"invalid_request_error","message":"speed: fast mode is not available for this model"}}' }, { status: 200, body: ANTHROPIC_STREAM }], seen));
   await collect(model);
   expect(JSON.parse(String(seen[0]!.init.body)).speed).toBe("fast");
-  expect((seen[0]!.init.headers as Record<string, string>)["anthropic-beta"]).toBe("fast-mode-2026-02-01");
+  expect((seen[0]!.init.headers as Record<string, string>)["anthropic-beta"]).toContain("fast-mode-2026-02-01");
   await collect(model);
   expect(seen).toHaveLength(3);
   expect(JSON.parse(String(seen[2]!.init.body)).speed).toBeUndefined();
-  expect((seen[2]!.init.headers as Record<string, string>)["anthropic-beta"]).toBeUndefined();
+  expect((seen[2]!.init.headers as Record<string, string>)["anthropic-beta"]).not.toContain("fast-mode");
 });
 
 test("Responses: \"none\" reaches OpenAI as the lowest reasoning effort; Grok gets no effort it cannot take", async () => {

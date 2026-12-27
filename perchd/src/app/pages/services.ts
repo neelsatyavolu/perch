@@ -13,7 +13,9 @@ import { join } from "node:path";
 import { AuditLog, type AuditSink } from "../../agent/audit";
 import { vaultAuditSealer } from "../../agent/audit-seal";
 import type { PerchPaths } from "../../daemon/paths";
-import { allowsModel, MODEL_NOT_ALLOWED, type PolicyError } from "../../policy/policy";
+import type { SiteRule } from "../../agent/permissions";
+import { sitePattern } from "../validate";
+import { allowsModel, MODEL_NOT_ALLOWED, ownSiteRule, type PolicyError } from "../../policy/policy";
 import type { PolicyWatcher } from "../../policy/watch";
 import { providerAllowed } from "./models";
 import type { Browser } from "../../browser/browser";
@@ -101,12 +103,16 @@ export type PageServices = {
   skills: () => Promise<SkillCatalog>;
   /** The subscriptions Perch can call itself that are signed in now, and Claude Code while it is connected. */
   signedIn: () => Promise<("claude" | "grok" | "claude-code")[]>;
-  /** A chat model Perch calls directly (`claude:claude-opus-5-5`), or why it can't be used now. */
+  /** A chat model Perch calls directly (`claude:claude-opus-5-6`), or why it can't be used now. */
   chatModel: (provider: string, model: string) => Promise<Model | string>;
   /** Names a chat after its first reply with the profile's fast model (`startApp({ nameChat })`). */
   nameChat: (ask: string, reply: string) => Promise<string | null>;
   /** Guard's second look with the profile's fast model (agent/guard-check.ts). */
   checkAction: (input: GuardCheckInput, signal: AbortSignal) => Promise<GuardVerdict>;
+  /** The person's own rule for a site (Settings → Permissions). Until the rules are read, every site asks. */
+  siteRule: (host: string) => SiteRule | undefined;
+  /** Adds "always allow" for a site, picked on an approval card. */
+  allowSite: (site: string) => Promise<unknown>;
   /** Hands over the app's chats and windows, for building the memory profile. */
   attach(app: { chats: ChatStore; windows: Windows; runs?: RunManager }): void;
   stop(): Promise<void>;
@@ -168,6 +174,7 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
     wakeChat: async (chatId, task, signal) =>
       app?.runs ? wakeChat({ chats: app.chats, runs: app.runs }, chatId, task, signal) : { status: "error", answer: "Perch's chats aren't open yet." },
     ...(opts.policy ? { policy: opts.policy } : {}),
+    siteRule: (host) => siteRule(host),
     setupInputs: () => ({
       history: () => readChromiumHistory(profileDir, { now: new Date() }),
       bookmarks: () => readChromiumBookmarks(profileDir),
@@ -189,6 +196,11 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
   // Bookmarks, history and open tabs sync every 15 minutes while sync is on (plan 3b task 14).
   const browserSync = startBrowserSync({ domain, dataDir: base, ...(opts.policy ? { policy: opts.policy } : {}) });
   const pagesState = new PagesState(base, opts.vault);
+  void pagesState.get();
+  const siteRule = (host: string): SiteRule | undefined => {
+    const settings = pagesState.peek();
+    return settings ? ownSiteRule(settings.siteRules, host) : "ask";
+  };
   // Looked up on each use, so installing 1Password's CLI works without restarting Perch.
   const opRun = () => {
     const path = findOp(opts.env);
@@ -224,6 +236,11 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
       }
     },
     checkAction: async (input, signal) => checkAction(modelOf(await (await models()).modelFor("fast")), input, signal),
+    siteRule,
+    allowSite: async (site) => {
+      const pattern = sitePattern(site);
+      return pagesState.update((s) => (s.siteRules.some((r) => r.pattern === pattern) ? s : { ...s, siteRules: [...s.siteRules, { id: `rule-${crypto.randomUUID()}`, pattern, rule: "allow" as const }] }));
+    },
     nameChat: async (ask, reply) => titleChat(modelOf(await (await models()).modelFor("fast")), ask, reply, AbortSignal.timeout(20_000)),
     attach(a) {
       app = a;

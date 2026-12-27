@@ -424,7 +424,7 @@ test("a file the reply can't hand over is named as written, even with $ in its n
   expect(chats.get(chat.id)!.messages.at(-1)!.text).toContain("(The file a$&b.txt could not be attached");
 });
 
-const submitReq: ApprovalRequest = { call: { id: "s", name: "click", args: { ref: "e9" } }, target: { role: "button", name: "Submit" }, kind: "risky", site: "khanacademy.org", summary: 'Click button "Submit" on khanacademy.org', guardOnly: true };
+const submitReq: ApprovalRequest = { call: { id: "s", name: "click", args: { ref: "e9" } }, target: { role: "button", name: "Submit" }, kind: "risky", site: "khanacademy.org", summary: 'Click button "Submit" on khanacademy.org', guardOnly: true, effect: "hand-in" };
 
 test("Guard's second look lets a step the user asked for run, once per run, and lists why", async () => {
   const seen: string[][] = [];
@@ -443,7 +443,31 @@ test("Guard's second look lets a step the user asked for run, once per run, and 
   expect(answers).toEqual([true, true]);
   expect(seen).toEqual([["do my derivatives practice and submit the answers"]]);
   expect(of("run.approval")).toHaveLength(0);
-  expect(of("run.step").map((e) => e.label)).toEqual(['Went ahead with "Submit": You asked it to do the practice', 'Went ahead with "Submit"']);
+  expect(of("run.step").map((e) => e.label)).toEqual(['Went ahead with "Submit": You asked it to do the practice']);
+});
+
+test("Always allow on a card saves the site once the user approves, and only when the card offered it", async () => {
+  const saved: string[] = [];
+  const answers: [boolean, boolean][] = [[true, true], [true, false], [false, true], [true, true]];
+  const reqs = [{ ...sendReq, siteChoice: true as const }, { ...sendReq, siteChoice: true as const }, { ...sendReq, siteChoice: true as const }, sendReq];
+  const runs = new RunManager({
+    chats, artifacts, emit: (e) => events.push(e), artifactUrl: (id, v) => `http://art/${id}/${v}`, tabs: () => [],
+    allowSite: async (site) => saved.push(site),
+    runner: async function* (input) {
+      for (const [i, req] of reqs.entries()) {
+        const answer = input.approve(req);
+        const { card } = await waitFor(() => of("run.approval")[i]);
+        expect(card.alwaysSite).toBe(req === sendReq ? undefined : "mail.example");
+        runs.decide(card.id, answers[i]![0], undefined, answers[i]![1]);
+        await answer;
+      }
+      yield { type: "final", text: "ok" };
+    },
+  });
+  const chat = await chats.create({ settings: { mode: "guard", model: "fake", effort: "high" } });
+  await runs.send(chat.id, "reply to Maya");
+  await runs.idle();
+  expect(saved).toEqual(["mail.example"]);
 });
 
 test("a send gets its own look each time; a refusal, a failure or a non-Guard ask shows the card", async () => {

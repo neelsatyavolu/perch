@@ -1,7 +1,7 @@
 /** Plain words for the values in api.ts, shared by the pages and the fake backend. */
 
 import type {
-  AuditOutcome, Effort, FactGroup, ImportKind, ImportNeed, McpImportSource, PermissionMode, Schedule, SiteRuleKind, SleepRule, SleepRuleKind, TaskRole, TriggerEvent, Weekday,
+  AuditOutcome, Effort, FactGroup, ImportKind, ImportNeed, McpImportSource, PermissionMode, Schedule, SiteRuleKind, SleepRule, SleepRuleKind, TabAwake, TaskRole, TriggerEvent, Weekday,
 } from "../api";
 
 /** Routine triggers. `match` describes the field that narrows the event, when it has one. */
@@ -50,7 +50,7 @@ export const MCP_SOURCES: Readonly<Record<McpImportSource | "manual", string>> =
 
 export const MODES: Readonly<Record<PermissionMode, { label: string; detail: string }>> = {
   ask: { label: "Ask", detail: "Every action that changes something waits for you. Reading and navigating don't." },
-  guard: { label: "Guard", detail: "Reads, searches and fills forms freely. Asks before it sends, posts, buys, books, deletes or shares." },
+  guard: { label: "Guard", detail: "Does what you asked for without stopping. Asks before it pays or changes a password, and before it sends, deletes or uploads something you didn't ask for." },
   skip: { label: "Skip confirmation", detail: "Runs without asking. Payments, purchases and password changes still wait for you." },
 };
 
@@ -63,6 +63,22 @@ export const SLEEP_RULES: Readonly<Record<SleepRuleKind, string>> = {
   wildcard: "Subdomains, not the site itself",
   prefix: "Pages under this address",
   url: "This page only",
+};
+
+/** What keeps a tab from sleeping. The tab you're looking at needs no words. */
+export const TAB_AWAKE: Readonly<Record<Exclude<TabAwake, "open">, string>> = {
+  agent: "an agent is using it",
+  sound: "playing sound",
+  pip: "in picture-in-picture",
+  pdf: "it's a PDF",
+  exempt: "you set this site to never sleep",
+  notifications: "it can send you notifications",
+  sharing: "using your camera, microphone or screen",
+  device: "connected to a device",
+  pinned: "it's pinned",
+  devtools: "developer tools are open",
+  updates: "it updated since you left it",
+  typing: "it holds text you typed",
 };
 
 export function sleepRuleText(r: SleepRule): string {

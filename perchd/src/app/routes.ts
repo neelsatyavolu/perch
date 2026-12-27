@@ -101,11 +101,11 @@ async function branchChat(ctx: RouteContext, sourceId: string, messageId: string
   }));
 }
 
-function artifactVersion(ctx: RouteContext, id: string, query: URLSearchParams) {
+async function artifactVersion(ctx: RouteContext, id: string, query: URLSearchParams) {
   const record = ctx.artifacts.get(id);
   if (!record) throw new AppError("This artifact no longer exists", 404);
   const version = query.has("version") ? Number(query.get("version")) : record.versions.length;
-  const content = Number.isInteger(version) && version >= 1 ? ctx.artifacts.content(id, version) : undefined;
+  const content = Number.isInteger(version) && version >= 1 ? await ctx.artifacts.content(id, version) : undefined;
   if (!content) throw new AppError(`Version ${query.get("version")} does not exist`, 404);
   return { record, version, content };
 }
@@ -245,15 +245,15 @@ export const ROUTES: Route[] = [
       });
     return ctx.runs.artifactMeta(record);
   }),
-  route("GET", "/api/artifacts/:id", (ctx, [id], _, query) => {
-    const { record, version, content } = artifactVersion(ctx, id!, query);
+  route("GET", "/api/artifacts/:id", async (ctx, [id], _, query) => {
+    const { record, version, content } = await artifactVersion(ctx, id!, query);
     return {
       meta: { ...ctx.runs.artifactMeta(record), version, url: ctx.artifactServer.urlFor(record.id, version) },
       content: isBinaryKind(record.kind) ? null : content.content,
     };
   }),
-  route("GET", "/api/artifacts/:id/file", (ctx, [id], _, query) => {
-    const { record, content } = artifactVersion(ctx, id!, query);
+  route("GET", "/api/artifacts/:id/file", async (ctx, [id], _, query) => {
+    const { record, content } = await artifactVersion(ctx, id!, query);
     const image = isBinaryKind(record.kind);
     const name = artifactFileName(record, content).replace(/[^\w .-]/g, "_");
     return new Response(image ? Buffer.from(content.content, "base64") : content.content, {
@@ -287,12 +287,12 @@ export const ROUTES: Route[] = [
     const o = v.object(body ?? {});
     v.onlyKeys(o, ["reveal"]);
     const reveal = o.reveal === undefined ? false : v.bool(o.reveal, "reveal");
-    const { record, version, content } = artifactVersion(ctx, id!, query);
+    const { record, version, content } = await artifactVersion(ctx, id!, query);
     return { path: await saveArtifactFile(record, version, content, { reveal }) };
   }),
   route("POST", "/api/approvals/:id", (ctx, [id], body) => {
     const o = v.object(body);
-    v.onlyKeys(o, ["approved", "login"]);
+    v.onlyKeys(o, ["approved", "login", "always"]);
     // A login typed into a sign-in card: checked for shape, used once to fill the page, never logged.
     let login: { username: string; password: string } | undefined;
     if (o.login !== undefined) {
@@ -300,7 +300,8 @@ export const ROUTES: Route[] = [
       v.onlyKeys(l, ["username", "password"]);
       login = { username: v.text(l.username, "username", 1024), password: v.text(l.password, "password", 1024) };
     }
-    if (!ctx.runs.decide(id!, v.bool(o.approved, "approved"), login)) throw new AppError("This approval is no longer waiting", 409);
+    const always = o.always === undefined ? false : v.bool(o.always, "always");
+    if (!ctx.runs.decide(id!, v.bool(o.approved, "approved"), login, always)) throw new AppError("This approval is no longer waiting", 409);
     return { ok: true };
   }),
   route("GET", "/api/windows/:id", (ctx, [id]) => ctx.windows.state(id!)),

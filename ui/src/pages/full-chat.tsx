@@ -19,7 +19,7 @@ import { useChat } from "../state/use-chat";
 import type { PageHost } from "../host/frame-host";
 
 const LIST_BREAKPOINT = 1100;
-export const EMPTY ="Ask Perch to do something on the web. It works in its own tabs and asks before it sends, buys or deletes anything.";
+export const EMPTY ="Ask Perch to do something on the web. It works in its own tabs, and asks before it pays or does something you didn't ask for.";
 
 type Props = { client: Client; initialChat?: string | null; initialAsk?: string | null; onNavigate?: (chatId: string | null) => void; host?: PageHost };
 

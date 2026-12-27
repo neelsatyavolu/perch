@@ -33,7 +33,7 @@ export const BROWSER_METHODS = [
   "openPage", "chooseFile", "openFullDiskAccess", "restartPerch", "getAbout", "checkForUpdates", "installUpdate", "setAutoUpdate",
   "submitQuery", "autocompleteAddress", "openAddress", "openChat", "newChat",
   "listBuiltInExtensions", "setBuiltInExtension",
-  "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory",
+  "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory", "sleepTab", "listOtherAdBlockers", "turnOffAdBlocker",
   "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture",
   "revealRecoveryKey", "getSecurity", "exportBackup", "restoreFromRecoveryKey", "startFresh",
 ] as const satisfies readonly ApiMethod[];

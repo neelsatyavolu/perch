@@ -50,6 +50,8 @@ function gated() {
   const release = async () => {
     const before = asks.length;
     gates.shift()?.();
+    // Until the next message goes out, or long enough to say none will.
+    for (let i = 0; i < 20 && asks.length === before; i++) await Bun.sleep(10);
     await Bun.sleep(30);
     return asks.length > before;
   };

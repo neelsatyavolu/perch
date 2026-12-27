@@ -16,7 +16,7 @@ import { PolicyAuditMirror } from "../agent/audit-mirror";
 import { TOOL_SPECS } from "../agent/tools";
 import { removeStaleWorkFolders } from "../agent/stale-folders";
 import { Browser } from "../browser/browser";
-import type { Mode } from "../agent/permissions";
+import type { Mode, SiteRule } from "../agent/permissions";
 import { ManagedError, type PolicyView } from "../policy/policy";
 import { ClientRegistry, isMode, raisesMode } from "./clients";
 import { macConfirm, type Confirm } from "./confirm";
@@ -53,6 +53,8 @@ export type DaemonOptions = {
   sidebar?: (session: string) => SidebarRun | undefined;
   /** Company policy (spec 12.2); a watcher's changes close connections it no longer allows. */
   policy?: PolicyView & { onChange?: (listener: () => void) => () => void };
+  /** The person's own site rules (Settings → Permissions); none outside Perch. */
+  siteRule?: (host: string) => SiteRule | undefined;
   /** The audit log to write; inside Perch, the profile's one log. Defaults to the Perch folder's. */
   audit?: AuditLog;
   /** Inside Perch: the browser asks the user for clients that cannot ask themselves. */
@@ -100,7 +102,7 @@ const CLIENT_TOOL_NAMES = new Set(CLIENT_TOOLS.map((t) => t.name));
 
 const MODE_TEXT: Record<Mode, string> = {
   ask: "ask before every change",
-  guard: "act without asking, except sends, posts, deletes, uploads and payments",
+  guard: "do what you asked for without stopping; ask before payments, password changes, and sends, deletes or uploads you did not ask for",
   skip: "act without asking, except payments and password changes",
 };
 
@@ -150,9 +152,11 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
     if (problem) return { content: problem, isError: true };
     const run = sidebarRunOf(conn)!;
     const described = extras.describe(call);
-    const decision = extras.mustAsk(call) ? "ask" : needsApproval(run.mode, described.kind);
+    const mustAsk = extras.mustAsk(call);
+    const decision = mustAsk ? "ask" : needsApproval(run.mode, described.kind);
     if (decision === "block") return { content: "Not allowed here.", isError: true };
-    if (decision === "ask" && !(await run.approve({ call, kind: described.kind, site: described.site, summary: described.summary }))) return { content: DECLINED, isError: true };
+    const guardOnly = !mustAsk && run.mode === "guard" && described.kind === "risky";
+    if (decision === "ask" && !(await run.approve({ call, kind: described.kind, site: described.site, summary: described.summary, ...(guardOnly ? { guardOnly: true as const } : {}) }))) return { content: DECLINED, isError: true };
     return extras.run(call, new AbortController().signal);
   };
 
@@ -301,6 +305,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
     approvalTimeoutMs: opts.approvalTimeoutMs,
     sidebar: opts.sidebar,
     ...(opts.policy ? { policy: opts.policy } : {}),
+    ...(opts.siteRule ? { siteRule: opts.siteRule } : {}),
     ...(opts.browser ? { browser: opts.browser } : {}),
   });
   const stopWatching = opts.policy?.onChange?.(() => server.enforce());

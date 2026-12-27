@@ -287,6 +287,9 @@ button.artifact-card:hover { background: var(--fill-hover); }
 .approve .fields dt { color: var(--mute); }
 .approve .fields dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
 .approve .act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+/* The lasting choice is quieter than this one's answer: a line of text under the buttons. */
+.approve .always { justify-self: start; min-height: 24px; padding: 0; border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.approve .always:hover:not(:disabled) { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
 /* A sign-in card with nothing saved: the login is typed here and goes only to the page. */
 .approve .login { margin: 0; display: grid; gap: 8px; }
 .approve .login label { display: grid; gap: 4px; font-size: 12px; color: var(--mute); }

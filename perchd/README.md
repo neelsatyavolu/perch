@@ -16,7 +16,7 @@ Tests run Chrome for Testing headless against local fixture pages in `test/fixtu
 ## Try a task
 
 ```sh
-ANTHROPIC_API_KEY=… bun run src/cli.ts run --model anthropic:claude-sonnet-5-5 "Find the cheapest nonstop SFO to HND on Dec 18"
+ANTHROPIC_API_KEY=… bun run src/cli.ts run --model anthropic:claude-sonnet-5-6 "Find the cheapest nonstop SFO to HND on Dec 18"
 bun run src/cli.ts run --model fake "anything"     # wiring check, no model
 ```
 
@@ -65,7 +65,7 @@ bun run src/cli.ts run --model role:deep "…"      # or --model codex, --model 
 
 - No TCP debugging port, ever.
 - Saved secrets never reach a model: secret fields read as `••••` in snapshots, are covered in screenshots and cannot be read from the REPL.
-- Sends, posts, deletes and uploads wait for approval in Guard mode; payments and password changes always wait.
+- In Guard mode, what the user asked for runs without stopping. A send, post, delete, upload or account change that Perch can't match to their words waits for approval (`src/agent/guard-check.ts`). Payments, password changes and uploads of keys or `.env` files always wait.
 - Every action is written to the audit log.
 - Memory, routines and run chats are AES-256-GCM encrypted per record; the search index lives only in RAM. Passwords, keys, card numbers and codes are never saved as memories.
 - Scheduled routines decline anything that needs approval, so they never pay unattended; in Ask and Guard they also never send, post or delete.

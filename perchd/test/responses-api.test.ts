@@ -25,8 +25,11 @@ test("the OpenAI API with a key: its own URL, typed content, no ChatGPT headers"
   expect(req.path).toBe("/v1/responses");
   expect(req.headers.authorization).toBe("Bearer sk-openai-0123456789abcdef");
   expect(req.headers.originator).toBeUndefined();
-  expect(req.body).toMatchObject({ model: "gpt-6-astra", instructions: "You are Perch.", reasoning: { effort: "xhigh" } });
-  expect(req.body.input[0]).toEqual({ role: "user", content: [{ type: "input_text", text: "hi" }] });
+  expect(req.body).toMatchObject({ model: "gpt-6-astra", reasoning: { effort: "xhigh" } });
+  // Not in `instructions`, which newer models never cache.
+  expect(req.body.instructions).toBeUndefined();
+  expect(req.body.input[0]).toEqual({ role: "developer", content: [{ type: "input_text", text: "You are Perch." }] });
+  expect(req.body.input[1]).toEqual({ role: "user", content: [{ type: "input_text", text: "hi" }] });
 });
 
 test("a rejected OpenAI key says to check the key, not to sign in", async () => {

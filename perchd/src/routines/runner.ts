@@ -10,6 +10,7 @@
 import type { AuditLog } from "../agent/audit";
 import { runTask, type ApprovalRequest, type StepEvent, type TaskOptions } from "../agent/loop";
 import type { Browser } from "../browser/browser";
+import type { SiteRule } from "../agent/permissions";
 import type { MemoryAccess } from "../memory/agent";
 import { newId } from "../memory/page";
 import type { Model } from "../models/types";
@@ -28,6 +29,8 @@ export type RunnerDeps = {
   timeoutMs?: number;
   /** Company policy: turns the agent off, caps the mode, adds site rules. */
   policy?: PolicyView;
+  /** The person's own site rules (Settings → Permissions). */
+  siteRule?: (host: string) => SiteRule | undefined;
   /** Sends a heartbeat routine's task into its chat and waits for the answer (app/heartbeat.ts). */
   wakeChat?: (chatId: string, task: string, signal?: AbortSignal) => Promise<WakeResult>;
 };
@@ -105,7 +108,7 @@ export async function runRoutine(routine: Routine, trigger: RunTrigger, deps: Ru
   try {
     const [browser, model] = await Promise.all([deps.browser(), deps.model(routine)]);
     const run = deps.runTask ?? runTask;
-    for await (const event of run({ model, browser, task, mode: routine.mode, approve, audit: deps.audit, client: `routine:${routine.id}`, signal, memory: deps.memory?.(routine, { attended: Boolean(attended) }), ...(deps.policy ? { policy: deps.policy } : {}) })) {
+    for await (const event of run({ model, browser, task, mode: routine.mode, approve, audit: deps.audit, client: `routine:${routine.id}`, signal, memory: deps.memory?.(routine, { attended: Boolean(attended) }), ...(deps.policy ? { policy: deps.policy } : {}), ...(deps.siteRule ? { siteRule: deps.siteRule } : {}) })) {
       if (event.type !== "text") events.push(event);
       if (event.type === "final") answer = event.text;
       if (event.type === "error") {

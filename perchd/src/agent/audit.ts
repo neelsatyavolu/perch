@@ -40,6 +40,8 @@ export type AuditLogOptions = {
 };
 
 const MAX_READ = 500;
+/** Lines opened at a time while reading back from the end. */
+const READ_CHUNK = 500;
 const SEALED = "enc1:";
 /** Retention: the newest 20,000 entries are kept (the company mirror, if any, keeps everything). */
 export const MAX_ENTRIES = 20_000;
@@ -66,8 +68,6 @@ async function parseAll(lines: readonly string[], sealer?: AuditSealer): Promise
 
 export class AuditLog implements AuditWriter {
   private ready: Promise<void> | null = null;
-  /** Lines already opened, so a read decrypts only what was added since the last one. */
-  private parsed: ReadonlyMap<string, AuditEntry | null> = new Map();
   /** Lines in the file as last seen, plus this process's appends since. */
   private lines = 0;
 
@@ -81,26 +81,36 @@ export class AuditLog implements AuditWriter {
     if (++this.lines > MAX_ENTRIES + TRIM_SLACK) this.lines = await trimLog(this.path);
   }
 
-  /** Every entry, oldest first. */
-  async entries(): Promise<AuditEntry[]> {
+  private async readLines(): Promise<string[]> {
     await this.open();
-    const text = await readFile(this.path, "utf8").catch(() => "");
-    const lines = text.split("\n").filter(Boolean);
-    const known = this.parsed;
-    const parsed = await Promise.all(lines.map(async (line) => [line, known.has(line) ? known.get(line)! : await parse(line, this.opts.sealer)] as const));
-    this.parsed = new Map(parsed);
+    const lines = (await readFile(this.path, "utf8").catch(() => "")).split("\n").filter(Boolean);
     this.lines = lines.length;
-    const entries = parsed.map(([, e]) => e).filter((e): e is AuditEntry => e !== null);
-    // A writer in another process (an outside agent's own log) can append out of order.
-    return entries.every((e, i) => i === 0 || entries[i - 1]!.time <= e.time) ? entries : [...entries].sort(byTime);
+    return lines;
   }
 
-  /** Newest first, `limit` at most, and only entries older than `before` when it is given. */
+  /** Every entry, oldest first. */
+  async entries(): Promise<AuditEntry[]> {
+    // A writer in another process (an outside agent's own log) can append out of order.
+    return (await parseAll(await this.readLines(), this.opts.sealer)).map((x) => x.entry).sort(byTime);
+  }
+
+  /**
+   * Newest first, `limit` at most, and only entries older than `before` when it is given. Opens the
+   * log from its end and only as far as it needs: opening all 20,000 lines to show fifty took tens
+   * of megabytes, kept for as long as Perch ran.
+   */
   async read({ limit, before }: { limit: number; before?: string }): Promise<AuditEntry[]> {
-    const all = await this.entries();
-    const older = before ? all.filter((e) => e.time < before) : all;
+    const lines = await this.readLines();
     const n = Math.min(Math.max(limit, 0), MAX_READ);
-    return older.slice(older.length - n).reverse();
+    let found: AuditEntry[] = [];
+    let enough = false;
+    for (let end = lines.length; end > 0 && !enough; end -= READ_CHUNK) {
+      // One chunk past the last one needed, for lines another process appended out of order.
+      enough = found.length >= n;
+      const chunk = (await parseAll(lines.slice(Math.max(0, end - READ_CHUNK), end), this.opts.sealer)).map((x) => x.entry);
+      found = [...chunk.filter((e) => !before || e.time < before), ...found];
+    }
+    return found.sort(byTime).slice(Math.max(0, found.length - n)).reverse();
   }
 
   /** The whole log as a file's text, JSON lines or CSV. */

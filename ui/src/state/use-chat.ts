@@ -128,7 +128,7 @@ export function useChat(client: Client) {
     });
   const unqueue = (queuedId: string) => onQueued(queuedId, (chatId) => client.unqueue(chatId, queuedId));
   const sendQueuedNow = (queuedId: string) => onQueued(queuedId, (chatId) => client.sendQueuedNow(chatId, queuedId));
-  const decide = (approvalId: string, approved: boolean, login?: { username: string; password: string }) => guard(() => client.decide(approvalId, approved, login));
+  const decide = (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true) => guard(() => client.decide(approvalId, approved, login, always));
   const setSettings = (patch: Partial<ChatSettings>, apply: (patch: Partial<ChatSettings>) => void = () => {}) =>
     guard(async () => {
       if (!view.chat) apply(patch);

@@ -11,7 +11,7 @@ import type { Mode } from "../agent/permissions";
 import { provisionalTitle, takeTitleLine } from "./chat-title";
 import type { StepEvent } from "../agent/loop";
 import type { ApprovalRequest } from "../agent/session";
-import type { GuardCheckInput, GuardVerdict } from "../agent/guard-check";
+import { secondLook, settledKey, type Asked, type CheckAction } from "./guard-gate";
 import { describeApproval } from "./approval-card";
 import { parseArtifactBlocks, type ArtifactRecord, type ArtifactStore } from "./artifacts";
 import type { ChatStore } from "./chats";
@@ -57,10 +57,12 @@ export type RunDeps = {
   pageText?: (targetId: string) => Promise<string | null>;
   /** Names a chat from its first message and reply (chat-title.ts); null or a throw keeps the first-message title. */
   nameChat?: (ask: string, reply: string) => Promise<string | null>;
-  /** Guard's second look with the fast model (guard-check.ts); without it, Guard's risky steps always ask. */
   /** A file attached earlier in this launch, by id (attachments.ts), so later messages in its chat can still use it. */
   attachment?: (id: string) => { name: string; path: string } | undefined;
-  checkAction?: (input: GuardCheckInput, signal: AbortSignal) => Promise<GuardVerdict>;
+  /** Guard's second look with the fast model (guard-check.ts); without it, Guard's risky steps always ask. */
+  checkAction?: CheckAction;
+  /** Saves "always allow" for a site, picked on a card, as one of the user's site rules. */
+  allowSite?: (site: string) => Promise<unknown>;
   /** A debug transcript for a run in this chat (debug-transcripts.ts); never asked for incognito chats. */
   transcripts?: (chatId: string) => TranscriptWriter;
 };
@@ -87,8 +89,8 @@ type Pending = { card: ApprovalCard; resolve: (approved: boolean) => void; done?
 /** `holdBack`: the user asked for the work without the final submit or send ("complete it without submitting"). */
 type Run = {
   runId: string; chatId: string; controller: AbortController; text: string; steps: Step[]; pending: Pending | null; done: Promise<void>; startedAt: string; holdBack?: boolean;
-  /** The user's own messages in the chat, the current one last: what Guard's second look reads. `allowed` holds the steps it let through. */
-  asks?: string[]; allowed?: Set<string>;
+  /** The user's own messages in the chat, the current one last, and the reply it answers: what Guard's second look reads. `settled` holds the steps already allowed (guard-gate.ts). */
+  asks?: string[]; replyTo?: string; settled?: Set<string>;
   /** An outside agent's work, listed as it reports it (observeStep); `quiet` ends it after a pause, and `ended` settles `done`. `intro` is its first message. */
   observed?: true; quiet?: ReturnType<typeof setTimeout>; ended?: () => void; intro?: string;
   transcript?: TranscriptWriter;
@@ -98,13 +100,10 @@ type Run = {
 const HOLD_BACK = /\b(without|don'?t|do not|never|not|no)\b[^.\n]{0,24}?\b(submit(ting)?|turn(ing)? (it |this |them )?in|hand(ing)? (it |this |them )?in|send(ing)?|post(ing)?|publish(ing)?)\b/i;
 /** The final steps a held-back run leaves to the user. */
 const FINAL_STEP = /\b(submit|turn in|hand in|send|post|publish|go live|push live|make live|deploy)\b/i;
-/** How many of the user's messages, newest last, Guard's second look reads, and how long it may take before the card shows. */
+/** How many of the user's messages, newest last, Guard's second look reads. */
 const MAX_ASKS = 6;
 /** How many files from earlier messages a run carries along. */
 const MAX_EARLIER_FILES = 20;
-const GUARD_CHECK_MS = 12_000;
-/** Steps that reach people or delete: each one gets its own look, even when an earlier one was let through. */
-const REACHES = /\b(send|post|publish|reply|forward|comment|share|invite|transfer|delete|remove|discard|trash|erase)\b/i;
 const HOLD_BACK_NOTE =
   "The user wants this done without the final submit or send: do everything up to that point, leave the submit, send or publish step for them, and say it is ready.";
 
@@ -297,12 +296,13 @@ export class RunManager {
     };
     const tab = context?.targetId ? context : undefined;
     const holdBack = HOLD_BACK.test(text);
+    const replyTo = chat.messages.at(-1)?.role === "user" ? undefined : chat.messages.at(-1)?.text;
     const built = buildTask({ history: chat.messages, text: text.trim() ? text : FILES_ONLY_ASK, scope: chat.settings.scope, tab: context, tabs: this.deps.tabs(), incognito: chat.incognito === true, inTab: Boolean(tab), mentions, files });
     // The run is registered before anything is awaited, so a second message sent meanwhile is
     // queued behind it rather than started beside it. `done` stays open until the run ends:
     // waiting on a settled promise in a loop (idleFor) would spin forever.
     let started!: (done?: Promise<void>) => void;
-    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(holdBack ? { holdBack } : {}) };
+    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(replyTo ? { replyTo } : {}), ...(holdBack ? { holdBack } : {}) };
     this.runs.set(chatId, run);
     let task: string;
     try {
@@ -433,15 +433,20 @@ export class RunManager {
     }
   }
 
-  /** The user's answer to an approval card. False when the card is not waiting any more. */
-  /** The person's answer to a card; `login` is what they typed into a sign-in card that asked for one. */
-  decide(approvalId: string, approved: boolean, login?: TypedLogin): boolean {
+  /**
+   * The user's answer to an approval card. False when the card is not waiting any more. `login` is
+   * what they typed into a sign-in card that asked for one; `always` also allows the card's site
+   * from now on, when the card offered that.
+   */
+  decide(approvalId: string, approved: boolean, login?: TypedLogin, always = false): boolean {
     const held = [...this.held.values()].find((p) => p.card.id === approvalId);
     const run = held ? undefined : [...this.runs.values()].find((r) => r.pending?.card.id === approvalId);
     const card = held?.card ?? run?.pending?.card;
     if (!card) return false;
     // The login goes to the sign_in call that asked, before it is let go; never into the chat.
     if (approved && login && card.login) rememberTypedLogin(card.login.loginKey, login);
+    // The rule is for later steps; this one is answered either way, so a failed save loses only the rule.
+    if (approved && always && card.alwaysSite) void this.deps.allowSite?.(card.alwaysSite).catch(() => undefined);
     if (held) held.resolve(approved);
     else run!.pending!.resolve(approved);
     return true;
@@ -502,39 +507,27 @@ export class RunManager {
         this.deps.emit({ type: "run.step", chatId: run.chatId, runId: run.runId, label });
         return false;
       }
-      if (request.guardOnly && (await this.guardAllows(run, request))) return true;
+      const key = settledKey(request);
+      if (key && run.settled?.has(key)) return true;
+      const label = await secondLook(this.deps.checkAction, { asks: run.asks ?? [], ...(run.replyTo ? { replyTo: run.replyTo } : {}) }, request, run.controller.signal);
       if (run.controller.signal.aborted) return false;
-      return this.askUser(run, request);
+      if (label) this.noteStep(run, label);
+      const approved = label !== null || (await this.askUser(run, request));
+      if (approved && key) run.settled = new Set(run.settled).add(key);
+      return approved;
     };
   }
 
-  /**
-   * Guard's second look (guard-check.ts): true when the user's own messages already ask for this
-   * step, which is then listed with the reason instead of waiting on a card. The same step again
-   * in this run is let through without another look, except one that reaches people or deletes.
-   */
-  private async guardAllows(run: Run, request: ApprovalRequest): Promise<boolean> {
-    const check = this.deps.checkAction;
-    if (!check || !run.asks?.length) return false;
-    const key = request.summary;
-    const known = run.allowed?.has(key) ?? false;
-    let reason = "";
-    if (!known) {
-      try {
-        const verdict = await check({ asks: run.asks, action: request.summary, site: request.site }, AbortSignal.any([run.controller.signal, AbortSignal.timeout(GUARD_CHECK_MS)]));
-        if (!verdict.allow) return false;
-        reason = verdict.reason;
-      } catch {
-        return false;
-      }
-      if (!REACHES.test(key)) run.allowed = new Set(run.allowed).add(key);
-    }
-    const name = request.target?.name?.trim() || request.summary;
-    const label = `Went ahead with "${name.length > 60 ? `${name.slice(0, 59)}…` : name}"${reason ? `: ${reason}` : ""}`;
+  /** Lists a step Guard let through without a card, and why. */
+  private noteStep(run: Run, label: string): void {
     run.steps = [...run.steps, { label }];
     run.transcript?.record({ kind: "approval", label, approved: true });
     this.deps.emit({ type: "run.step", chatId: run.chatId, runId: run.runId, label });
-    return true;
+  }
+
+  /** Guard's second look (guard-gate.ts) for work outside a chat's own run: the step line when it may go ahead, else null. */
+  look(asked: Asked, request: ApprovalRequest, signal: AbortSignal): Promise<string | null> {
+    return secondLook(this.deps.checkAction, asked, request, signal);
   }
 
   /** Shows the approval card and waits for the user's answer. */

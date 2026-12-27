@@ -22,7 +22,8 @@ export type AdapterDeps = {
  * offers a model the efforts that map to something here (see test/effort.test.ts).
  */
 export function adapterEffort(provider: ProviderId, effort: RoleEffort | undefined): Effort | undefined {
-  if (!effort) return undefined;
+  // Grok thinks at its highest level when it is told nothing, up to 18 s a step.
+  if (!effort) return provider === "grok" || provider === "xai" ? "medium" : undefined;
   const chat = PROVIDERS[provider].chat;
   // The Claude Code runner has no effort setting.
   if (chat === "runner") return undefined;
@@ -65,10 +66,10 @@ export function buildChatModel(provider: ProviderId, model: string, deps: Adapte
         deps.fetch,
       );
     case "custom":
-      return chatCompletionsModel({ provider, model, baseUrl: base, apiKey: deps.apiKey, effortParam: "reasoning_effort" }, deps.fetch);
+      return chatCompletionsModel({ provider, model, baseUrl: base, apiKey: deps.apiKey, effortParam: "reasoning_effort", shortContext: true }, deps.fetch);
     case "lmstudio":
     case "ollama":
-      return chatCompletionsModel({ provider, model, baseUrl: base, apiKey: deps.apiKey }, deps.fetch);
+      return chatCompletionsModel({ provider, model, baseUrl: base, apiKey: deps.apiKey, shortContext: true }, deps.fetch);
     case "claude-code":
       throw new ProviderError("Claude Code runs whole tasks; use it as a runner.", "unsupported");
   }

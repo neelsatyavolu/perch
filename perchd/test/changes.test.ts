@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { newToolContext, runTool, UNCHANGED } from "../src/agent/tools";
 import { RELOADED } from "../src/agent/changes";
+import { wheelScroll } from "../src/page/scrolling";
 import { setup } from "./helpers";
 
 let env: Awaited<ReturnType<typeof setup>>;
@@ -30,6 +31,31 @@ test("scrolling a lazy list says when more loaded and when the end is reached", 
   expect(again.content).toStartWith("the page did not move: it is at the end");
   await ctx.close();
 }, 30_000);
+
+test("the end of a page is quick to call when nothing is loading, and waits for a list that is slow to load", async () => {
+  const rows = (n: number) => `<div style="height:3000px">rows ${n}</div>`;
+  const slow = Bun.serve({
+    port: 0,
+    fetch: async (req) => {
+      if (new URL(req.url).pathname === "/more") {
+        await Bun.sleep(2200);
+        return new Response(rows(2));
+      }
+      const load = `let asked = false; addEventListener("scroll", () => { if (asked) return; asked = true; fetch("/more").then((r) => r.text()).then((t) => document.body.insertAdjacentHTML("beforeend", t)); });`;
+      return new Response(`<!doctype html>${rows(1)}<script>${load}</script>`, { headers: { "content-type": "text/html" } });
+    },
+  });
+  const tab = await env.browser.newTab(`http://127.0.0.1:${slow.port}/`);
+  try {
+    expect(await wheelScroll(tab, 100_000)).toContain("more content loaded at the end");
+    const started = performance.now();
+    expect(await wheelScroll(tab, 100_000)).toContain("this is the end of the page");
+    expect(performance.now() - started).toBeLessThan(1400);
+  } finally {
+    await tab.close();
+    slow.stop(true);
+  }
+}, 15_000);
 
 test("a click that changes nothing is pointed out; one that does is not", async () => {
   const ctx = await newToolContext(env.browser);

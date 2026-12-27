@@ -18,19 +18,64 @@ export const SCRIPT = "script";
 const FUNCTIONS: Record<string, string> = {
   navigate: "navigate", snapshot: "snapshot", find: "find", click: "click", type: "type", select: "select", press: "press",
   scroll: "scroll", hover: "hover", drag: "drag", type_text: "type_text", wait_for: "wait_for", back: "back",
-  tabs: "tabs", open_tab: "open_tab", switch_tab: "switch_tab", js: "repl", network: "network",
+  tabs: "tabs", open_tab: "open_tab", read_pages: "read_pages", switch_tab: "switch_tab", js: "repl", network: "network",
 };
 const TOOL_NAMES = new Set(Object.values(FUNCTIONS));
 /** How each function's positional arguments map onto the tool's named ones. */
 const POSITIONAL: Record<string, string[]> = {
   navigate: ["url"], find: ["role", "name"], click: ["ref"], type: ["ref", "text"], select: ["ref", "value"], press: ["key"], hover: ["ref"],
-  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"], network: ["filter"],
+  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], read_pages: ["urls"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"], network: ["filter"],
 };
 
 export type ScriptLimits = { calls: number; ms: number; cpuMs: number; memory: number; output: number; sleepS: number };
 export const LIMITS: ScriptLimits = { calls: 120, ms: 300_000, cpuMs: 5_000, memory: 32 * 1024 * 1024, output: 30_000, sleepS: 10 };
 
 type Call = (c: ToolCall) => Promise<ToolResult>;
+
+/**
+ * What page code expects and QuickJS leaves out: addresses, timers and base64. An address is
+ * parsed by this process (__url), so it follows the same rules as the browser's.
+ */
+const WEB_NAMES = `
+class URLSearchParams {
+  constructor(init = "") {
+    this.__p = typeof init === "string"
+      ? init.replace(/^\\?/, "").split("&").filter(Boolean).map((kv) => { const i = kv.indexOf("="); const d = (s) => { try { return decodeURIComponent(s.replace(/\\+/g, " ")); } catch { return s; } }; return i < 0 ? [d(kv), ""] : [d(kv.slice(0, i)), d(kv.slice(i + 1))]; })
+      : (Symbol.iterator in Object(init) ? [...init] : Object.entries(init)).map(([k, v]) => [String(k), String(v)]);
+  }
+  get(k) { const f = this.__p.find((p) => p[0] === k); return f ? f[1] : null; }
+  getAll(k) { return this.__p.filter((p) => p[0] === k).map((p) => p[1]); }
+  has(k) { return this.__p.some((p) => p[0] === k); }
+  append(k, v) { this.__p.push([String(k), String(v)]); this.__changed?.(); }
+  set(k, v) { const i = this.__p.findIndex((p) => p[0] === k); if (i < 0) return this.append(k, v); this.__p = this.__p.filter((p, j) => j <= i || p[0] !== k); this.__p[i] = [String(k), String(v)]; this.__changed?.(); }
+  delete(k) { this.__p = this.__p.filter((p) => p[0] !== k); this.__changed?.(); }
+  forEach(f) { for (const [k, v] of this.__p) f(v, k, this); }
+  keys() { return this.__p.map((p) => p[0])[Symbol.iterator](); }
+  values() { return this.__p.map((p) => p[1])[Symbol.iterator](); }
+  entries() { return this.__p.map((p) => [...p])[Symbol.iterator](); }
+  [Symbol.iterator]() { return this.entries(); }
+  toString() { const e = (s) => encodeURIComponent(s).replace(/%20/g, "+"); return this.__p.map(([k, v]) => e(k) + "=" + e(v)).join("&"); }
+}
+class URL {
+  constructor(url, base) {
+    const parts = JSON.parse(__url(String(url), base === undefined ? "" : String(base)));
+    if (!parts) throw new TypeError("Invalid URL: " + url);
+    this.__take(parts);
+  }
+  __take(parts) {
+    Object.assign(this, parts);
+    const p = new URLSearchParams(parts.search);
+    p.__changed = () => { const q = p.toString(); this.search = q ? "?" + q : ""; this.href = this.origin + this.pathname + this.search + this.hash; };
+    Object.defineProperty(this, "searchParams", { value: p, enumerable: false, configurable: true });
+  }
+  toString() { return this.origin === "null" ? this.href : this.origin + this.pathname + this.search + this.hash; }
+  toJSON() { return this.toString(); }
+  static canParse(url, base) { try { new URL(url, base); return true; } catch { return false; } }
+}
+const setTimeout = (f, ms = 0, ...a) => { __sleep(Number(ms) / 1000 || 0).then(() => f(...a)); return 0; };
+const clearTimeout = () => {};
+Object.assign(globalThis, { URL, URLSearchParams, setTimeout, clearTimeout });
+`;
 
 const PRELUDE = `
 globalThis.__out = [];
@@ -46,6 +91,7 @@ const __fn = (name, keys) => async (...a) => {
   return __tool(name, args);
 };
 const sleep = (s) => __sleep(Number(s) || 0);
+${WEB_NAMES}
 ${Object.keys(FUNCTIONS)
   .map((f) => `globalThis.${f} = __fn(${JSON.stringify(f)}, ${JSON.stringify(POSITIONAL[f] ?? [])});`)
   .join("\n")}
@@ -150,6 +196,10 @@ export class ScriptVm {
     });
     vm.setProp(vm.global, "__call", callFn);
     callFn.dispose();
+
+    const urlFn = vm.newFunction("__url", (urlH: QuickJSHandle, baseH: QuickJSHandle) => vm.newString(urlParts(vm.getString(urlH), vm.getString(baseH))));
+    vm.setProp(vm.global, "__url", urlFn);
+    urlFn.dispose();
 
     const sleepFn = vm.newFunction("__sleep", (sH: QuickJSHandle) => {
       const s = Math.min(Math.max(vm.getNumber(sH), 0), this.limits.sleepS);
@@ -270,11 +320,21 @@ export async function runScript(code: string, call: Call, id = "script", limits 
   }
 }
 
+/** An address in parts, as JSON for the sandbox; "null" when it is not one. */
+function urlParts(url: string, base: string): string {
+  if (!URL.canParse(url, base || undefined)) return "null";
+  const u = new URL(url, base || undefined);
+  return JSON.stringify({ href: u.href, origin: u.origin, protocol: u.protocol, host: u.host, hostname: u.hostname, port: u.port, pathname: u.pathname, search: u.search, hash: u.hash });
+}
+
+const FIND_EMPTY = ". find() returned nothing: check the role and name against snapshot(), or pass { contains: true }";
+
 function errorText(vm: QuickJSContext, h: QuickJSHandle, offset: number): string {
   const e = vm.dump(h) as { name?: string; message?: string; stack?: string } | string;
   if (typeof e === "string") return e;
   const where = e?.stack?.match(/script\.js:(\d+)/)?.[1];
-  return `${e?.name ?? "Error"}: ${e?.message ?? String(e)}${where ? ` (line ${Number(where) - offset})` : ""}`;
+  const hint = /property '(ref|name|role)' of undefined/.test(e?.message ?? "") ? FIND_EMPTY : "";
+  return `${e?.name ?? "Error"}: ${e?.message ?? String(e)}${where ? ` (line ${Number(where) - offset})` : ""}${hint}`;
 }
 
 /** One line of code that is an expression, not statements: no declarations, keywords or semicolons between statements. */

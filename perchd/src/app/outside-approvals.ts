@@ -22,6 +22,8 @@ export type OutsideDeps = {
   perch: Pick<PerchDomainApi, "revealChat">;
 };
 
+const MAX_ASKS = 6;
+
 type CardText = Omit<ApprovalCard, "id" | "chatId" | "runId">;
 
 export class OutsideApprovals {
@@ -31,13 +33,26 @@ export class OutsideApprovals {
   /** The prompt each chat's agent is working on, and the title it gave the chat. */
   private readonly promptOf = new Map<string, string>();
   private readonly titleOf = new Map<string, string>();
+  /** Each session's last few prompts, oldest first, for Guard's second look: two agents with the same label never share what they were allowed. */
+  private readonly asksOf = new Map<string, readonly string[]>();
 
   constructor(private readonly deps: OutsideDeps) {}
 
   /** An outside session's action that needs the user. `tabs` are the session's tabs, for the dot. */
-  async approve(label: string, request: ApprovalRequest, tabs: () => string[] = () => [], signal?: AbortSignal): Promise<boolean> {
+  async approve(label: string, request: ApprovalRequest, tabs: () => string[] = () => [], signal?: AbortSignal, session = label): Promise<boolean> {
+    if (await this.review(label, request, tabs, signal, session)) return true;
+    if (signal?.aborted) return false;
     const { id: _, chatId: __, runId: ___, ...card } = describeApproval(request, { id: "", chatId: "", runId: "" });
     return this.ask(label, card, tabs, signal);
+  }
+
+  /** Guard's second look, judged by the prompts the agent's user gave it. True when the step may go ahead, which its chat then lists. */
+  async review(label: string, request: ApprovalRequest, tabs: () => string[] = () => [], signal?: AbortSignal, session = label): Promise<boolean> {
+    if (!request.guardOnly) return false;
+    const step = await this.deps.runs.look({ asks: this.asksOf.get(session) ?? [] }, request, signal ?? new AbortController().signal);
+    if (step === null) return false;
+    await this.observe(label, tabs, { label: step });
+    return true;
   }
 
   /** A client's first connection. Declining leaves it unregistered; it can ask again next time. */
@@ -46,7 +61,7 @@ export class OutsideApprovals {
       title: `Allow ${name} to use Perch in Guard mode`,
       site: "",
       kind: "change",
-      body: `${name} asked to use this browser. It can open tabs, read pages and act in them. In Guard mode Perch asks you before it sends, buys or deletes anything. You can change this in Settings, Permissions.`,
+      body: `${name} asked to use this browser. It can open tabs, read pages and act in them. In Guard mode Perch asks you before it pays for anything, and before it sends or deletes something you didn’t ask for. You can change this in Settings, Permissions.`,
       confirm: `Allow ${name}`,
       danger: false,
     }, () => [], signal);
@@ -58,7 +73,9 @@ export class OutsideApprovals {
    * `prompt` is what the agent's user asked it (src/cli/agent-prompt.ts): it heads the list of
    * steps as the user's message, and a new one starts a new list and retitles the chat.
    */
-  async observe(label: string, tabs: () => string[], step: { label: string; detail?: string }, prompt?: string): Promise<void> {
+  async observe(label: string, tabs: () => string[], step: { label: string; detail?: string }, prompt?: string, session = label): Promise<void> {
+    const asked = this.asksOf.get(session) ?? [];
+    if (prompt && prompt !== asked.at(-1)) this.asksOf.set(session, [...asked, prompt].slice(-MAX_ASKS));
     const chatId = await this.chatFor(label);
     this.tabsOf.set(chatId, tabs);
     if (prompt && prompt !== this.promptOf.get(chatId)) {

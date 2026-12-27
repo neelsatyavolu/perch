@@ -10,13 +10,21 @@ export function isSecretField(attrs: Record<string, string | undefined>): boolea
   return tokens.some((token) => SECRET_AUTOCOMPLETE.test(token));
 }
 
-/** The same rule as isSecretField, as a function source for code that runs inside the page. */
-export const IS_SECRET_JS = `(el) => {
-  if (!el || el.tagName !== 'INPUT') return false;
+/** A card's month, year and type menus list the same choices for everyone, so only what is chosen is secret. */
+const COMMON_CHOICES = /^cc-(exp(-month|-year)?|type)$/;
+
+/** Whether a dropdown's choices are themselves secret, such as a list of saved cards. */
+export function hasSecretOptions(attrs: Record<string, string | undefined>): boolean {
+  return isSecretField(attrs) && !(attrs.autocomplete ?? "").toLowerCase().split(/\s+/).some((token) => COMMON_CHOICES.test(token));
+}
+
+/** The same rule as isSecretField, as function sources for code that runs inside the page: for any field, and for inputs alone. */
+export const IS_SECRET_MARK_JS = `(el) => {
   if ((el.getAttribute('type') || '').toLowerCase() === 'password') return true;
   return (el.getAttribute('autocomplete') || '').toLowerCase().split(/\\s+/)
     .some((t) => /^(cc-.+|one-time-code|current-password|new-password)$/.test(t));
 }`;
+export const IS_SECRET_JS = `(el) => Boolean(el) && el.tagName === 'INPUT' && (${IS_SECRET_MARK_JS})(el)`;
 
 const secretNodes = new WeakMap<object, Set<string>>();
 

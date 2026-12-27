@@ -5,14 +5,16 @@ import { agentToolSpecs } from "../apps/index";
 import type { Browser } from "../browser/browser";
 import { actExtra, type ExtraTools } from "../mcp-client/extra-tools";
 import { memoryCall, type MemoryAccess } from "../memory/agent";
-import type { Effort, Message, Model, ToolCall, TurnRequest } from "../models/types";
+import type { Effort, Message, Model, Reasoning, ToolCall, TurnRequest, Usage } from "../models/types";
 import { AGENT_OFF, agentAllowed, capMode, siteRuleFor, type PolicyView } from "../policy/policy";
 import type { AuditWriter } from "./audit";
 import type { Mode, SiteRule } from "./permissions";
 import { finalTurn } from "./finish";
+import { History } from "./history";
 import { Progress } from "./progress";
 import { systemPrompt } from "./prompt";
 import { BATCH, callTool, finishCall, label, prepareCall, type ApprovalRequest } from "./session";
+import { READ_PAGES } from "./read-pages";
 import { SCRIPT } from "./script";
 import { clipMiddle, imageBytes, type Transcript } from "./debug-transcript";
 import { newToolContext, TOOL_SPECS, type ToolContext } from "./tools";
@@ -65,6 +67,12 @@ const DEFAULT_MAX_STEPS = 250;
 const DEFAULT_MAX_MS = 30 * 60_000;
 const TIME_UP = "Not run: the time for this task is up.";
 
+/** Calls made of several actions, and what a step says for one with no title of its own. */
+const MANY = new Map([[BATCH, "Run several actions"], [SCRIPT, "Run a script"], [READ_PAGES, "Read several pages"]]);
+
+/** Browser calls after which an answer gets that check: a shorter task was answered from what it had just read. */
+const CHECK_AFTER = 3;
+
 /** Sent once, in place of the first done after the agent has used the browser. */
 export const CHECK_BEFORE_DONE = [
   "Before you finish, check your answer against the task, one requirement at a time:",
@@ -80,7 +88,14 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
     return;
   }
   const ctx = opts.tabs?.ctx ?? (await newToolContext(opts.browser));
-  const messages: Message[] = [{ role: "user", text: opts.task }];
+  const first: Message = { role: "user", text: opts.task };
+  const history = new History([first], { short: Boolean(opts.model.shortContext) });
+  /** The chat for memory to learn from: none of the pages, which it never reads and which add up. */
+  const chat: Message[] = opts.memory ? [first] : [];
+  const push = (message: Message) => {
+    if (opts.memory) chat.push(forMemory(message, opts.memory));
+    history.add(message);
+  };
   const signal = opts.signal ?? new AbortController().signal;
   const extraPrompt = opts.extraTools?.prompt() ?? "";
   const remembered = opts.memory ? await opts.memory.context(opts.task).catch(() => "") : "";
@@ -90,35 +105,42 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
   const tools = uniqueByName([...agentToolSpecs(TOOL_SPECS), ...(opts.extraTools?.specs() ?? []), ...(opts.memory?.specs ?? [])]);
   const maxSteps = opts.maxSteps ?? DEFAULT_MAX_STEPS;
   const progress = new Progress({ maxSteps, maxMs: opts.maxMs ?? DEFAULT_MAX_MS });
-  let worked = false;
+  let used = 0;
   let checked = false;
   /** The answer of a done that was sent back for checking: kept in case no better one comes. */
   let draft: string | undefined;
   try {
     for (let step = 0; step < maxSteps && !progress.timeUp(); step++) {
       let text = "";
+      let notes = "";
       const calls: ToolCall[] = [];
-      let usage: { input: number; output: number } | undefined;
+      let usage: Usage | undefined;
+      let reasoning: Reasoning | undefined;
       const turnStart = Date.now();
       try {
-        const req: TurnRequest = { system, messages: compact(messages), tools, effort: opts.effort };
+        const req: TurnRequest = { system, messages: history.messages(), tools, effort: opts.effort };
         for await (const event of opts.model.turn(req, signal)) {
           if (event.type === "text") {
+            if (notes && !text) yield { type: "text", delta: "\n\n" };
             text += event.delta;
             yield event;
+          } else if (event.type === "note") {
+            notes += event.delta;
+            yield { type: "text", delta: event.delta };
           } else if (event.type === "tool_call") calls.push(event.call);
+          else if (event.type === "reasoning") reasoning = event.reasoning;
           else if (event.type === "done") usage = event.usage;
         }
       } catch (error) {
         const message = error instanceof Error ? error.message : String(error);
-        opts.transcript?.record({ kind: "turn", ms: Date.now() - turnStart, text, calls: calls.map(callRecord), error: message });
+        opts.transcript?.record({ kind: "turn", ms: Date.now() - turnStart, text: [notes, text].filter(Boolean).join("\n\n"), calls: calls.map(callRecord), error: message });
         yield { type: "error", message };
         return;
       }
-      opts.transcript?.record({ kind: "turn", ms: Date.now() - turnStart, text, calls: calls.map(callRecord), ...(usage ? { usage } : {}) });
-      messages.push({ role: "assistant", text, toolCalls: calls });
+      opts.transcript?.record({ kind: "turn", ms: Date.now() - turnStart, text: [notes, text].filter(Boolean).join("\n\n"), calls: calls.map(callRecord), ...(usage ? { usage } : {}) });
+      push({ role: "assistant", text, toolCalls: calls, ...(reasoning ? { reasoning } : {}) });
       if (calls.length === 0) {
-        yield { type: "final", text: text.trim() };
+        yield { type: "final", text: text.trim() || notes.trim() };
         return;
       }
       for (const call of calls) {
@@ -129,7 +151,7 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
         // A done still counts once time is up: it is the answer the final turn would ask for.
         if (progress.timeUp() && call.name !== "done") {
           // Every call needs a result; the final turn follows.
-          messages.push({ role: "tool", callId: call.id, name: call.name, content: TIME_UP });
+          push({ role: "tool", callId: call.id, name: call.name, content: TIME_UP });
           continue;
         }
         if (opts.policy && !agentAllowed(opts.policy.current())) {
@@ -153,19 +175,19 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
           yield { type: "error", message: "Cancelled." };
           return;
         }
-        if (outcome.final !== undefined && worked && !checked && step < maxSteps - 1 && !progress.timeUp()) {
+        if (outcome.final !== undefined && used >= CHECK_AFTER && !checked && step < maxSteps - 1 && !progress.timeUp()) {
           checked = true;
           draft = outcome.final;
-          messages.push({ ...outcome.message, content: CHECK_BEFORE_DONE });
+          push({ ...outcome.message, content: CHECK_BEFORE_DONE });
           continue;
         }
         if (outcome.final !== undefined) {
           yield { type: "final", text: outcome.final };
           return;
         }
-        if (!opts.memory?.handles(call.name)) worked = true;
+        if (!opts.memory?.handles(call.name)) used++;
         const notes = progress.after(call, outcome.message.content, outcome.failed);
-        messages.push(notes.length ? { ...outcome.message, content: `${notes.join("\n")}\n\n${outcome.message.content}` } : outcome.message);
+        push(notes.length ? { ...outcome.message, content: `${notes.join("\n")}\n\n${outcome.message.content}` } : outcome.message);
       }
     }
     if (signal.aborted) {
@@ -173,7 +195,7 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
       return;
     }
     const why = progress.timeUp() ? "time" : "steps";
-    const answer = yield* finalTurn({ model: opts.model, system, messages: compact(messages), tools: TOOL_SPECS, why, effort: opts.effort, signal });
+    const answer = yield* finalTurn({ model: opts.model, system, messages: history.messages(), tools, why, effort: opts.effort, signal });
     if (answer || draft) {
       yield { type: "final", text: answer || draft! };
       return;
@@ -182,8 +204,14 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
     yield { type: "error", message: `Stopped after ${limit} without finishing. Ask again with more detail, or raise the limit.` };
   } finally {
     if (!opts.tabs) await ctx.close();
-    opts.memory?.chatEnded(messages);
+    opts.memory?.chatEnded(chat);
   }
+}
+
+/** A message as memory keeps it: tool results count only for its own tools, and reasoning not at all. */
+function forMemory(m: Message, memory: NonNullable<TaskOptions["memory"]>): Message {
+  if (m.role === "tool") return { role: m.role, callId: m.callId, name: m.name, content: memory.handles(m.name) ? m.content : "" };
+  return m.role === "assistant" ? { role: m.role, text: m.text, toolCalls: m.toolCalls } : m;
 }
 
 /** `failed`: the call came back with an error, which Progress counts toward being stuck. */
@@ -208,12 +236,12 @@ async function* act(ctx: ToolContext, task: TaskOptions, call: ToolCall, progres
     return reply(result.content, result.image);
   }
   if (opts.memory?.handles(call.name)) return reply((yield* memoryCall(opts.memory, opts, call)).content);
-  // Batches and scripts run each action through callTool, which asks for approval as it goes.
-  if (call.name === BATCH || call.name === SCRIPT) {
+  // Batches, scripts and read_pages run each action through callTool, which asks for approval as it goes.
+  if (MANY.has(call.name)) {
     const result = await callTool(ctx, opts, call);
     if (!result.isError) {
       const title = typeof call.args.title === "string" && call.args.title.trim() ? call.args.title.trim().slice(0, 60) : null;
-      yield { type: "step", label: title ?? (call.name === SCRIPT ? "Run a script" : "Run several actions"), ...withDetail(call) };
+      yield { type: "step", label: title ?? MANY.get(call.name)!, ...withDetail(call) };
       yield* stepOutput(result.content);
     }
     return reply(result.content, result.image, result.isError);
@@ -250,25 +278,6 @@ function withDetail(call: ToolCall): { detail?: string } {
 function* stepOutput(content: string): Generator<StepEvent> {
   const output = content.trim();
   if (output) yield { type: "step_output", output: clip(output, OUTPUT_LIMIT) };
-}
-
-/** Keeps only the newest page snapshot and screenshot in full; older ones become one line. */
-export function compact(messages: Message[]): Message[] {
-  const isPage = (m: Message) => m.role === "tool" && /(^|\n)Page: /.test(m.content);
-  const lastPage = messages.findLastIndex(isPage);
-  const lastImage = messages.findLastIndex((m) => m.role !== "assistant" && Boolean(m.image));
-  return messages.map((m, i) => {
-    if (m.role !== "tool") return m;
-    let next = m;
-    if (isPage(m) && i !== lastPage) {
-      const url = m.content.match(/(?:^|\n)Page: .*\((.*)\)\n/)?.[1] ?? "the page";
-      const lines = m.content.split("\n").length;
-      const note = m.content.split(/\n\nPage: |^Page: /)[0]?.trim();
-      next = { ...next, content: `${note ? `${note}\n` : ""}[older page snapshot of ${url}, ${lines} lines]` };
-    }
-    if (next.image && i !== lastImage) next = { ...next, image: undefined, content: `${next.content}\n[older screenshot removed]` };
-    return next;
-  });
 }
 
 /** How to use memory, as Aside's agent does: look before asking, save as you learn. */

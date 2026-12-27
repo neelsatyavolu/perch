@@ -115,3 +115,49 @@ test("a long paragraph is shown whole, and table cells keep their columns", asyn
   expect(snap.text).toMatch(/- row "Pear \| Large \| \$2"\n\s+- link "Pear" \[ref=e\d+\]/);
   await tab.close();
 });
+
+test("a browser that leaves out what is far away gives the same snapshot", async () => {
+  const tab = await env.browser.newTab(env.site.url("/mail.html"));
+  await tab.evaluate(`document.body.insertAdjacentHTML("beforeend", Array.from({ length: 300 }, (_, i) => '<div><h3>Item ' + i + '</h3><table><tr><td>Cell</td><td><a href="/x">Open ' + i + '</a></td></tr></table></div>').join("") + '<div><div style="position:fixed;top:0"><button>Accept cookies</button></div></div>')`);
+  await tab.evaluate("scrollTo(0, 4000)");
+  const whole = await snapshot(tab);
+  // What Perch's Chromium does with `far` (accessibility-far-nodes.patch).
+  const send = tab.conn.send.bind(tab.conn);
+  let left = 0;
+  tab.conn.send = (async (method: string, params: { far?: number[] }, session?: string) => {
+    const result = await send<any>(method, params, session);
+    if (method !== "Accessibility.getFullAXTree" || !params.far) return result;
+    const far = new Set(params.far);
+    const byId = new Map<string, any>(result.nodes.map((n: any) => [n.nodeId, n]));
+    const near = (n: any): any[] => {
+      if (far.has(n.backendDOMNodeId)) return [{ nodeId: n.nodeId, ignored: n.ignored, parentId: n.parentId, backendDOMNodeId: n.backendDOMNodeId }];
+      return [n, ...(n.childIds ?? []).flatMap((id: string) => (byId.has(id) ? near(byId.get(id)) : []))];
+    };
+    const nodes = near(result.nodes.find((n: any) => !n.parentId));
+    left = result.nodes.length - nodes.length;
+    return { nodes };
+  }) as typeof tab.conn.send;
+  tab.conn.farNodes = true;
+  try {
+    const pruned = await snapshot(tab);
+    expect(left).toBeGreaterThan(1000);
+    expect(pruned.text).toBe(whole.text);
+    expect(pruned.omitted).toBe(whole.omitted);
+    expect(pruned.text).toContain("Accept cookies");
+  } finally {
+    tab.conn.farNodes = false;
+    tab.conn.send = send;
+    await tab.close();
+  }
+});
+
+test("lists nested many levels deep are read once, not twice per level", async () => {
+  const tab = await env.browser.newTab(env.site.url("/mail.html"));
+  const deep = 18;
+  await tab.evaluate(`document.body.innerHTML = ${JSON.stringify(`${"<ul><li>".repeat(deep)}<p>Hello</p><div style="cursor:pointer"><button>Go</button></div><p style="margin-top:20000px">far</p>${"</li></ul>".repeat(deep)}`)}; true`);
+  const started = performance.now();
+  const snap = await snapshot(tab);
+  expect(performance.now() - started).toBeLessThan(3000);
+  expect(snap.text).toMatch(/^- text "Hello"\n- button "Go" \[ref=\w+\]\n- … 1 more below/);
+  await tab.close();
+}, 20_000);

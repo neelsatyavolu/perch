@@ -54,6 +54,11 @@ export class PagesState {
     return this.value;
   }
 
+  /** The settings as last read or written; null before the first read. */
+  peek(): PagesSettings | null {
+    return this.value;
+  }
+
   update(change: (current: PagesSettings) => PagesSettings): Promise<PagesSettings> {
     return this.queue.run(RECORD, async () => {
       const next = change(await this.get());

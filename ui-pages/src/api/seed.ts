@@ -19,8 +19,8 @@ export const PROVIDERS: readonly Provider[] = [
 ];
 
 export const MODELS: readonly Model[] = [
-  { id: "claude-code:opus-5.5", label: "Opus 5.5", provider: "claude-code", vision: true, imageGeneration: false },
-  { id: "claude-code:sonnet-5.5", label: "Sonnet 5.5", provider: "claude-code", vision: true, imageGeneration: false },
+  { id: "claude-code:opus-5.6", label: "Opus 5.6", provider: "claude-code", vision: true, imageGeneration: false },
+  { id: "claude-code:sonnet-5.6", label: "Sonnet 5.6", provider: "claude-code", vision: true, imageGeneration: false },
   { id: "chatgpt:gpt-6-astra", label: "GPT-6 Astra", provider: "chatgpt", vision: true, imageGeneration: false },
   { id: "chatgpt:gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "chatgpt", vision: true, imageGeneration: false },
   { id: "chatgpt:gpt-6-luna", label: "GPT-6 Luna", provider: "chatgpt", vision: false, imageGeneration: false },
@@ -30,10 +30,10 @@ export const MODELS: readonly Model[] = [
 ];
 
 export const TASK_MODELS: readonly TaskModel[] = [
-  { role: "default", modelId: "claude-code:opus-5.5", effort: "high", fast: false },
+  { role: "default", modelId: "claude-code:opus-5.6", effort: "high", fast: false },
   { role: "fast", modelId: "chatgpt:gpt-6-luna", effort: "low", fast: true },
   { role: "standard", modelId: "chatgpt:gpt-6.1-sol", effort: "medium", fast: false },
-  { role: "deep", modelId: "claude-code:opus-5.5", effort: "max", fast: false },
+  { role: "deep", modelId: "claude-code:opus-5.6", effort: "max", fast: false },
   { role: "visual", modelId: "chatgpt:gpt-6.1-sol", effort: "medium", fast: false },
   { role: "image", modelId: "chatgpt:images", effort: "off", fast: false },
 ];
@@ -134,11 +134,11 @@ export const MEMORY_SAVER: MemorySaverSettings = {
 };
 
 export const TAB_MEMORY: readonly TabMemory[] = [
-  { title: "Inbox (12) - Example Mail", url: "https://mail.example.com/inbox", bytes: 182_400_000, asleep: false },
-  { title: "perch/ui-pages at main", url: "https://github.com/example/perch", bytes: 96_300_000, asleep: false },
-  { title: "Quarterly plan - Example Docs", url: "https://docs.example.com/d/plan", bytes: 0, asleep: true },
-  { title: "Weekend playlist", url: "https://music.example.com/playlist/7", bytes: 241_800_000, asleep: false },
-  { title: "Morning headlines", url: "https://news.example.com/", bytes: 0, asleep: true },
+  { id: 1, title: "Inbox (12) - Example Mail", url: "https://mail.example.com/inbox", bytes: 182_400_000, asleep: false, awake: "notifications" },
+  { id: 2, title: "perch/ui-pages at main", url: "https://github.com/example/perch", bytes: 96_300_000, asleep: false },
+  { id: 3, title: "Quarterly plan - Example Docs", url: "https://docs.example.com/d/plan", bytes: 0, asleep: true },
+  { id: 4, title: "Weekend playlist", url: "https://music.example.com/playlist/7", bytes: 241_800_000, asleep: false, awake: "sound" },
+  { id: 5, title: "Morning headlines", url: "https://news.example.com/", bytes: 0, asleep: true },
 ];
 
 export const OPEN_TABS: readonly CommandBarResult[] = [
@@ -277,12 +277,12 @@ export const COMPOSER: Composer = {
     { id: "codex:gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
     { id: "codex:gpt-6-luna", label: "GPT-6 Luna", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude:claude-fable-5-2", label: "Claude Fable 5.2", provider: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude:claude-opus-5-5", label: "Claude Opus 5.5", provider: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude:claude-sonnet-5-5", label: "Claude Sonnet 5.5", provider: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude-code:claude-opus-5-5", label: "Claude Opus 5.5", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude:claude-opus-5-6", label: "Claude Opus 5.6", provider: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude:claude-sonnet-5-6", label: "Claude Sonnet 5.6", provider: "Claude", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-code:claude-opus-5-6", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "grok:grok-4.7", label: "Grok 4.7", provider: "Grok", efforts: ["low", "medium", "high"] },
   ],
-  model: "claude:claude-sonnet-5-5",
+  model: "claude:claude-sonnet-5-6",
   effort: "medium",
   mode: "guard",
 };

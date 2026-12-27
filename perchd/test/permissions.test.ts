@@ -17,7 +17,7 @@ test.each([
   [call("click", { ref: "e1" }), { role: "button", name: "Delete 3 emails" }, "risky"],
   [call("click", { ref: "e1" }), { role: "button", name: "Pay $42.18" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Place order" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Continue (€19.99)" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Continue (€19.99)" }, "risky"],
   [call("click", { ref: "e1" }), { role: "button", name: "Change password" }, "payment"],
   [call("type", { ref: "e2", text: "hi" }), { role: "textbox", name: "Message" }, "change"],
   [call("select", { ref: "e3", value: "Canada" }), { role: "combobox", name: "Country" }, "change"],
@@ -33,7 +33,7 @@ test.each([
   [call("mystery_tool"), undefined, "risky"],
   [call("click", { ref: "e1" }), { role: "button", name: "Place your order" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Complete booking" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Reserve" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Reserve" }, "risky"],
   [call("click", { ref: "e1" }), { role: "button", name: "Request to book" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Submit order" }, "payment"],
   [call("click", { ref: "e1" }), { role: "link", name: "Facebook" }, "change"],
@@ -41,7 +41,7 @@ test.each([
   [call("click", { ref: "e1" }), { role: "button", name: "Rent this book" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Rent e-book for 30 days" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Pre order e-book" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Get this book" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Get this book" }, "risky"],
   [call("click", { ref: "e1" }), { role: "link", name: "Rent" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Under $25,000" }, "change"],
   [call("click", { ref: "e1" }), { role: "link", name: "Middle Income Jobs ($30K-$49K)" }, "change"],
@@ -53,53 +53,99 @@ test.each([
   [call("click", { ref: "e1" }), { role: "checkbox", name: "Subscribe to delivery updates" }, "change"],
   [call("click", { ref: "e1" }), { role: "link", name: "Buy now" }, "payment"],
   // A title or a store's name can hold a payment word without being one.
-  [call("click", { ref: "e1" }), { role: "link", name: "Rent The Book of Eli" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Order pickup at Best Buy" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "link", name: "Rent The Book of Eli" }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Order pickup at Best Buy" }, "risky"],
   [call("click", { ref: "e1" }), { role: "link", name: "QLED Gaming Monitors - Best Buy" }, "change"],
-  [call("click", { ref: "e1" }), { role: "link", name: "Book a table" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "link", name: "Book a table" }, "change"],
   // A hotel's check-out date is a date, not a checkout.
   [call("click", { ref: "e1" }), { role: "button", name: "11, Wednesday, November 2026. Available. Select as checkout date." }, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Proceed to checkout" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Add late checkout time ($30)" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date ($30)" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Wednesday, November 11. $30. Select as checkout date." }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Proceed to checkout" }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Add late checkout time ($30)" }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date ($30)" }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Wednesday, November 11. $30. Select as checkout date." }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Confirm checkout date change" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date to Friday" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Extend checkout date to Friday" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Confirm checkout date change to November 12" }, "payment"],
   // Adding to a cart is not paying. Adding to an order with a price may charge an order already placed.
   [call("click", { ref: "e1" }), { role: "button", name: "ADD TO ORDER $14.99" }, "payment"],
   [call("click", { ref: "e1" }), { role: "link", name: "Yes, subscribe" }, "payment"],
   [call("click", { ref: "e1" }), { role: "link", name: "Securely pay now" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Book now" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Book now" }, "risky"],
   [call("click", { ref: "e1" }), { role: "button", name: "Buy now", expanded: false }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Subscribe", expanded: false }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Subscribe now", expanded: false }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Start free trial", expanded: true }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Book club tickets" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Book Club Med" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Book club tickets" }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Book Club Med" }, "risky"],
   [call("click", { ref: "e1" }), { role: "link", name: "Facebook" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Pre-order this book" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Rent this book" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Rent e-book for 30 days" }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Pre order e-book" }, "payment"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Get this book" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Get this book" }, "risky"],
   [call("click", { ref: "e1" }), { role: "link", name: "Rent" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Add to cart" }, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Continue ($19.99)" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Continue ($19.99)" }, "risky"],
   // A question is an FAQ entry that opens its answer, not a command, even with a send word in it.
   [call("click", { ref: "e1" }), { role: "button", name: "WHERE SHOULD I SUBMIT MY TRANSCRIPT? \u2263" }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "How do I delete my account?", expanded: false }, "change"],
   [call("click", { ref: "e1" }), { role: "button", name: "Ready to submit?" }, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Can I pay later?" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Can I pay later?" }, "change"],
   // A button that opens or closes a menu only shows its items.
   [call("click", { ref: "e1" }), { role: "button", name: "Book", expanded: false }, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Book" }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Book" }, "risky"],
   [call("click", { ref: "e1" }), undefined, "risky"],
   [call("type", { ref: "e2", text: "Running late", submit: true }), { role: "textbox", name: "Message" }, "risky"],
   [call("type", { ref: "e2", text: "perch", submit: true }), { role: "searchbox", name: "Search mail" }, "change"],
 ] as const)("classify %o on %o is %s", (c, target, kind) => {
   expect(classify(c, target)).toBe(kind as Kind);
+});
+
+// Labels Guard stopped on in real chats, every one approved: ordinary steps, or ones for the second look.
+test.each([
+  ["button", "Submit Answer", "change"],
+  ["button", "Check answer", "change"],
+  ["button", "Submit", "change"],
+  ["button", "Select transfer type", "change"],
+  ["link", "\uf073 Book Now", "change"],
+  ["button", "Check out", "change"],
+  ["button", "BOOK", "risky"],
+  ["button", "Continue to Your Details • $340.00 USD", "risky"],
+  ["button", "Post code", "change"],
+  ["button", "Blog post", "change"],
+  ["button", "Undo delete", "change"],
+  ["button", "Recently deleted", "change"],
+  ["button", "Remove filter", "change"],
+  ["button", "Send feedback settings", "risky"],
+] as const)("Guard: %s %p is %s", (role, name, kind) => {
+  expect(classify(call("click", { ref: "e1" }), { role, name })).toBe(kind);
+});
+
+// The point of no return, however it is worded.
+test.each([
+  ["Yes, delete it", "risky"],
+  ["Permanently delete", "risky"],
+  ["Save and publish", "risky"],
+  ["\u2708 Send", "risky"],
+  ["Message send", "risky"],
+  ["Submit application", "risky"],
+  ["Turn in", "risky"],
+  ["Cancel subscription", "risky"],
+  ["Authorize app", "risky"],
+  ["Allow access", "risky"],
+  ["Revoke token", "risky"],
+  ["Remove member", "risky"],
+  ["Transfer funds", "risky"],
+  ["Merge pull request", "risky"],
+  ["Agree and pay", "payment"],
+  ["Continue and pay", "payment"],
+  ["Confirm purchase", "payment"],
+  ["Confirm booking", "payment"],
+  ["Start my free trial", "payment"],
+  ["Buy it now", "payment"],
+] as const)("Guard: a button %p is %s", (name, kind) => {
+  expect(classify(call("click", { ref: "e1" }), { role: "button", name })).toBe(kind);
 });
 
 test("a drag is judged by its source and by what it is dropped on", () => {
@@ -133,7 +179,25 @@ test.each([
   [call("click", { ref: "e1" }), { role: "button", name: "Save" }, { passwordChange: true }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Update" }, { passwordChange: true }, "payment"],
   [call("click", { ref: "e1" }), { role: "button", name: "Save" }, {}, "change"],
-  [call("click", { ref: "e1" }), { role: "button", name: "Under $25,000" }, { payment: true }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Apply" }, { payment: true }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Book" }, { payment: true }, "payment"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Continue • $340.00 USD" }, { payment: true }, "payment"],
+  // An opener with nothing written opens its box; with something written it sends it.
+  [call("click", { ref: "e1" }), { role: "button", name: "Reply" }, { draft: false }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Reply" }, { draft: true }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Send" }, { draft: false }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "" }, { draft: false }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "" }, { draft: true }, "risky"],
+  [call("click_at", { x: 1, y: 1 }), undefined, { draft: false }, "change"],
+  // Taking something out of a cart is undone by adding it again.
+  [call("click", { ref: "e1" }), { role: "button", name: "Delete Glade candle, 3 wick" }, { cart: true }, "change"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Delete Glade candle, 3 wick" }, {}, "risky"],
+  // Whose file goes out: the chat's own is a change, a key asks in every mode.
+  [call("upload", { ref: "e4", paths: ["a"] }), { role: "button", name: "Attach" }, { file: "made" }, "change"],
+  [call("upload", { ref: "e4", paths: ["a"] }), { role: "button", name: "Attach" }, { file: "secret" }, "payment"],
+  [call("navigate", { url: `https://x.example/?sig=${"a".repeat(200)}` }), undefined, { linked: true }, "read"],
+  [call("navigate", { url: `https://x.example/?sig=${"a".repeat(200)}` }), undefined, { linked: false }, "risky"],
+  [call("click", { ref: "e1" }), { role: "button", name: "Under $25,000" }, { payment: true }, "change"],
 ] as const)("in page context, classify %o on %o with %o is %s", (c, target, page, kind) => {
   expect(classify(c, target, page)).toBe(kind as Kind);
 });
@@ -202,7 +266,9 @@ test("typing at the focus is a change, a PDF is a change, and listing downloads 
   const { classify } = await import("../src/agent/permissions");
   const c = (name: string, args: Record<string, unknown> = {}) => ({ id: "c", name, args });
   expect(classify(c("type_text", { text: "42" }))).toBe("change");
-  expect(classify(c("type_text", { text: "42" }), undefined, { payment: true })).toBe("payment");
+  // Text only fills the field; Enter is what could pay.
+  expect(classify(c("type_text", { text: "42" }), undefined, { payment: true })).toBe("change");
+  expect(classify(c("type_text", { text: "42\n" }), undefined, { payment: true })).toBe("payment");
   expect(classify(c("save_pdf"))).toBe("change");
   expect(classify(c("downloads"))).toBe("read");
 });
@@ -212,7 +278,7 @@ test("an email row or headline that mentions sending is a listing to open, not a
   const subject = "Your Quince order is confirmed - We're getting your order #49921404 ready to be shipped. We'll send you an update";
   expect(classify(click, { role: "link", name: subject })).toBe("change");
   expect(classify(click, { role: "row", name: subject })).toBe("change");
-  expect(classify(click, { role: "button", name: subject })).toBe("risky");
+  expect(classify(click, { role: "button", name: subject })).toBe("change");
   expect(classify(click, { role: "link", name: "Send" })).toBe("risky");
   expect(classify(click, { role: "link", name: "Delete this draft now" })).toBe("risky");
 });
@@ -227,10 +293,12 @@ test("titles, store names, carts, booking links and newsletters are not payments
   for (const [role, name] of [
     ["button", "Place order"], ["button", "Pay $42.18"], ["button", "Buy now"], ["link", "Buy now"], ["button", "Complete purchase"],
     ["button", "Confirm and pay"], ["button", "Submit payment"], ["button", "Make a payment"], ["button", "Subscribe for $9.99/month"], ["link", "Subscribe to Premium - $4.99/mo"],
-    ["button", "Subscribe now"], ["link", "Book now"], ["link", "Reserve now"], ["link", "Request to book"], ["link", "Book a room for $129"],
-    ["button", "Reserve"], ["button", "Book"], ["button", "Add to cart and buy now"], ["button", "Add to cart and check out"],
-    ["link", "Rent The Book of Eli"], ["button", "Buy at Best Buy"], ["button", "Proceed to checkout"],
+    ["button", "Subscribe now"], ["link", "Request to book"], ["link", "Book a room for $129"], ["button", "Add to cart and buy now"], ["button", "Buy at Best Buy"],
   ] as const) expect([name, classify(click, { role, name })]).toEqual([name, "payment"]);
+  // Opening a booking page or the checkout spends nothing; a booking button gets the second look.
+  for (const name of ["Book now", "Reserve now", "Rent The Book of Eli"]) expect([name, classify(click, { role: "link", name })]).toEqual([name, "change"]);
+  for (const name of ["Proceed to checkout", "Add to cart and check out"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "change"]);
+  for (const name of ["Reserve", "Book"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "risky"]);
   for (const name of ["Send", "Post", "Delete"]) expect([name, classify(click, { role: "button", name })]).toEqual([name, "risky"]);
   // On a checkout page a cart or booking word still moves the order forward.
   expect(classify(click, { role: "button", name: "Add to order $14.99" }, { payment: true })).toBe("payment");
@@ -336,4 +404,43 @@ test("the person's own dev server is local", () => {
   for (const host of ["localhost", "127.0.0.1", "app.localhost", "[::1]", "0.0.0.0"]) expect([host, isLocalHost(host)]).toEqual([host, true]);
   for (const host of ["example.com", "localhost.evil.com", "10.0.0.1", "127.0.0.1.nip.io"]) expect([host, isLocalHost(host)]).toEqual([host, false]);
   if (saved !== undefined) process.env.PERCH_GUARD_LOCALHOST = saved;
+});
+
+// Found in review: each of these ran without asking.
+const click = { id: "c", name: "click", args: { ref: "e1" } };
+test("a wallet's button is a payment by its brand alone; a link or a choice of it is not", () => {
+  for (const name of ["Apple Pay", "Google Pay", "Shop Pay", "Amazon Pay", "PayPal", "Venmo", "Klarna", "1-Click Buy", "Buy now with 1-Click"]) {
+    expect([name, classify(click, { role: "button", name })]).toEqual([name, "payment"]);
+  }
+  expect(classify(click, { role: "radio", name: "PayPal" })).toBe("change");
+  expect(classify(click, { role: "link", name: "PayPal" })).toBe("change");
+  expect(classify(click, { role: "link", name: "PayPal" }, { payment: true })).toBe("payment");
+  expect(classify(click, { role: "button", name: "1, Friday, January 2027" })).toBe("change");
+});
+
+test("a split Send or Publish button still gets the second look; a Share or Reply menu opens freely", () => {
+  for (const name of ["Send", "Publish"]) expect(classify(click, { role: "button", name, expanded: false }, { draft: true })).toBe("risky");
+  for (const name of ["Share", "Reply"]) expect(classify(click, { role: "button", name, expanded: false }, { draft: true })).toBe("change");
+});
+
+test("an upload aimed at a button is judged as pressing it too, and an unseen drop target is not waved through", () => {
+  const upload = { id: "u", name: "upload", args: { ref: "e1", paths: ["/w/a.txt"] } };
+  expect(classify(upload, { role: "button", name: "Pay now" }, { file: "made" })).toBe("payment");
+  expect(classify(upload, { role: "button", name: "Choose file" }, { file: "made" })).toBe("change");
+  const drag = { id: "d", name: "drag", args: { ref: "e1", to: "e2" } };
+  expect(classify(drag, { role: "generic", name: "Card" }, { draft: false })).toBe("risky");
+});
+
+test("keys that press a focused button or link are judged as the click", () => {
+  const press = (key: string) => ({ id: "p", name: "press", args: { key } });
+  for (const key of ["Space", " "]) expect([key, classify(press(key), { role: "button", name: "Pay now" })]).toEqual([key, "payment"]);
+  expect(classify(press("Space"), { role: "textbox", name: "Pay to" })).toBe("change");
+  expect(classify(press("Enter"), { role: "link", name: "Pay now" }, { payment: true })).toBe("payment");
+});
+
+test("a link that saves a password form asks; one that only leads to the form does not", () => {
+  expect(classify(click, { role: "link", name: "Save password" }, { passwordChange: true })).toBe("payment");
+  expect(classify(click, { role: "link", name: "Save" }, { passwordChange: true })).toBe("payment");
+  expect(classify(click, { role: "link", name: "Change password" })).toBe("change");
+  expect(classify(click, { role: "link", name: "Continue reading the guide" }, { passwordChange: true })).toBe("change");
 });

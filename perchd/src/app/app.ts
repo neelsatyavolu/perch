@@ -40,6 +40,8 @@ export type AppOptions = {
   nameChat?: RunDeps["nameChat"];
   /** Guard's second look with the fast model (RunDeps.checkAction). */
   checkAction?: RunDeps["checkAction"];
+  /** Saves a site the user always allows (a card's answer) as a site rule. */
+  allowSite?: (site: string) => Promise<unknown>;
   /** False keeps scheduled messages from being sent (tests). */
   scheduler?: boolean;
   /** The user's tab text for a message (RunDeps.pageText). */
@@ -220,6 +222,7 @@ export async function startApp(opts: AppOptions): Promise<App> {
     ...(opts.onStatus ? { onStatus: opts.onStatus } : {}),
     ...(opts.nameChat ? { nameChat: opts.nameChat } : {}),
     ...(opts.checkAction ? { checkAction: opts.checkAction } : {}),
+    ...(opts.allowSite ? { allowSite: opts.allowSite } : {}),
     ...(opts.pageText ? { pageText: opts.pageText } : {}),
   });
   // Scheduled messages (scheduled.ts) are only sent by the app the browser runs, not by test apps.

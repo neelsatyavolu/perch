@@ -112,6 +112,26 @@ const RECEIVES = `function (other) {
   return false;
 }`;
 
+/**
+ * Whether the cover is the element's own drawing: a date or price laid over its cell. It sits in
+ * the same small box, so a click on it is what a person would do. Checkboxes and radios are left
+ * out: their drawing may not toggle them (toggleHiddenControl).
+ */
+const DRAWN_OVER = `function (cover) {
+  if (this.tagName === 'INPUT' && /^(checkbox|radio)$/.test(this.type)) return false;
+  const box = this.parentElement;
+  if (!box || !box.contains(cover) || cover.contains(this) || cover.closest('a[href], button, input, select, textarea, [role=button], dialog, [role=dialog]')) return false;
+  // Something with an action of its own is another control, however small the box.
+  const own = cover.closest('[role=link], [role=menuitem], [role=tab], [role=checkbox], [role=switch], [tabindex]');
+  if (own && own !== box && box.contains(own)) return false;
+  // A drawing that handles the click itself says what its cell says ("24", "$40"), never a word of its own ("Pay").
+  const acts = cover.closest('[onclick]');
+  const name = ((this.getAttribute('aria-label') || '') + ' ' + (this.innerText || '')).toLowerCase();
+  if (acts && acts !== box && box.contains(acts) && ((acts.innerText || '').toLowerCase().match(/\\p{L}{2,}/gu) || []).some((word) => !name.includes(word))) return false;
+  const area = (el) => { const r = el.getBoundingClientRect(); return r.width * r.height; };
+  return area(box) <= 2 * area(this);
+}`;
+
 /** The element that would get a click at the point instead of the node, or undefined if the node gets it. */
 async function coverAt(tab: Tab, node: { objectId: string; session?: string }, point: Point): Promise<string | undefined> {
   const hit = await callForObject(tab, node, ELEMENT_AT, [point.x, point.y]);
@@ -122,7 +142,15 @@ async function coverAt(tab: Tab, node: { objectId: string; session?: string }, p
     arguments: [{ objectId: hit }],
     returnByValue: true,
   });
-  return result.value ? undefined : hit;
+  if (result.value) return undefined;
+  const drawn = await askAbout(tab, node, DRAWN_OVER, hit).catch(() => false);
+  return drawn ? undefined : hit;
+}
+
+/** Calls `fn` on the node with another live element as its argument, for a yes or no. */
+async function askAbout(tab: Tab, node: Live, fn: string, other: string): Promise<boolean> {
+  const { result } = await tab.sendIn<{ result: { value?: boolean } }>(node.session, "Runtime.callFunctionOn", { objectId: node.objectId, functionDeclaration: fn, arguments: [{ objectId: other }], returnByValue: true });
+  return result.value === true;
 }
 
 /** Throws "covered by …" when another element would receive a click at the point. */
@@ -167,13 +195,50 @@ export async function aim(tab: Tab, node: Node, opts: { hitTest?: boolean } = {}
     await assertHittable(tab, node, point);
     return point;
   } catch (error) {
-    if (centred) throw error;
-    await scrollToCentre(tab, node);
-    const again = await settledCentre(tab, node);
-    if (!again) throw error;
-    await assertHittable(tab, node, again);
-    return again;
+    if (!centred) {
+      await scrollToCentre(tab, node);
+      const again = await settledCentre(tab, node);
+      if (!again) throw error;
+      const hit = await assertHittable(tab, node, again).then(() => true, () => false);
+      if (hit) return again;
+    }
+    // Its middle is covered, but a part of it may show beside the cover (a floating chat button, a side panel).
+    const beside = await clearPoint(tab, node);
+    if (beside) return beside;
+    throw error;
   }
+}
+
+/** Whether a point is on another control inside the element (Delete at the end of a mail's row), which would get the click. */
+async function onInnerControl(tab: Tab, node: Node, point: Point): Promise<boolean> {
+  const offset = await frameOffset(tab, node.owner);
+  const hit = await callForObject(tab, node, ELEMENT_AT, [point.x - offset.x, point.y - offset.y]);
+  return !hit || (await askAbout(tab, node, INNER_CONTROL, hit).catch(() => true));
+}
+
+const INNER_CONTROL = `function (hit) {
+  const control = hit.closest('a[href], button, input, select, textarea, summary, [role=button], [role=link], [role=menuitem], [role=checkbox], [role=switch], [onclick]');
+  return Boolean(control && control !== this && this.contains(control));
+}`;
+
+/** Where to try, as shares of the element's width and height, when its middle is covered. */
+const ASIDE: readonly (readonly [number, number])[] = [[0.15, 0.5], [0.85, 0.5], [0.5, 0.2], [0.5, 0.8], [0.3, 0.5], [0.7, 0.5]];
+/** An element smaller than this has no other part worth trying. */
+const MIN_ASIDE = 24;
+
+async function clearPoint(tab: Tab, node: Node): Promise<Point | null> {
+  const { quads } = await tab.sendIn<{ quads: number[][] }>(node.session, "DOM.getContentQuads", { objectId: node.objectId }).catch(() => ({ quads: [] as number[][] }));
+  const q = quads[0];
+  if (!q) return null;
+  const [left, top, width, height] = [q[0]!, q[1]!, q[4]! - q[0]!, q[5]! - q[1]!];
+  if (width < MIN_ASIDE && height < MIN_ASIDE) return null;
+  const offset = await frameOffset(tab, node.owner);
+  for (const [x, y] of ASIDE) {
+    const point = { x: offset.x + left + width * x, y: offset.y + top + height * y };
+    if (!(await inViewport(tab, point))) continue;
+    if ((await assertHittable(tab, node, point).then(() => true, () => false)) && !(await onInnerControl(tab, node, point))) return point;
+  }
+  return null;
 }
 
 /** For a native checkbox or radio: its first visible label, as a live object id. */
@@ -285,12 +350,29 @@ const CLIPPED_THERE = `function (cover) {
   }
   return false;
 }`;
-export const SCRIPT_CLICK = "with a script click: it is off screen, hidden or clipped (perhaps in a closed menu), so check the page changed as you expected";
+/**
+ * Whether a cover is a small widget floating over the page (a chat bubble, a "back to top"
+ * button), not a dialog or banner that wants an answer: pinned to the window, under a third of it,
+ * and not a dialog. The page under it is still in use, so a person would press on past it.
+ */
+const FLOATING = `function () {
+  if (this.closest('dialog, [role=dialog], [role=alertdialog], [aria-modal=true]')) return false;
+  let pinned = null;
+  for (let n = this; n && n.nodeType === 1; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') pinned = n;
+  if (!pinned) return false;
+  const doc = this.ownerDocument;
+  if (/cookie|consent|gdpr|modal|overlay|dialog|paywall/i.test([pinned.id, pinned.className, this.id, this.className, this.title].join(' '))) return false;
+  // The whole of what is pinned counts: a small line of text can sit in a layer over the full page.
+  const r = pinned.getBoundingClientRect();
+  return r.width * r.height < 0.33 * doc.defaultView.innerWidth * doc.defaultView.innerHeight;
+}`;
+
+export const SCRIPT_CLICK = "with a script click: it is off screen, hidden, clipped (perhaps in a closed menu) or under a floating widget, so check the page changed as you expected";
 
 /**
  * A link or button that cannot be pointed at (`why` is the error from aiming): off screen even
  * after scrolling, with no box (in a closed menu), clipped by its container, or under its own
- * card's drawing. It gets the element's own click, as the page would from a person. A dialog or
+ * card's drawing or a floating chat widget. It gets the element's own click, as the page would from a person. A dialog or
  * banner over it is never clicked through: its "covered by" error is rethrown, as for checkboxes.
  * Returns false for anything that is not a link or button.
  */
@@ -302,7 +384,8 @@ export async function clickHiddenTarget(tab: Tab, node: Node, why: unknown): Pro
       .sendIn<{ result: { value?: boolean } }>(node.session, "Runtime.callFunctionOn", { objectId: node.objectId, functionDeclaration: CLIPPED_THERE, arguments: [{ objectId: why.cover.objectId }], returnByValue: true })
       .then(({ result }) => result.value === true)
       .catch(() => false);
-    if (!clipped) await rethrowForeignCover(tab, node, why);
+    const floating = !clipped && (await call<boolean>(tab, why.cover, FLOATING).catch(() => false));
+    if (!clipped && !floating) await rethrowForeignCover(tab, node, why);
   } else if (!(why instanceof Error) || !/^the element is (not visible|hidden or clipped)/.test(why.message)) {
     return false;
   }

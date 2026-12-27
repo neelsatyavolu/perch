@@ -180,7 +180,7 @@ export function TourPage() {
       body: (
         <>
           <p>Unlike a chatbot, Perch's agent uses real pages: it types, picks, clicks and fills in forms, on the sites you're signed in to and with what it remembers about you. It works in tabs of its own, out of your way; the Agent Tabs button at the end of the tab strip lists them, and you can click one to watch or take over.</p>
-          <p class="cap">Try it on a sample order form. It's told not to submit, and in Guard it asks before it sends, posts, buys or deletes anything.</p>
+          <p class="cap">Try it on a sample order form. It's told not to submit, and in Guard it always asks before it pays for anything.</p>
         </>
       ),
       action: shown

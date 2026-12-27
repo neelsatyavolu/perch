@@ -128,6 +128,8 @@ export type ApprovalCard = {
   /** The confirm button's label names the action: "Send", "Pay $42.18". Never "OK" or "Confirm". */
   confirm: string;
   danger: boolean;
+  /** The site the card can allow from now on (payments, passwords and logins still ask). Absent when a rule or the kind of step rules that out. */
+  alwaysSite?: string;
   /**
    * Nothing is saved for this sign-in: the card asks for a username and password, which go back
    * with the answer (POST /api/approvals/:id) to fill the page, never to the model. `loginKey`

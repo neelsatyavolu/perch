@@ -23,7 +23,7 @@ export type Fetched = { bytes: Uint8Array; type: string; name: string; url: stri
 export type CookieSource = (url: string) => Promise<string>;
 /** Every address a host name resolves to. */
 export type Resolver = (host: string) => Promise<string[]>;
-export type FetchOptions = { resolve?: Resolver; fetch?: (url: string, init: RequestInit) => Promise<Response>; timeoutMs?: number };
+export type FetchOptions = { resolve?: Resolver; fetch?: (url: string, init: RequestInit) => Promise<Response>; timeoutMs?: number; /** Sites the user keeps the agent off; a redirect to one is not followed. */ blocked?: (host: string) => boolean };
 
 const resolveAll: Resolver = async (host) => (await lookup(host, { all: true, verbatim: true })).map((a) => a.address);
 
@@ -36,17 +36,18 @@ export async function fetchDocument(url: string, cookies: CookieSource, userAgen
   const get = opts.fetch ?? ((u: string, init: RequestInit) => fetch(u, init));
   const signal = AbortSignal.timeout(opts.timeoutMs ?? DOWNLOAD_MS);
   try {
-    return await download(new URL(url), cookies, userAgent, get, opts.resolve ?? resolveAll, signal);
+    return await download(new URL(url), cookies, userAgent, get, opts.resolve ?? resolveAll, signal, opts.blocked);
   } catch (error) {
     if (signal.aborted) throw new Error(`the server did not send the file within ${Math.round((opts.timeoutMs ?? DOWNLOAD_MS) / 1000)} s`);
     throw error;
   }
 }
 
-async function download(current: URL, cookies: CookieSource, userAgent: string, get: NonNullable<FetchOptions["fetch"]>, resolve: Resolver, signal: AbortSignal): Promise<Fetched> {
+async function download(current: URL, cookies: CookieSource, userAgent: string, get: NonNullable<FetchOptions["fetch"]>, resolve: Resolver, signal: AbortSignal, blocked?: (host: string) => boolean): Promise<Fetched> {
   for (let hop = 0; hop <= MAX_HOPS; hop++) {
     if (current.protocol === "file:") throw new Error("only http and https addresses can be read. Files on this Mac can't be opened by address: ask the user to attach the file, or its folder, with + in the chat, then read it with read_attachment");
     if (current.protocol !== "https:" && current.protocol !== "http:") throw new Error("only http and https addresses can be read");
+    if (blocked?.(current.hostname)) throw new Error(`the user does not allow the agent to act on ${current.hostname}`);
     await publicHost(current, resolve);
     const cookie = current.protocol === "https:" ? await cookies(current.href).catch(() => "") : "";
     const res = await get(current.href, { redirect: "manual", signal, headers: { "user-agent": userAgent, accept: "*/*", ...(cookie ? { cookie } : {}) } });
@@ -164,7 +165,7 @@ export function freeName(dir: string, name: string): string {
 }
 
 const TEXT_EXT = new Set([".txt", ".csv", ".tsv", ".json", ".md", ".markdown", ".xml", ".yaml", ".yml", ".log", ".ics", ".vcf"]);
-const OLD_OFFICE: Record<string, string> = { ".doc": ".docx", ".xls": ".xlsx", ".ppt": ".pptx" };
+const OLD_OFFICE: Record<string, string> = { ".xls": ".xlsx", ".ppt": ".pptx" };
 const OFFICE_PART: [string, string][] = [["word/document.xml", ".docx"], ["ppt/presentation.xml", ".pptx"], ["xl/workbook.xml", ".xlsx"]];
 
 const startsWith = (bytes: Uint8Array, text: string) => [...text].every((c, i) => bytes[i] === c.charCodeAt(0));
@@ -179,6 +180,28 @@ function officeKind(bytes: Uint8Array): string | undefined {
     return undefined;
   }
   return OFFICE_PART.find(([part]) => names.includes(part))?.[1];
+}
+
+/** The format macOS's own converter reads a file as, by its first bytes: Word .doc, rich text and OpenDocument text. */
+function converterFormat(bytes: Uint8Array, ext: string): "doc" | "rtf" | "odt" | undefined {
+  if (startsWith(bytes, "{\\rtf")) return "rtf";
+  // Every older Office file starts this way, so one named .xls or .ppt is not a Word document.
+  if (startsWith(bytes, "\xd0\xcf\x11\xe0") && ext !== ".xls" && ext !== ".ppt") return "doc";
+  if (startsWith(bytes, "PK\x03\x04") && new TextDecoder("latin1").decode(bytes.subarray(30, 120)).includes("application/vnd.oasis.opendocument.text")) return "odt";
+  return undefined;
+}
+
+const CONVERT_MS = 20_000;
+/** A small compressed file can hold a great deal of text; past this the converter is stopped. */
+const CONVERT_MAX_BYTES = 20_000_000;
+
+/** The file's text from macOS's textutil, which gets it on stdin and writes nothing to disk. */
+async function convertedText(bytes: Uint8Array, format: string): Promise<string> {
+  const run = Bun.spawn(["/usr/bin/textutil", "-stdin", "-stdout", "-format", format, "-convert", "txt", "-encoding", "UTF-8"], { stdin: bytes, stdout: "pipe", stderr: "pipe", timeout: CONVERT_MS, maxBuffer: CONVERT_MAX_BYTES });
+  const [text, problem] = await Promise.all([new Response(run.stdout).text(), new Response(run.stderr).text(), run.exited]);
+  // It exits with 0 even when it fails, and says so on stderr.
+  if (run.signalCode || (!text && problem)) throw new Error(`the .${format} file could not be opened`);
+  return text;
 }
 
 /** Plain text when the bytes are text: a UTF-16 byte order mark, or valid UTF-8 with no NUL bytes. */
@@ -229,6 +252,8 @@ export async function documentText(bytes: Uint8Array, name: string, type: string
     if ("error" in pdf) throw new Error(pdf.error);
     return pdf.pages.map((p, i) => `--- Page ${i + 1} of ${pdf.pages.length} ---\n${p || `(no text on this page; it may be a scan or handwriting. Read it again with page=${i + 1} to see it as an image)`}`).join("\n");
   }
+  const format = converterFormat(bytes, ext);
+  if (format) return convertedText(bytes, format);
   if (![".pptx", ".docx", ".xlsx"].includes(ext) && startsWith(bytes, "PK\x03\x04")) ext = officeKind(bytes) ?? ext;
   if (ext === ".pptx" || ext === ".docx" || ext === ".xlsx") return officeText(bytes, ext);
   if (type === "text/html" || ext === ".html" || ext === ".htm" || looksLikeHtml(bytes)) return htmlText(decodeText(bytes, true));

@@ -29,7 +29,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   spec("hover", "Move the mouse over an element by ref, or to x, y in the last screenshot's pixels, for menus, tooltips and chart values. The pointer stays there, so what it opens stays open for the next step.", { ref, x: { type: "number" }, y: { type: "number" } }),
   spec("upload", "Attach files from this Mac (full paths, such as a file inside an attached folder) by ref: a file input, or the button that opens the file picker (Upload, Select Files, a drop zone). The files go in without the picker showing.", { ref, paths: { type: "array", items: { type: "string" } } }, ["ref", "paths"]),
   spec("write_file", "Save a text file in this chat's own folder, for example to upload it to a form. Returns its path.", { name: { type: "string" }, content: { type: "string" } }, ["name", "content"]),
-  spec("read_document", "Read the file a link points to (PDF, .pptx, .docx, .xlsx, a page or text) with the user's sign-in. Saves it in this chat's folder and returns its text; from reads on in long ones, page shows one PDF page as an image (scans, handwriting).", { url: { type: "string" }, from, page }, ["url"]),
+  spec("read_document", "Read the file a link points to (PDF, .pptx, .docx, .doc, .rtf, .xlsx, page, text) with the user's sign-in. Saves it in this chat's folder and returns its text; from reads on, page shows one PDF page as an image (scans, handwriting).", { url: { type: "string" }, from, page }, ["url"]),
   spec("make_zip", "Bundle files from this chat's folder (made with write_file or saved by read_document) into a .zip there. Leave files empty to include them all. Returns its path.", { name: { type: "string" }, files: { type: "array", items: { type: "string" }, description: "File names in this chat's folder" } }, ["name"]),
   spec("wait_for", "Wait until text appears on the page (or with gone, until it goes, as a loading message does), or wait a number of seconds. Returns the page.", { text: { type: "string" }, gone: { type: "boolean" }, timeout_s: { type: "number" }, seconds: { type: "number" } }),
   spec("back", "Go back one page in the current tab.", {}),
@@ -44,11 +44,11 @@ export const TOOL_SPECS: ToolSpec[] = [
     { filter: { type: "string", description: "Only URLs containing this text" }, type: { type: "string", description: "Document, Fetch, XHR, Script, Stylesheet, Image, Font or Other" }, failed: { type: "boolean", description: "Only failed requests and error statuses" } },
   ),
   spec("downloads", "List files downloaded in the last hour (newest first), with their paths, so a download can be found, read or uploaded.", {}),
-  spec("read_download", "Read a file the downloads tool lists (PDF, .pptx, .docx, .xlsx, text): its text, or with page one PDF page as an image (scans, handwriting).", { path: { type: "string" }, from, page }, ["path"]),
+  spec("read_download", "Read a file the downloads tool lists (PDF, .pptx, .docx, .doc, .rtf, .xlsx, text): its text, or with page one PDF page as an image (scans, handwriting).", { path: { type: "string" }, from, page }, ["path"]),
   spec(
     "batch",
     "Run actions you already know in a row (fill a form: type, type, select, click). Each is approved as usual; stops at the first that fails or needs a change of plan. Returns the page after the last.",
-    { actions: { type: "array", description: "Up to 10 of: click, click_at, type, select, press, scroll, hover, drag, type_text, wait_for", items: { type: "object", properties: { name: { type: "string" }, args: { type: "object" } }, required: ["name"] } }, title },
+    { actions: { type: "array", description: "Up to 25 of: click, click_at, type, select, press, scroll, hover, drag, type_text, wait_for, navigate, back, find, snapshot", items: { type: "object", properties: { name: { type: "string" }, args: { type: "object" } }, required: ["name"] } }, title },
     ["actions"],
   ),
   spec(
@@ -58,11 +58,17 @@ export const TOOL_SPECS: ToolSpec[] = [
       code: {
         type: "string",
         description:
-          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url), snapshot({full}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref), type(ref, text, {submit}), select(ref, value), press(key), scroll(dy), hover(ref), wait_for({text, seconds}), back(), tabs(), open_tab(url), switch_tab(id), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed}) (the page's requests, like the network tool), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
+          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url), snapshot({full}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref), type(ref, text, {submit}), select(ref, value), press(key), scroll(dy), hover(ref), wait_for({text, seconds}), back(), tabs(), open_tab(url), read_pages([urls]) (their text, loaded at the same time), switch_tab(id), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed}) (the page's requests, like the network tool), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
       },
       title,
     },
     ["code"],
+  ),
+  spec(
+    "read_pages",
+    "Read up to 8 pages at once (search results, products, articles you have links for), with the user's sign-in, in tabs that close again. Returns their text, without refs. Much faster than opening them in turn; to act on one, open it.",
+    { urls: { type: "array", items: { type: "string" }, description: "Full addresses" }, title },
+    ["urls"],
   ),
   spec("tabs", "List open tabs with their ids. The current agent tab is marked with *.", {}),
   spec("open_tab", "Open a URL in a new agent tab and make it current.", { url: { type: "string" } }, ["url"]),

@@ -138,11 +138,11 @@ describe("New tab page", () => {
     fireEvent.keyDown(search, { key: "Escape" });
     expect(options()[0]).toBe("ChatGPT");
     fireEvent.input(search, { target: { value: "opus" } });
-    expect(options()).toEqual(["Opus 5.5Claude", "Opus 5.5Claude Code"]);
+    expect(options()).toEqual(["Opus 5.6Claude", "Opus 5.6Claude Code"]);
     fireEvent.keyDown(search, { key: "ArrowDown" });
     fireEvent.keyDown(search, { key: "Enter" });
     await waitFor(() => expect(queryByRole("dialog", { name: "Choose a model" })).toBeNull());
-    expect((await api.getComposer()).model).toBe("claude-code:claude-opus-5-5");
+    expect((await api.getComposer()).model).toBe("claude-code:claude-opus-5-6");
     fireEvent.click(getByRole("button", { name: "Model for the task" }));
     fireEvent.click(getByRole("option", { name: "Settings" }));
     await waitFor(() => expect(nav.at(-1)).toEqual({ what: "page", detail: { page: "settings", section: "models" } }));
@@ -156,7 +156,7 @@ describe("New tab page", () => {
     const effort = (await findByRole("combobox", { name: "Effort" })) as HTMLSelectElement;
     expect([...effort.options].map((o) => o.text)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
     fireEvent.click(getByRole("option", { name: "Claude" }));
-    fireEvent.click(getByRole("option", { name: /^Opus 5\.5/ }));
+    fireEvent.click(getByRole("option", { name: /^Opus 5\.6/ }));
     await waitFor(async () => expect((await api.getComposer()).effort).toBe("max"));
     await waitFor(() => expect([...(getByRole("combobox", { name: "Effort" }) as HTMLSelectElement).options].map((o) => o.text)).toEqual(["Low", "Medium", "High", "Extra high", "Max"]));
   });

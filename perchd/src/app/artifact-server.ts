@@ -25,7 +25,7 @@ export type ArtifactServer = {
   origin: string;
   urlFor(id: string, version: number): string;
   /** A version's response with its CSP, for the browser's `perch-artifact://` loader (no capability needed). */
-  serve(id: string, version: number): Response;
+  serve(id: string, version: number): Promise<Response>;
   stop(): void;
 };
 
@@ -70,9 +70,9 @@ export function startArtifactServer(opts: {
   const secret = crypto.getRandomValues(new Uint8Array(32));
   const sign = (id: string, version: number) => createHmac("sha256", secret).update(`${id}/${version}`).digest("base64url");
   const ancestors = typeof opts.frameAncestors === "function" ? opts.frameAncestors : () => opts.frameAncestors as string[];
-  const serve = (id: string, version: number): Response => {
+  const serve = async (id: string, version: number): Promise<Response> => {
     const record = opts.store.get(id);
-    const content = version >= 1 ? opts.store.content(id, version) : undefined;
+    const content = version >= 1 ? await opts.store.content(id, version) : undefined;
     if (!record || !content) return new Response("not found", { status: 404 });
     const headers = {
       "content-security-policy": artifactCsp(ancestors()),

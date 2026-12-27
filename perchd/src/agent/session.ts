@@ -5,24 +5,30 @@
 
 import { basename } from "node:path";
 import { appTool } from "../apps/index";
+import { READ_PAGES, readPages } from "./read-pages";
 import { runScript, SCRIPT } from "./script";
 import { toolWords } from "./steps";
 import type { ToolCall } from "../models/types";
 import type { AuditWriter } from "./audit";
 import { FILL_TOOLS, fillKind, fillSummary, needsTypedLogin } from "./fill-tools";
 import { enterField } from "./enter-field";
-import { classify, isLocalHost, needsApproval, OFF_PAGE, type Kind, type Mode, type SiteRule, type Target } from "./permissions";
-import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, pageContext, runTool, type ToolContext, type ToolResult } from "./tools";
+import { linkedAddress, pageContext, uploadKind } from "./page-facts";
+import { carriesData, isLocalHost, judge, needsApproval, OFF_PAGE, type Effect, type Judgement, type Kind, type Mode, type PageContext, type SiteRule, type Target } from "./permissions";
+import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, lookalikes, runTool, sameTarget, type ToolContext, type ToolResult } from "./tools";
 
 export type ApprovalRequest = {
   call: ToolCall; target?: Target; kind: Kind; site: string; summary: string;
   /** sign_in with nothing saved: the card asks the person for the login (typed-logins.ts). */
   askLogin?: true;
   /**
-   * Set when only Guard's own judgment made this ask (a risky step, no site rule, not a payment,
-   * login or address): the app may let it run when the user's messages already ask for it (guard-check.ts).
+   * Set when only Guard's own judgment made this ask (a risky step, no site rule, not a payment
+   * or login): the app may let it run when the user's messages already ask for it (guard-check.ts).
    */
   guardOnly?: true;
+  /** What makes a risky step risky (guard-words.ts). */
+  effect?: Effect;
+  /** The card may offer to always allow this site: no rule covers it yet, and one would settle this. */
+  siteChoice?: true;
 };
 
 export type CallPolicy = {
@@ -33,13 +39,22 @@ export type CallPolicy = {
   siteRule?: (host: string) => SiteRule | undefined;
 };
 
+export const BLOCKED = (site: string) => `Blocked: the user does not allow the agent to act on ${site}.`;
 export const DECLINED = "The user declined this action. Do not try it again; ask or finish.";
+
+/** The document a call was judged on. */
+type PageStamp = { tab: ToolContext["tab"]; loads: number; /** The address, when the target was the only one of its name: only then may a redrawn one stand in for it. */ aloneAt?: string };
+const stamp = (ctx: ToolContext): PageStamp => ({ tab: ctx.tab, loads: ctx.tab?.documentLoads ?? 0 });
 
 export type Prepared =
   | { kind: "answer"; result: ToolResult }
-  | { kind: "run"; call: ToolCall; target?: Target; site: string; decision: "run" | "ask"; request: ApprovalRequest; entry: Omit<import("./audit").AuditEntry, "approved" | "result"> };
+  | { kind: "run"; call: ToolCall; target?: Target; site: string; decision: "run" | "ask"; request: ApprovalRequest; page: PageStamp; entry: Omit<import("./audit").AuditEntry, "approved" | "result"> };
 
-const READS = new Set(["navigate", "snapshot", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "done", "repl", "network"]);
+/** Calls judged by what is on the page; the rest need nothing read from it. */
+const JUDGED_BY_PAGE = new Set(["click", "click_at", "drag", "press", "type", "type_text"]);
+const ADDRESSES = new Set(["navigate", "open_tab", "read_document"]);
+/** An address on a card, and for the second look: what it carries is the reason it is asked about. */
+const MAX_SHOWN_URL = 1_200;
 
 /** Checks and classifies a call. Calls that cannot run, or are blocked, are answered here. */
 export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Promise<Prepared> {
@@ -47,6 +62,8 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   const problem = checkCall(call);
   if (problem) return { kind: "answer", result: { content: problem, isError: true } };
 
+  ctx.blocked = (host) => opts.siteRule?.(host) === "never";
+  const judgedOn = stamp(ctx);
   const target = call.name === "press" ? await focusedTarget(ctx) : describeTarget(ctx, call) ?? (await liveTarget(ctx, call));
   // A ref that matches nothing on the page is a stale or mistyped ref: say so, rather than treat an
   // unknown target as risky and ask about (or, with no one to ask, decline) something that can't run.
@@ -57,19 +74,25 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   const app = appTool(call.name);
   const fill = FILL_TOOLS.has(call.name);
   const field = await enterField(ctx, call);
-  const asked = call.name === "click" && call.args.confirm ? { confirm: ctx.tab?.lastCancelled ?? null } : {};
-  const page = READS.has(call.name) || app || fill ? {} : { ...(await pageContext(ctx)), ...(field ? { field } : {}), ...asked };
+  const page = await factsFor(ctx, call, field);
   const drop = await dropTarget(ctx, call);
-  const destination = call.name === "navigate" || call.name === "open_tab" || call.name === "read_document" ? String(call.args.url) : undefined;
+  const destination = ADDRESSES.has(call.name) ? String(call.args.url) : undefined;
   const site = app ? app.site : destination ? hostOf(destination) : await currentHost(ctx);
-  const judged = fill ? fillKind(call.name, site, ctx) : classify(call, target, page, drop);
-  const kind = judged === "risky" && isLocalHost(site) ? "change" : judged;
+  const judged: Judgement = fill ? { kind: fillKind(call.name, site, ctx) } : judge(call, target, page, drop);
+  const kind = judged.kind === "risky" && isLocalHost(site) ? "change" : judged.kind;
   const siteRule = OFF_PAGE.has(call.name) ? undefined : opts.siteRule?.(site);
   const ruled = needsApproval(opts.mode, kind, siteRule);
   // With no saved login and no password manager, sign_in can only go ahead with a login the person
   // types into its card, so it asks whatever the mode.
   const askLogin = call.name === "sign_in" && ruled !== "block" && (await needsTypedLogin(ctx));
-  const decision = askLogin || (ruled === "run" && app?.alwaysAsks(call.args)) ? "ask" : ruled;
+  const mustAsk = askLogin || Boolean(app?.alwaysAsks(call.args));
+  const decision = mustAsk && ruled === "run" ? "ask" : ruled;
+  // The last snapshot can be out of date: a card for something no longer there wastes the user's time.
+  if (decision === "ask" && ref && ctx.tab && !(await liveTarget(ctx, call))) {
+    return { kind: "answer", result: { content: `${ref} is no longer on this page. Take a new snapshot for the current refs.`, isError: true } };
+  }
+  const alone = decision === "ask" && ref && target?.name && ctx.tab ? (await lookalikes(ctx, target)).length === 1 : false;
+  const seenOn: PageStamp = alone ? { ...judgedOn, aloneAt: await ctx.tab!.url().catch(() => undefined) } : judgedOn;
   const what = [target ? `${target.role} "${target.name}"` : summarizeArgs(call), drop ? `onto ${drop.role} "${drop.name}"` : ""].filter(Boolean).join(" ");
   const detail = kind === "read" ? what : [what, await approvalDetail(ctx, call)].filter(Boolean).join(" ");
   // The audit log holds what was typed or filled only when an approval card showed it to the
@@ -79,13 +102,32 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
 
   if (decision === "block") {
     await opts.audit.append({ ...entry, approved: null, result: "blocked" });
-    return { kind: "answer", result: { content: `Blocked: the user does not allow the agent to act on ${site}.`, isError: true } };
+    return { kind: "answer", result: { content: BLOCKED(site), isError: true } };
   }
   // A fill's card names the login or card (masked); it goes to the user only, never into the audit detail or the model.
-  const summary = fill ? (decision === "ask" ? await fillSummary(ctx, call.name, site) : "") : `${verb(call)} ${detail} on ${site}`;
-  const guardOnly = opts.mode === "guard" && kind === "risky" && ruled === "ask" && decision === "ask" && !siteRule && !askLogin && !fill && !destination;
-  const request: ApprovalRequest = { call, target, kind, site, summary, ...(askLogin ? { askLogin: true as const } : {}), ...(guardOnly ? { guardOnly: true as const } : {}) };
-  return { kind: "run", call, target, site, decision, request, entry };
+  const summary = fill ? (decision === "ask" ? await fillSummary(ctx, call.name, site) : "") : destination ? `Open ${destination.slice(0, MAX_SHOWN_URL)}` : `${verb(call)} ${detail} on ${site}`;
+  const byMode = decision === "ask" && !siteRule && !mustAsk && !fill;
+  const request: ApprovalRequest = {
+    call, target, kind, site, summary,
+    ...(askLogin ? { askLogin: true as const } : {}),
+    ...(byMode && opts.mode === "guard" && kind === "risky" ? { guardOnly: true as const } : {}),
+    ...(judged.effect ? { effect: judged.effect } : {}),
+    ...(byMode && !app && kind !== "payment" && judged.effect !== "address" && site.includes(".") ? { siteChoice: true as const } : {}),
+  };
+  return { kind: "run", call, target, site, decision, request, page: seenOn, entry };
+}
+
+/** The facts of the page and the call that judge() needs, and no more: each costs a read of the page. */
+async function factsFor(ctx: ToolContext, call: ToolCall, field: PageContext["field"]): Promise<PageContext> {
+  const url = String(call.args.url ?? "");
+  if (ADDRESSES.has(call.name)) return carriesData(url) ? { linked: await linkedAddress(ctx, url) } : {};
+  if (call.name === "upload") return { ...(await pageContext(ctx)), file: uploadKind((call.args.paths as string[] | undefined) ?? [], ctx.workDir) };
+  if (!JUDGED_BY_PAGE.has(call.name)) return {};
+  return {
+    ...(await pageContext(ctx)),
+    ...(field ? { field } : {}),
+    ...(call.name === "click" && call.args.confirm ? { confirm: ctx.tab?.lastCancelled ?? null } : {}),
+  };
 }
 
 /** Runs a prepared call after the approval decision (null when none was needed) and audits it. */
@@ -94,14 +136,31 @@ export async function finishCall(ctx: ToolContext, opts: CallPolicy, prepared: E
     await opts.audit.append({ ...prepared.entry, approved: false, result: "declined" });
     return { content: DECLINED, isError: true };
   }
-  const result = await runTool(ctx, prepared.call);
+  const now = stamp(ctx);
+  if (approved && (JUDGED_BY_PAGE.has(prepared.call.name) || prepared.call.name === "upload") && (now.tab !== prepared.page.tab || now.loads !== prepared.page.loads)) {
+    await opts.audit.append({ ...prepared.entry, approved, result: "error" });
+    return { content: "Not done: another page loaded while the user was deciding, so what they approved is no longer there. Take a new snapshot.", isError: true };
+  }
+  // While a card waited, the page may have redrawn itself: the approved element, not its old ref, is what counts.
+  // With two of them (a Pay button per invoice), or on another address, the one left may be a different record's.
+  const same = approved && prepared.page.aloneAt !== undefined && prepared.page.aloneAt === (await ctx.tab?.url().catch(() => undefined));
+  const call = same ? await sameTarget(ctx, prepared.call, prepared.target) : prepared.call;
+  const result = await withheld(ctx, opts, call, await runTool(ctx, call));
   await opts.audit.append({ ...prepared.entry, approved, result: result.isError ? "error" : "ok" });
   return result;
+}
+
+/** What a call returned, unless it ended on a site the user keeps the agent off: a switched tab, a redirect, a link. */
+async function withheld(ctx: ToolContext, opts: CallPolicy, call: ToolCall, result: ToolResult): Promise<ToolResult> {
+  if (!opts.siteRule || result.done || (OFF_PAGE.has(call.name) && call.name !== "switch_tab")) return result;
+  const site = await currentHost(ctx);
+  return opts.siteRule(site) === "never" ? { content: BLOCKED(site), isError: true } : result;
 }
 
 /** prepareCall, the approval if needed, and finishCall in one step: for clients without a UI loop. */
 export async function callTool(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Promise<ToolResult> {
   if (call.name === BATCH) return callBatch(ctx, opts, call);
+  if (call.name === READ_PAGES) return readPages(ctx, opts, call);
   if (call.name === SCRIPT) {
     const problem = checkCall(call);
     if (problem) return { content: problem, isError: true };
@@ -121,8 +180,10 @@ export async function callTool(ctx: ToolContext, opts: CallPolicy, call: ToolCal
 }
 
 export const BATCH = "batch";
-const BATCHABLE = new Set(["click", "click_at", "type", "select", "press", "scroll", "hover", "drag", "type_text", "wait_for"]);
-const MAX_BATCH = 10;
+const BATCHABLE = new Set(["click", "click_at", "type", "select", "press", "scroll", "hover", "drag", "type_text", "wait_for", "navigate", "back", "find", "snapshot"]);
+/** Actions whose answer is the point: a batch gives it back wherever in the list they stand. */
+const BATCH_READS = new Set(["find", "snapshot"]);
+const MAX_BATCH = 25;
 
 /**
  * Several actions in one call, to save a model turn each. Every action goes through callTool, so
@@ -138,6 +199,7 @@ async function callBatch(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Pr
     if (typeof name !== "string" || !BATCHABLE.has(name)) return { content: `action ${i + 1}: batch can run ${[...BATCHABLE].join(", ")}`, isError: true };
   }
   const done: string[] = [];
+  const read: string[] = [];
   let last: ToolResult = { content: "" };
   for (const [i, a] of list.entries()) {
     const { name, args } = a as { name: string; args?: unknown };
@@ -145,11 +207,12 @@ async function callBatch(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Pr
     last = await callTool(ctx, opts, step);
     if (last.isError) {
       const before = done.length ? `Ran ${done.join(", ")}; then ` : "";
-      return { ...last, content: `${before}action ${i + 1} (${name}) stopped the batch:\n${last.content}` };
+      return { ...last, content: [...read, `${before}action ${i + 1} (${name}) stopped the batch:\n${last.content}`].join("\n\n") };
     }
     done.push(name);
+    if (BATCH_READS.has(name) && i < list.length - 1) read.push(`Action ${i + 1} (${name}):\n${last.content}`);
   }
-  return { ...last, content: `Ran ${done.length} actions (${done.join(", ")}).\n\n${last.content}` };
+  return { ...last, content: [`Ran ${done.length} actions (${done.join(", ")}).`, ...read, last.content].join("\n\n") };
 }
 
 /** For a drag onto an element: that element, from the last snapshot or read live. */

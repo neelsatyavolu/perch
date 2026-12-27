@@ -27,6 +27,7 @@ export function startFixtures(): { url: (path: string) => string; stop: () => vo
         });
         return new Response(body, { headers: { "content-type": "text/html" } });
       }
+      if (pathname === "/export.csv") return new Response("name,score\nAna,9\n", { headers: { "content-type": "text/csv", "content-disposition": "attachment; filename=export.csv" } });
       if (pathname === "/slow") return new Promise((resolve) => setTimeout(() => resolve(new Response("<title>Slow</title>", { headers: { "content-type": "text/html" } })), 2000));
       const file = Bun.file(join(PAGES, pathname.replace(/^\/+/, "") || "mail.html"));
       if (!(await file.exists()) || pathname.includes("..")) return new Response("not found", { status: 404 });

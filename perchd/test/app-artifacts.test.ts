@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
-import { mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, utimesSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { ArtifactStore, parseArtifactBlocks } from "../src/app/artifacts";
@@ -27,8 +27,8 @@ test("saving the same title again adds a version", async () => {
   const b = await store.save({ chatId, title: "Budget", kind: "markdown", content: "# v2" });
   expect(b.id).toBe(a.id);
   expect(b.versions).toHaveLength(2);
-  expect(store.content(a.id, 1)?.content).toBe("# v1");
-  expect(store.content(a.id)?.content).toBe("# v2");
+  expect((await store.content(a.id, 1))?.content).toBe("# v1");
+  expect((await store.content(a.id))?.content).toBe("# v2");
   expect(store.forChat(chatId).map((x) => x.title)).toEqual(["Budget"]);
 });
 
@@ -156,10 +156,10 @@ test("a copy keeps every version under a new id and chat, and survives removing 
   const copy = await store.copy(a.id, other);
   expect(copy.id).not.toBe(a.id);
   expect(copy).toMatchObject({ chatId: other, title: "Plan", kind: "markdown" });
-  expect(copy.versions.map((x) => x.content)).toEqual(["v1", "v2"]);
+  expect((await store.content(copy.id, 1))?.content).toBe("v1");
   await store.removeForChat(from);
   expect(store.get(a.id)).toBeUndefined();
-  expect(store.content(copy.id)?.content).toBe("v2");
+  expect((await store.content(copy.id))?.content).toBe("v2");
   await expect(store.copy("missing", other)).rejects.toThrow(/no artifact/);
 });
 
@@ -175,8 +175,50 @@ test("artifacts of private chats, and of chats the store does not know, never re
     await s.save({ chatId: gone, title: "Plan", kind: "markdown", content: "# private" });
     await s.save({ chatId: priv, title: "Plan", kind: "markdown", content: "# private" });
     expect(readdirSync(d).flatMap((f) => readdirSync(join(d, f)))).toEqual([]);
+    expect((await s.content(s.forChat(priv)[0]!.id))?.content).toBe("# private");
     await s.save({ chatId: normal, title: "Plan", kind: "markdown", content: "# kept" });
     expect(readdirSync(join(d, "artifacts"))).toHaveLength(1);
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("content stays on disk: a restart knows every artifact from the list, and rereads a file that changed", async () => {
+  const d = mkdtempSync(join(tmpdir(), "perch-art-list-"));
+  try {
+    const [folder, vault] = [join(d, "artifacts"), await Vault.open(memoryKeychain(), "Default")];
+    const first = await ArtifactStore.load(folder, vault);
+    const big = await first.save({ chatId, title: "Deck", kind: "markdown", content: "secret words" });
+    const gone = await first.save({ chatId, title: "Removed", kind: "markdown", content: "x" });
+    await first.remove(gone.id);
+    expect(JSON.stringify([...(first as unknown as { records: Map<string, unknown> }).records.values()])).not.toContain("secret words");
+    // A file that opens only through the list proves the start did not read it.
+    const file = join(folder, `${big.id}.art`);
+    const [bytes, { atimeMs, mtimeMs }] = [readFileSync(file), statSync(file)];
+    writeFileSync(file, Buffer.alloc(bytes.length));
+    // Half a millisecond on: as seconds, the time itself can come back a millisecond short.
+    utimesSync(file, atimeMs / 1000, (mtimeMs + 0.5) / 1000);
+    const listed = (await ArtifactStore.load(folder, vault)).forChat(chatId);
+    expect(listed.map((r) => r.title)).toEqual(["Deck"]);
+    // Changed since: opened again, and left out while it does not open.
+    writeFileSync(file, bytes.subarray(1));
+    expect((await ArtifactStore.load(folder, vault)).forChat(chatId)).toEqual([]);
+    writeFileSync(file, bytes);
+    const again = await ArtifactStore.load(folder, vault);
+    expect((await again.content(big.id))?.content).toBe("secret words");
+  } finally {
+    rmSync(d, { recursive: true, force: true });
+  }
+});
+
+test("an artifact is saved, and found again, though its list cannot be written", async () => {
+  const d = mkdtempSync(join(tmpdir(), "perch-art-nolist-"));
+  try {
+    const [folder, vault] = [join(d, "artifacts"), await Vault.open(memoryKeychain(), "Default")];
+    mkdirSync(`${folder}.list`);
+    const store = await ArtifactStore.load(folder, vault);
+    await store.save({ chatId, title: "Deck", kind: "markdown", content: "words" });
+    expect((await ArtifactStore.load(folder, vault)).forChat(chatId).map((r) => [r.title, r.versions.length])).toEqual([["Deck", 1]]);
   } finally {
     rmSync(d, { recursive: true, force: true });
   }

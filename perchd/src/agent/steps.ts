@@ -26,6 +26,7 @@ export function stepDetail(tool: string, args: unknown): string | undefined {
   if (typeof a.command === "string" && a.command.trim()) return clip(a.command.trim(), DETAIL_LIMIT);
   if (typeof a.query === "string" && a.query.trim()) return a.query.trim();
   if (typeof a.url === "string" && a.url.trim()) return a.url.trim();
+  if (tool === "read_pages" && Array.isArray(a.urls)) return clip(a.urls.map(String).join("\n"), DETAIL_LIMIT);
   if (tool === "batch" && Array.isArray(a.actions)) {
     return a.actions
       .map((x) => {

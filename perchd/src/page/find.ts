@@ -7,6 +7,9 @@
 
 import type { Tab } from "../browser/tab";
 import { refsFor } from "./refs";
+import { secretTexts, hider } from "./secret-text";
+import { REDACTED } from "./secrets";
+import { flattenFrames, frameOwners, type FrameTree } from "./snapshot";
 
 export type Found = { ref: string; role: string; name: string };
 
@@ -16,26 +19,59 @@ const MAX_FOUND = 100;
 
 /**
  * Elements whose role is `role` (any role when empty) and whose name is `name`: exactly, or as a
- * case-insensitive substring when `contains` is set. Only the main frame is searched.
+ * case-insensitive substring when `contains` is set. The page itself comes first, then its frames.
  */
 export async function find(tab: Tab, opts: { role?: string; name?: string; contains?: boolean }): Promise<Found[]> {
   const role = opts.role?.trim() || undefined;
   const name = opts.name?.trim() ?? "";
-  const { root } = await tab.send<{ root: { backendNodeId: number } }>("DOM.getDocument", { depth: 0 });
-  const { frameTree } = await tab.send<{ frameTree: { frame: { id: string } } }>("Page.getFrameTree");
-  const query = { backendNodeId: root.backendNodeId, ...(role ? { role } : {}), ...(name && !opts.contains ? { accessibleName: name } : {}) };
-  const { nodes } = await tab.send<{ nodes: AXNode[] }>("Accessibility.queryAXTree", query);
+  const query = { ...(role ? { role } : {}), ...(name && !opts.contains ? { accessibleName: name } : {}) };
+  const { frameTree } = await tab.send<{ frameTree: FrameTree }>("Page.getFrameTree");
+  const main = frameTree.frame.id;
+  const inside = [...new Set([...flattenFrames(frameTree).slice(1), ...tab.frameSessions.keys()])];
+  const owners = await frameOwners(tab, inside);
+  const ownerOf = new Map([...owners].map(([owner, id]) => [id, owner]));
+  const frames: Frame[] = [main, ...inside].map((id) => ({ id, owner: ownerOf.get(id), session: tab.frameSessions.get(id) }));
+  const batches = await Promise.all(
+    frames.map(async (frame) => {
+      const search = queryFrame(tab, frame, query, frame.id === main).then((nodes) => ({ ...frame, nodes }));
+      // A frame that went away or can't be read has nothing to show; the page itself must answer.
+      return frame.id === main ? search : search.catch(() => ({ ...frame, nodes: [] as AXNode[] }));
+    }),
+  );
   const want = name.toLowerCase();
   const refs = refsFor(tab);
   const found: Found[] = [];
-  for (const node of nodes) {
-    if (node.ignored || node.backendDOMNodeId === undefined) continue;
-    const own = String(node.name?.value ?? "");
-    if (opts.contains && want && !own.toLowerCase().includes(want)) continue;
-    found.push({ ref: refs.refFor(node.backendDOMNodeId, frameTree.frame.id), role: String(node.role?.value ?? ""), name: own });
-    if (found.length >= MAX_FOUND) break;
+  for (const { id, owner, session, nodes } of batches) {
+    // Node ids belong to the process they were read in: a frame that has since moved is left out.
+    if (tab.frameSessions.get(id) !== session) continue;
+    for (const node of nodes) {
+      if (found.length >= MAX_FOUND) return found;
+      if (node.ignored || node.backendDOMNodeId === undefined) continue;
+      const own = String(node.name?.value ?? "");
+      if (own === REDACTED) continue;
+      if (opts.contains && want && !own.toLowerCase().includes(want)) continue;
+      found.push({ ref: refs.refFor(node.backendDOMNodeId, id, session, session ? owner : undefined), role: String(node.role?.value ?? ""), name: own });
+    }
   }
   return found;
+}
+
+type Frame = { id: string; owner?: number; session?: string };
+
+/** A frame's matching nodes. A frame from another site has a session, and so a document, of its own. */
+async function queryFrame(tab: Tab, frame: Frame, query: object, main: boolean): Promise<AXNode[]> {
+  const { session } = frame;
+  let root: number;
+  if (session !== undefined || main) root = (await tab.sendIn<{ root: { backendNodeId: number } }>(session, "DOM.getDocument", { depth: 0 })).root.backendNodeId;
+  else {
+    if (frame.owner === undefined) return [];
+    const { node } = await tab.send<{ node: { contentDocument?: { backendNodeId: number } } }>("DOM.describeNode", { backendNodeId: frame.owner });
+    if (!node.contentDocument) return [];
+    root = node.contentDocument.backendNodeId;
+  }
+  const [{ nodes }, texts] = await Promise.all([tab.sendIn<{ nodes: AXNode[] }>(session, "Accessibility.queryAXTree", { backendNodeId: root, ...query }), secretTexts(tab, root, session)]);
+  const hide = hider(texts);
+  return nodes.map((node) => ({ ...node, name: { value: hide(String(node.name?.value ?? "")) } }));
 }
 
 /** One line per element, in the snapshot's own form, so refs read the same way. */

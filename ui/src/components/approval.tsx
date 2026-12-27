@@ -8,25 +8,25 @@ import type { ApprovalCard as Card } from "../api/types";
 
 const KIND_WORDS: Record<Card["kind"], string> = {
   change: "Changes the page",
-  risky: "Sends, posts or deletes",
+  risky: "May send, post or delete",
   payment: "Payment or password, always asks",
 };
 
 type Login = { username: string; password: string };
 
-export function ApprovalCard({ card, onDecide }: { card: Card; onDecide: (approved: boolean, login?: Login) => Promise<void> | void }) {
+export function ApprovalCard({ card, onDecide }: { card: Card; onDecide: (approved: boolean, login?: Login, always?: true) => Promise<void> | void }) {
   const [busy, setBusy] = useState(false);
   // A sign-in card with nothing saved asks for the login here. It stays in this card only, goes
   // with the answer to fill the page, and is cleared at once; the agent never sees it.
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
-  const decide = async (approved: boolean) => {
+  const decide = async (approved: boolean, always?: true) => {
     if (busy) return;
     setBusy(true);
     const login = approved && card.login ? { username, password } : undefined;
     setPassword("");
     try {
-      await onDecide(approved, login);
+      await onDecide(approved, login, always);
     } finally {
       setBusy(false);
     }
@@ -71,6 +71,11 @@ export function ApprovalCard({ card, onDecide }: { card: Card; onDecide: (approv
           Don’t allow
         </button>
       </div>
+      {card.alwaysSite && (
+        <button type="button" class="always" disabled={busy} title="Payments and password changes still ask. Change it in Settings, Permissions." onClick={() => void decide(true, true)}>
+          Always allow on {card.alwaysSite}
+        </button>
+      )}
     </section>
   );
 }

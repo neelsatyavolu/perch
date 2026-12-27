@@ -6,8 +6,8 @@ import { newToolContext, runTool } from "../src/agent/tools";
 import { anthropicModel } from "../src/models/anthropic";
 import { IDLE_MS, openStream } from "../src/models/http";
 import { responsesModel } from "../src/models/responses";
-import { click, press, type } from "../src/page/actions";
-import { repl } from "../src/page/repl";
+import { click, press, select, type } from "../src/page/actions";
+import { repl, setScratchIdleMs } from "../src/page/repl";
 import { screenshot } from "../src/page/screenshot";
 import { snapshot, type Snapshot } from "../src/page/snapshot";
 import type { Tab } from "../src/browser/tab";
@@ -310,12 +310,12 @@ test("a model request whose response never starts is retried and then fails; a s
 }, 15_000);
 
 test("only visible fields decide whether a page is a password change", async () => {
-  const { pageContext } = await import("../src/agent/tools");
+  const { pageContext } = await import("../src/agent/page-facts");
   const ctx = await newToolContext(env.browser);
   await runTool(ctx, call("navigate", { url: env.site.url("/login.html") }));
-  expect(await pageContext(ctx)).toEqual({ payment: false, passwordChange: false });
+  expect(await pageContext(ctx)).toEqual({ payment: false, passwordChange: false, draft: false, cart: false });
   await runTool(ctx, call("navigate", { url: env.site.url("/newpass.html") }));
-  expect(await pageContext(ctx)).toEqual({ payment: false, passwordChange: true });
+  expect(await pageContext(ctx)).toEqual({ payment: false, passwordChange: true, draft: false, cart: false });
   await ctx.close();
 });
 
@@ -325,6 +325,75 @@ test("a checkbox under its own decoration clicks; a clipped button gets its own 
   expect(await click(tab, snap.refs, refOf(snap, 'checkbox "Search all releases"'))).toMatchObject({ ok: true });
   expect(await tab.evaluate<string>("document.getElementById('out').textContent")).toBe("all true");
   const clipped = await click(tab, snap.refs, refOf(snap, 'button "Clipped"'));
-  expect(clipped).toEqual({ ok: true, note: 'clicked button "Clipped" with a script click: it is off screen, hidden or clipped (perhaps in a closed menu), so check the page changed as you expected' });
+  expect(clipped).toEqual({ ok: true, note: 'clicked button "Clipped" with a script click: it is off screen, hidden, clipped (perhaps in a closed menu) or under a floating widget, so check the page changed as you expected' });
+  await tab.close();
+});
+
+test("the scratch tab closes when nothing has used it for a while, and the next call makes a new one", async () => {
+  const scratch = async () => (await env.browser.conn.send<{ targetInfos: { targetId: string }[] }>("Target.getTargets", { filter: [{}] })).targetInfos.map((t) => t.targetId);
+  const tab = await env.browser.newTab(env.site.url("/mail.html"));
+  const before = await scratch();
+  setScratchIdleMs(150);
+  try {
+    expect((await repl(tab, "1 + 1")).result).toBe(2);
+    const during = await scratch();
+    await Bun.sleep(500);
+    const after = await scratch();
+    expect(after.length).toBeLessThan(during.length);
+    expect(after.length).toBeLessThanOrEqual(before.length);
+    expect((await repl(tab, "2 + 2")).result).toBe(4);
+  } finally {
+    setScratchIdleMs(60_000);
+    await tab.close();
+  }
+});
+
+test("a dropdown of saved cards never lists its choices; the expiry month menu still does", async () => {
+  const tab = await env.browser.newTab(env.site.url("/form.html"));
+  await tab.evaluate(`document.body.insertAdjacentHTML('afterbegin', '<select aria-label="Saved card" autocomplete="cc-number"><option value="a">4111 1111 1111 1111</option><option value="b">5500 0000 0000 0004</option><option value="c" disabled>4111 2222</option></select><select aria-label="Expiry month" autocomplete="cc-exp-month"><option>01</option><option>07</option></select>'); true`);
+  const snap = await snapshot(tab);
+  expect(snap.text).not.toMatch(/4111|5500/);
+  expect(snap.text).toContain('options="01 | 07"');
+  const saved = refOf(snap, 'combobox "Saved card"');
+  for (const result of [await click(tab, snap.refs, saved), await select(tab, snap.refs, saved, "Visa")]) {
+    expect(JSON.stringify(result)).toContain("hidden");
+    expect(JSON.stringify(result)).not.toMatch(/4111|5500/);
+  }
+  // Picked by its value, a card's label stays hidden too, also once the page drops the marking.
+  for (const drop of [false, true]) {
+    if (drop) await tab.evaluate(`document.querySelector('[aria-label="Saved card"]').removeAttribute('autocomplete'); true`);
+    for (const choice of ["b", "c", "none"]) expect(JSON.stringify(await select(tab, snap.refs, saved, choice))).not.toMatch(/4111|5500/);
+    expect(await tab.evaluate<string>(`document.querySelector('[aria-label="Saved card"]').value`)).toBe("b");
+  }
+  expect(await select(tab, snap.refs, refOf(snap, 'combobox "Expiry month"'), "07")).toMatchObject({ ok: true, note: 'selected "07"' });
+  await tab.close();
+});
+
+test("clearing out old worlds waits until no other call is running in the scratch tab", async () => {
+  const [one, two] = [await env.browser.newTab(env.site.url("/mail.html")), await env.browser.newTab(env.site.url("/form.html"))];
+  const long = repl(one, "await new Promise((r) => setTimeout(r, 4000)); return 'done'");
+  for (let i = 0; i < 11; i++) await Promise.all(Array.from({ length: 10 }, () => repl(two, "return 1")));
+  expect((await long).result).toBe("done");
+  await one.close();
+  await two.close();
+}, 20_000);
+
+test("the scratch tab stays open while a call is still running in it", async () => {
+  const [one, two] = [await env.browser.newTab(env.site.url("/mail.html")), await env.browser.newTab(env.site.url("/form.html"))];
+  setScratchIdleMs(100);
+  try {
+    const [long, short] = await Promise.all([repl(one, "await new Promise((r) => setTimeout(r, 700)); return 'done'"), repl(two, "return 1")]);
+    expect([long.result, short.result]).toEqual(["done", 1]);
+  } finally {
+    setScratchIdleMs(60_000);
+    await one.close();
+    await two.close();
+  }
+});
+
+test("several reads of one page at once all work", async () => {
+  const tab = await env.browser.newTab(env.site.url("/mail.html"));
+  const results = await Promise.all([1, 2, 3, 4].map((n) => repl(tab, `return document.title + ${n}`)));
+  expect(results.map((r) => String(r.result).at(-1))).toEqual(["1", "2", "3", "4"]);
   await tab.close();
 });

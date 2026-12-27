@@ -15,7 +15,8 @@
 import type { Tab } from "../browser/tab";
 import { captureLayout, placement, type Layout } from "./layout";
 import { RefTable, refsFor } from "./refs";
-import { isSecretField, REDACTED, rememberedSecrets, secretKey } from "./secrets";
+import { hider, secretTexts } from "./secret-text";
+import { hasSecretOptions, isSecretField, REDACTED, rememberedSecrets, secretKey } from "./secrets";
 
 export type Snapshot = { text: string; refs: RefTable; omitted: number };
 export const DEFAULT_BUDGET = 12_000;
@@ -57,7 +58,7 @@ type AXNode = {
   parentId?: string;
   backendDOMNodeId?: number;
 };
-type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
+export type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
 /**
  * One frame's accessibility tree. A cross-site iframe has its own session, its owning iframe
  * element in the page, and its own field attributes (node ids repeat across processes).
@@ -87,12 +88,13 @@ export async function snapshot(tab: Tab, opts: { budget?: number; full?: boolean
   const trees = await loadTrees(tab, frames, layout, full, owners);
   await fillMissingAttrs(tab, trees, layout);
   const ctx: Ctx = { trees, secrets: rememberedSecrets(tab), frameOwners: owners, layout, refs: refsFor(tab), full, omitted: 0 };
+  await hideSecretNames(ctx, tab);
   const main = trees.get(frames[0]!)!;
   const lines = main.root ? renderChildren(ctx, main, main.root, 0) : [];
   return fitBudget(lines, budget, ctx.omitted, ctx.refs, full);
 }
 
-function flattenFrames(tree: FrameTree): string[] {
+export function flattenFrames(tree: FrameTree): string[] {
   return [tree.frame.id, ...(tree.childFrames ?? []).flatMap(flattenFrames)];
 }
 
@@ -146,13 +148,16 @@ const ONE_CALL_NODES = 30_000;
  * the tree comes in one call (Amazon's 8,700 nodes in about 1 s, where a call per node took 14 s)
  * and is walked here. A very large page is fetched level by level instead, opening only nodes
  * near the viewport: a full fetch of a 10,000-row page takes about 7 s.
+ *
+ * Perch itself is told which nodes are far from the viewport and leaves out what is in them, so
+ * there one call does for a page of any size.
  */
-async function loadTree(tab: Tab, frameId: string, layout: Layout, full: boolean, session?: string): Promise<Tree> {
+async function loadTree(tab: Tab, frameId: string, layout: Layout, full: boolean, session?: string, far?: number[]): Promise<Tree> {
   await enableAccessibility(tab, session);
   const all =
-    full || session !== undefined || layout.mainNodes.size <= ONE_CALL_NODES
+    full || far || session !== undefined || layout.mainNodes.size <= ONE_CALL_NODES
       ? await tab
-          .sendIn<{ nodes: AXNode[] }>(session, "Accessibility.getFullAXTree", { frameId })
+          .sendIn<{ nodes: AXNode[] }>(session, "Accessibility.getFullAXTree", { frameId, ...(far ? { far } : {}) })
           .then(({ nodes }) => new Map(nodes.map((n) => [n.nodeId, n])))
           .catch(() => null)
       : null;
@@ -167,7 +172,7 @@ async function loadTree(tab: Tab, frameId: string, layout: Layout, full: boolean
   while (frontier.length > 0) {
     const open = frontier.filter(
       // A cross-site frame is loaded in full: its node ids are not in the page's layout.
-      (n) => (n.childIds?.length ?? 0) > 0 && !LEAVES.has(str(n.role)) && (full || session !== undefined || placement(layout, n.backendDOMNodeId) === "near"),
+      (n) => (n.childIds?.length ?? 0) > 0 && (!LEAVES.has(str(n.role)) || (all !== null && str(n.role) === "combobox")) && (full || session !== undefined || placement(layout, n.backendDOMNodeId) === "near"),
     );
     const results = await Promise.all(open.map(children));
     frontier = [];
@@ -185,11 +190,13 @@ async function loadTree(tab: Tab, frameId: string, layout: Layout, full: boolean
 async function loadTrees(tab: Tab, frames: string[], layout: Layout, full: boolean, owners: Map<number, string>): Promise<Map<string, Tree>> {
   const trees = new Map<string, Tree>();
   const ownerOf = new Map([...owners].map(([owner, frameId]) => [frameId, owner]));
+  const far = tab.conn.farNodes && !full ? [...layout.mainNodes].filter((id) => placement(layout, id) !== "near") : undefined;
   await Promise.all(
     frames.map(async (frameId) => {
       try {
         const session = tab.frameSessions.get(frameId);
-        const tree = await loadTree(tab, frameId, layout, full, session);
+        // The layout covers the page itself; frames come whole.
+        const tree = await loadTree(tab, frameId, layout, full, session, frameId === frames[0] ? far : undefined);
         if (session) tree.owner = ownerOf.get(frameId);
         trees.set(frameId, tree);
       } catch {
@@ -200,7 +207,7 @@ async function loadTrees(tab: Tab, frames: string[], layout: Layout, full: boole
   return trees;
 }
 
-async function frameOwners(tab: Tab, childFrames: string[]): Promise<Map<number, string>> {
+export async function frameOwners(tab: Tab, childFrames: string[]): Promise<Map<number, string>> {
   const owners = new Map<number, string>();
   await Promise.all(
     childFrames.map(async (frameId) => {
@@ -285,11 +292,14 @@ function renderNode(ctx: Ctx, tree: Tree, node: AXNode, depth: number): string[]
   if (CONTAINERS.has(role)) {
     const body = renderChildren(ctx, tree, node, depth + 1);
     if (body.length === 0) return [];
-    if (NAME_ONLY_CONTAINERS.has(role) && !name) return renderChildren(ctx, tree, node, depth);
+    if (NAME_ONLY_CONTAINERS.has(role) && !name) return outdent(body);
     return [`${pad}- ${role}${name ? ` "${name}"` : ""}`, ...body];
   }
   return renderClickable(ctx, tree, node, depth) ?? renderChildren(ctx, tree, node, depth);
 }
+
+/** Lines one level further left. Rendering them again instead would double the work at every level of nesting. */
+const outdent = (lines: string[]): string[] => lines.map((line) => line.slice(2));
 
 /**
  * A plain element styled as clickable (cursor: pointer) with text and nothing interactive inside,
@@ -299,9 +309,9 @@ function renderClickable(ctx: Ctx, tree: Tree, node: AXNode, depth: number): str
   const id = node.backendDOMNodeId;
   if (id === undefined || tree.session || !ctx.layout.clickable.has(id)) return null;
   const inner = renderChildren(ctx, tree, node, depth + 1);
-  if (inner.length === 0 || inner.some((line) => line.includes("[ref="))) return null;
+  if (inner.length === 0 || inner.some((line) => line.includes("[ref="))) return outdent(inner);
   const full = textOf(tree, node).join(" ").replace(/\s+/g, " ").trim();
-  if (!full) return null;
+  if (!full) return outdent(inner);
   const ref = ctx.refs.refFor(id, tree.frameId, tree.session, tree.owner);
   const pad = "  ".repeat(depth);
   // Short items read as one line; a long clickable block keeps its text so nothing is lost.
@@ -339,17 +349,49 @@ function renderRow(ctx: Ctx, tree: Tree, row: AXNode, depth: number): string[] {
   return [`${"  ".repeat(depth)}- row "${slots.map((s) => s.text).join(" | ")}"`, ...actionable];
 }
 
+/** Whether a field's value, and a dropdown's choices, are kept from the model. A secret field is remembered as one. */
+function secrecy(ctx: Ctx, tree: Tree, node: AXNode, role: string): { secret: boolean; hideOptions: boolean } {
+  const id = node.backendDOMNodeId;
+  if (id === undefined) return { secret: false, hideOptions: false };
+  const attrs = tree.session ? tree.attrs?.get(id) : ctx.layout.attrs.get(id);
+  const key = secretKey(id, tree.session);
+  if (attrs && isSecretField(attrs)) ctx.secrets.add(key);
+  // Fail closed: a field with a value but no known attributes is treated as secret.
+  const secret = ctx.secrets.has(key) || (str(node.value) !== "" && attrs === undefined && role !== "combobox");
+  return { secret, hideOptions: !attrs || (secret && (!isSecretField(attrs) || hasSecretOptions(attrs))) };
+}
+
+/** Takes what secret fields hold out of the names around them (secret-text.ts). */
+async function hideSecretNames(ctx: Ctx, tab: Tab): Promise<void> {
+  // Read from the page as well: a field inside a link or a button is not among the nodes loaded.
+  const read = [...ctx.trees.values()].map((t) => (t.root?.backendDOMNodeId === undefined ? [] : secretTexts(tab, t.root.backendDOMNodeId, t.session).catch(() => [] as string[])));
+  const texts = (await Promise.all(read)).flat();
+  for (const tree of ctx.trees.values()) {
+    for (const node of tree.nodes.values()) {
+      const role = str(node.role);
+      if (!VALUED.has(role)) continue;
+      const { secret, hideOptions } = secrecy(ctx, tree, node, role);
+      if (secret) texts.push(str(node.value), ...(hideOptions ? optionNodes(tree, node).map((o) => str(o.name)) : []));
+    }
+  }
+  const hide = hider(texts);
+  for (const tree of ctx.trees.values()) {
+    for (const [id, node] of tree.nodes) {
+      const name = str(node.name);
+      const shown = hide(name);
+      if (shown !== name) tree.nodes.set(id, { ...node, name: { ...node.name, value: shown } });
+    }
+  }
+}
+
 function extras(ctx: Ctx, tree: Tree, node: AXNode, role: string): string {
   const parts: string[] = [];
+  let hideOptions = false;
   if (VALUED.has(role)) {
-    const id = node.backendDOMNodeId;
-    const attrs = id === undefined ? undefined : tree.session ? tree.attrs?.get(id) : ctx.layout.attrs.get(id);
     const value = str(node.value);
-    const key = id === undefined ? "" : secretKey(id, tree.session);
-    if (id !== undefined && attrs && isSecretField(attrs)) ctx.secrets.add(key);
-    // Fail closed: a field with a value but no known attributes is treated as secret.
-    const secret = id !== undefined && (ctx.secrets.has(key) || (value !== "" && attrs === undefined && role !== "combobox"));
-    if (secret) {
+    const kept = secrecy(ctx, tree, node, role);
+    hideOptions = kept.hideOptions;
+    if (kept.secret) {
       if (value) parts.push(`value="${REDACTED}"`);
     } else if (value) parts.push(`value="${clean(value, 200)}"`);
   }
@@ -362,7 +404,31 @@ function extras(ctx: Ctx, tree: Tree, node: AXNode, role: string): string {
   if (pressed !== undefined) parts.push(`pressed=${pressed}`);
   if (prop(node, "selected") === true) parts.push("selected");
   if (prop(node, "disabled") === true) parts.push("disabled");
+  const options = role === "combobox" && !hideOptions ? dropdownOptions(tree, node) : "";
+  if (options) parts.push(`options="${options}"`);
   return parts.length ? ` ${parts.join(" ")}` : "";
+}
+
+const OPTIONS_LIMIT = 300;
+
+function optionNodes(tree: Tree, node: AXNode): AXNode[] {
+  const popup = children(tree, node).find((n) => str(n.role) === "MenuListPopup");
+  const inside = (n: AXNode): AXNode[] => children(tree, n).flatMap((c) => (str(c.role) === "option" ? [c] : inside(c)));
+  return popup ? inside(popup) : [];
+}
+
+/**
+ * A native dropdown's options. It opens as a menu drawn outside the page, which nothing here can
+ * see, so the choices are listed on its line; a long list is cut, and select matches any of them.
+ */
+function dropdownOptions(tree: Tree, node: AXNode): string {
+  const names = optionNodes(tree, node)
+    .map((o) => ({ name: clean(str(o.name), 80), off: prop(o, "disabled") === true }))
+    .filter((o) => o.name)
+    .map((o) => (o.off ? `${o.name} (disabled)` : o.name));
+  let shown = 0;
+  for (let size = 0; shown < names.length && (size += names[shown]!.length + 3) <= OPTIONS_LIMIT; ) shown++;
+  return `${names.slice(0, shown).join(" | ")}${shown < names.length ? ` | … ${names.length - shown} more` : ""}`;
 }
 
 /**

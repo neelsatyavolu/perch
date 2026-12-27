@@ -1,4 +1,4 @@
-import { afterAll, expect, test } from "bun:test";
+import { afterAll, describe, expect, test } from "bun:test";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -88,7 +88,7 @@ test("a file with no extension is read by what it contains", async () => {
 
 test("unreadable files say why and what to do", async () => {
   const ole = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0, 0, 0]);
-  await expect(documentText(ole, "old.doc", "application/msword")).rejects.toThrow(/older \.doc format.*\.docx/);
+  await expect(documentText(ole, "old.xls", "application/vnd.ms-excel")).rejects.toThrow(/older \.xls format.*\.xlsx/);
   // Many sites' "Export to Excel" sends a web page or CSV named .xls; those are read.
   expect(await documentText(strToU8("<html xmlns:x=\"urn:schemas-microsoft-com:office:excel\"><body><table><tr><td>Item</td><td>Price</td></tr></table></body></html>"), "report.xls", "application/vnd.ms-excel")).toBe("Item | Price");
   expect(await documentText(strToU8("Item,Price\nTea,2"), "report.xls", "application/vnd.ms-excel")).toBe("Item,Price\nTea,2");
@@ -212,4 +212,36 @@ test("closing a chat's tools forgets the documents it read, and only its own", a
   expect(cachedDocument(ctx.workDir, "https://lms.example/a.pdf")).toBeUndefined();
   expect(cachedDocument(other.workDir, "https://lms.example/a.pdf")?.text).toBe("other notes");
   await other.close();
+});
+
+test("a redirect to a site the user keeps the agent off is not followed", async () => {
+  const asked: string[] = [];
+  const get = async (u: string) => (asked.push(u), new Response(null, { status: 302, headers: { location: "https://never.example/x.csv" } }));
+  await expect(fetchDocument("https://ok.example/x", async () => "", "Perch", { fetch: get, resolve: publicDns, blocked: (h) => h === "never.example" })).rejects.toThrow(/does not allow/);
+  expect(asked).toEqual(["https://ok.example/x"]);
+});
+
+describe("Word .doc, rich text and OpenDocument files", () => {
+  const made = (format: string) => {
+    const run = Bun.spawnSync(["/usr/bin/textutil", "-stdin", "-stdout", "-format", "html", "-inputencoding", "UTF-8", "-convert", format], {
+      stdin: new TextEncoder().encode("<p>Unit 2 review</p><p>Caf\u00e9 \u2013 find f \u2032(3)</p>"),
+    });
+    return new Uint8Array(run.stdout);
+  };
+
+  for (const format of ["doc", "rtf", "odt"]) {
+    test(`reads a .${format} by its name, and by its bytes when the name says nothing`, async () => {
+      const bytes = made(format);
+      expect(bytes.length).toBeGreaterThan(100);
+      for (const name of [`review.${format}`, "download"]) {
+        const text = await documentText(bytes, name, "application/octet-stream");
+        expect(text.trim()).toBe("Unit 2 review\nCaf\u00e9 \u2013 find f \u2032(3)");
+      }
+    });
+  }
+
+  test("a damaged .doc says it could not be read", async () => {
+    const bad = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, ...new Array(600).fill(0)]);
+    await expect(documentText(bad, "x.doc", "application/msword")).rejects.toThrow(/could(n't| not)/);
+  });
 });

@@ -37,3 +37,17 @@ test("innerText on the copy reads as the drawn page: a line per block, no script
     await tab.close();
   }
 });
+
+test("code gives its value whether it is an expression or a body, and a syntax error names the real problem", async () => {
+  const tab = await env.browser.newTab(env.site.url("/mail.html"));
+  try {
+    expect((await repl(tab, "[1, 2].map((n) => { return n * 2; })")).result).toEqual([2, 4]);
+    expect((await repl(tab, "document.title.length > 0;")).result).toBe(true);
+    expect((await repl(tab, "const a = 2;\nreturn a + 1;")).result).toBe(3);
+    const broken = await repl(tab, "const a = [1, 2;\nreturn a;");
+    expect(broken.error).toBeTruthy();
+    expect(broken.error).not.toContain("Illegal return");
+  } finally {
+    await tab.close();
+  }
+});

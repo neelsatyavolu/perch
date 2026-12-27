@@ -45,7 +45,7 @@ export async function* actExtra(policy: ExtraPolicy, tools: ExtraTools, call: To
   const decision = needsApproval(policy.mode, d.kind);
   let approved: boolean | null = null;
   if (decision === "ask") {
-    const request: ApprovalRequest = { call, kind: d.kind, site: d.site, summary: d.summary };
+    const request: ApprovalRequest = { call, kind: d.kind, site: d.site, summary: d.summary, ...(policy.mode === "guard" && d.kind === "risky" ? { guardOnly: true as const } : {}) };
     yield { type: "approval", request };
     approved = await policy.approve(request);
     if (!approved) {

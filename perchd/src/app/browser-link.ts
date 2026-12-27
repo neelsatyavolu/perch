@@ -44,10 +44,11 @@ export class BrowserLink {
     const outside = this.outside;
     if (!outside) return undefined;
     return {
-      approve: (session: AgentSession, request: ApprovalRequest, signal: AbortSignal) => outside.approve(session.label, request, () => session.tabIds(), signal),
+      approve: (session: AgentSession, request: ApprovalRequest, signal: AbortSignal) => outside.approve(session.label, request, () => session.tabIds(), signal, session.key),
+      review: (session: AgentSession, request: ApprovalRequest, signal: AbortSignal) => outside.review(session.label, request, () => session.tabIds(), signal, session.key),
       allowClient: (name: string, signal: AbortSignal) => outside.allowClient(name, signal),
       step: (session: AgentSession, call: ToolCall, prompt?: string) =>
-        void outside.observe(session.label, () => session.tabIds(), { label: stepLabel(call.name, call.args) }, prompt).catch(() => undefined),
+        void outside.observe(session.label, () => session.tabIds(), { label: stepLabel(call.name, call.args) }, prompt, session.key).catch(() => undefined),
     };
   };
 

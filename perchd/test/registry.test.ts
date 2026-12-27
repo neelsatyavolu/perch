@@ -34,7 +34,7 @@ function providers(): FakeServer {
     if (auth.includes("revoked")) return json({ error: { message: "invalid key" } }, 401);
     switch (`${req.method} ${req.path}`) {
       case "GET /anthropic/v1/models":
-        return json({ data: [{ id: "claude-opus-5-5", display_name: "Claude Opus 5.5" }, { id: "claude-sonnet-5-5" }, { id: "claude-haiku-5-5" }] });
+        return json({ data: [{ id: "claude-opus-5-6", display_name: "Claude Opus 5.6" }, { id: "claude-sonnet-5-6" }, { id: "claude-haiku-5-5" }] });
       case "POST /anthropic/v1/messages":
         return sse([{ type: "message_start", message: { usage: { input_tokens: 5 } } }, { type: "content_block_delta", index: 0, delta: { type: "text_delta", text: "hi from claude" } }, { type: "message_stop" }]);
       case "GET /openai/v1/models":
@@ -122,10 +122,10 @@ test("a key is checked before it is saved, kept only in the Keychain, and its mo
   expect(await keychain.get("api-key:anthropic")).toBe(ANTHROPIC_KEY);
   expect((await registry.listProviders()).find((p) => p.id === "anthropic")).toMatchObject({ connected: true, state: "connected" });
   const models = await registry.listModels("anthropic");
-  expect(models.map((m) => m.id)).toEqual(["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"]);
+  expect(models.map((m) => m.id)).toEqual(["claude-opus-5-6", "claude-sonnet-5-6", "claude-haiku-5-5"]);
   expect(models[0]).toMatchObject({ vision: true, tools: true, context: 1_000_000 });
   const roles = await registry.getRoles();
-  expect(roles.deep).toMatchObject({ provider: "anthropic", model: "claude-opus-5-5" });
+  expect(roles.deep).toMatchObject({ provider: "anthropic", model: "claude-opus-5-6" });
   expect(roles.fast?.model).toBe("claude-haiku-5-5");
   expect(roles.image).toBeNull();
   const handle = await registry.modelFor("deep");
@@ -189,13 +189,13 @@ test("changing an endpoint's address keeps its key; only an explicit null remove
 test("a role's fast setting reaches the Claude API", async () => {
   const { registry } = await setup();
   await registry.setKey("anthropic", ANTHROPIC_KEY);
-  await registry.setRole("deep", { provider: "anthropic", model: "claude-opus-5-5", effort: "high", fast: true });
+  await registry.setRole("deep", { provider: "anthropic", model: "claude-opus-5-6", effort: "high", fast: true });
   const handle = await registry.modelFor("deep");
   if (handle.kind !== "model") throw new Error("expected a model");
   expect(await text(handle.model)).toBe("hi from claude");
   const sent = server!.seen.filter((s) => s.path === "/anthropic/v1/messages").at(-1)!;
   expect(sent.body).toMatchObject({ speed: "fast" });
-  expect(sent.headers["anthropic-beta"]).toBe("fast-mode-2026-02-01");
+  expect(sent.headers["anthropic-beta"]).toContain("fast-mode-2026-02-01");
 });
 
 test("a key for an endpoint with no address yet asks for the address first", async () => {
@@ -213,8 +213,8 @@ test("setRole validates; the last model used becomes Default; sign-out falls bac
   await expect(registry.setRole("deep", { provider: "openai", model: "gpt-9" })).rejects.toThrow("does not offer gpt-9");
   await expect(registry.setRole("sideways" as never, { provider: "openai", model: "gpt-6-astra" })).rejects.toThrow("Unknown role");
 
-  roles = await registry.noteUsed({ provider: "anthropic", model: "claude-sonnet-5-5" });
-  expect(roles.default).toMatchObject({ provider: "anthropic", model: "claude-sonnet-5-5", source: "chosen" });
+  roles = await registry.noteUsed({ provider: "anthropic", model: "claude-sonnet-5-6" });
+  expect(roles.default).toMatchObject({ provider: "anthropic", model: "claude-sonnet-5-6", source: "chosen" });
 
   const deep = await registry.modelFor("deep");
   expect(deep.kind === "model" && deep.effort).toBe("xhigh");
@@ -239,7 +239,7 @@ test("ChatGPT sign-in through the registry: catalog models, tokens used for turn
   expect((await registry.listProviders()).find((p) => p.id === "codex")).toMatchObject({ connected: true, state: "connected" });
   expect((await registry.listModels("codex")).map((m) => m.id)).toEqual([...bundledModels.codex.map((m) => m.id), "gpt-image-2.5-sunburst"]);
   const roles = await registry.getRoles();
-  expect(roles.default).toMatchObject({ provider: "codex", model: "gpt-6-astra" });
+  expect(roles.default).toMatchObject({ provider: "codex", model: "gpt-6.3-astra" });
   expect(roles.image).toMatchObject({ provider: "codex", model: "gpt-image-2.5-sunburst" });
   const check = await registry.testConnection("codex");
   expect(check.ok).toBe(true);
@@ -255,9 +255,9 @@ test("Claude Code connects when installed and runs as a whole-task runner", asyn
   const result = await registry.connectClaudeCode();
   expect(result).toMatchObject({ ok: true, message: "Connected to Claude Code 3.1.0." });
   const roles = await registry.getRoles();
-  expect(roles.default).toMatchObject({ provider: "claude-code", model: "claude-opus-5-5" });
+  expect(roles.default).toMatchObject({ provider: "claude-code", model: "claude-opus-5-6" });
   expect(roles.visual).toBeNull();
-  expect(await registry.modelFor("deep")).toMatchObject({ kind: "runner", runner: "claude-code", model: "claude-opus-5-5" });
+  expect(await registry.modelFor("deep")).toMatchObject({ kind: "runner", runner: "claude-code", model: "claude-opus-5-6" });
 });
 
 test("Claude Code that is not installed cannot be connected", async () => {
@@ -314,7 +314,7 @@ test("a model from the picker must be offered and able to use tools", async () =
   const { registry } = await setup();
   await registry.setKey("openai", OPENAI_KEY);
   await expect(registry.modelFor({ provider: "openai", model: "gpt-image-2.5-sunburst" })).rejects.toThrow("cannot use Perch's tools");
-  await expect(registry.modelFor({ provider: "anthropic", model: "claude-opus-5-5" })).rejects.toThrow("Connect Anthropic first");
+  await expect(registry.modelFor({ provider: "anthropic", model: "claude-opus-5-6" })).rejects.toThrow("Connect Anthropic first");
   const handle = await registry.modelFor({ provider: "openai", model: "gpt-6-luna", effort: "low" });
   expect(handle).toMatchObject({ kind: "model", provider: "openai", effort: "low" });
 });

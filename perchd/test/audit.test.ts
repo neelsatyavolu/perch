@@ -40,16 +40,20 @@ test("read pages by before, newest first", async () => {
   expect(await log.read({ limit: 0 })).toEqual([]);
 });
 
-test("a read opens only the lines added since the last read", async () => {
+test("a read opens the log from its end, only as far as it needs", async () => {
   let opened = 0;
   const sealer: AuditSealer = { seal: async (t) => Buffer.from(t).toString("base64"), open: async (t) => (opened++, Buffer.from(t, "base64").toString()) };
-  const log = new AuditLog(join(dir(), "audit.jsonl"), { sealer });
-  for (let day = 1; day <= 3; day++) await log.append(entry(`2026-11-0${day}T10:00:00.000Z`));
-  expect(await log.read({ limit: 10 })).toHaveLength(3);
-  expect(opened).toBe(3);
-  await log.append(entry("2026-11-04T10:00:00.000Z"));
-  expect((await log.read({ limit: 10 })).map((e) => e.time.slice(8, 10))).toEqual(["04", "03", "02", "01"]);
-  expect(opened).toBe(4);
+  const d = dir();
+  mkdirSync(d, { recursive: true });
+  const time = (i: number) => new Date(Date.UTC(2026, 0, 1) + i * 1000).toISOString();
+  // The last two lines arrived out of order, as from another process.
+  const order = [...Array.from({ length: 4998 }, (_, i) => i), 4999, 4998];
+  writeFileSync(join(d, "audit.jsonl"), order.map((i) => `enc1:${Buffer.from(JSON.stringify(entry(time(i)))).toString("base64")}\n`).join(""));
+  const log = new AuditLog(join(d, "audit.jsonl"), { sealer });
+  expect((await log.read({ limit: 3 })).map((e) => e.time)).toEqual([time(4999), time(4998), time(4997)]);
+  expect(opened).toBe(1000);
+  expect((await log.read({ limit: 2, before: time(100) })).map((e) => e.time)).toEqual([time(99), time(98)]);
+  expect(await log.read({ limit: 500, before: time(3) })).toHaveLength(3);
 });
 
 test("the log keeps only the newest MAX_ENTRIES entries", async () => {

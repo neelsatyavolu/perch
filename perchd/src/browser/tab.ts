@@ -10,7 +10,9 @@ const SETTLE_LIMIT_MS = 10_000;
 /** Lifecycle events kept per tab: a navigation sends about ten per frame. */
 const MAX_LIFECYCLE = 500;
 /** After load, how long the page must go without new content before it counts as drawn. */
-const QUIET_MS = 200;
+const QUIET_MS = 150;
+/** How long an action's navigation may take to be requested. */
+const START_MS = 50;
 /** The most an action waits for a loaded page's own data requests and redrawing. */
 const BUSY_LIMIT_MS = 3_000;
 /** Requests open longer than this are long polls or streams, not data the page waits for. */
@@ -80,8 +82,8 @@ export class Tab {
   private loading = false;
   /** How many documents the main frame has committed, to tell a reload from a page that stayed (a download or a 204 commits none). */
   documentLoads = 0;
-  /** The page's data requests still open: request id → when it started. */
-  private readonly requests = new Map<string, number>();
+  /** The page's data requests still open: request id → when it started, and for a frame's document, the frame. */
+  private readonly requests = new Map<string, { at: number; frameId?: string }>();
   /** The current page's requests, oldest first, for the network tool. */
   private readonly log: LoggedRequest[] = [];
   /** Cross-site iframes run in their own process and session: frame id → session id. */
@@ -122,11 +124,21 @@ export class Tab {
       this.pageErrors.push((d.exception?.description ?? d.text).split("\n")[0]!.slice(0, 200));
     });
     listen("Target.attachedToTarget", (p: { sessionId: string; targetInfo: { targetId: string; type: string } }, sid) => {
-      if (sid === session && p.targetInfo.type === "iframe") this.frameSessions.set(p.targetInfo.targetId, p.sessionId);
+      if (sid !== session || p.targetInfo.type !== "iframe") return;
+      this.frameSessions.set(p.targetInfo.targetId, p.sessionId);
+      // Only what is open now: a later navigation of the frame is a request of its own.
+      const open = this.frameRequests(p.targetInfo.targetId);
+      void this.frameLoaded(p.sessionId).then(() => open.forEach((id) => this.requests.delete(id)));
     });
     listen("Target.detachedFromTarget", (p: { sessionId: string; targetId?: string }, sid) => {
       if (sid !== session) return;
-      for (const [frameId, child] of this.frameSessions) if (child === p.sessionId) this.frameSessions.delete(frameId);
+      for (const [frameId, child] of this.frameSessions) {
+        if (child !== p.sessionId) continue;
+        this.frameSessions.delete(frameId);
+      }
+    });
+    listen("Page.frameDetached", (p: { frameId: string; reason?: string }, sid) => {
+      if (sid === session && p.reason !== "swap") this.frameRequests(p.frameId).forEach((id) => this.requests.delete(id));
     });
     const main = (frameId: string) => frameId === this.mainFrameId;
     listen("Page.frameRequestedNavigation", (p: { frameId: string }, sid) => {
@@ -142,8 +154,8 @@ export class Tab {
       if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [false, false];
     });
     // Single-page apps fetch and draw after a click without loading a new document; settle waits for that.
-    listen("Network.requestWillBeSent", (p: { requestId: string; type?: string }, sid) => {
-      if (sid === session && DATA_REQUESTS.has(p.type ?? "")) this.requests.set(p.requestId, Date.now());
+    listen("Network.requestWillBeSent", (p: { requestId: string; type?: string; frameId?: string }, sid) => {
+      if (sid === session && DATA_REQUESTS.has(p.type ?? "")) this.requests.set(p.requestId, { at: Date.now(), ...(p.type === "Document" ? { frameId: p.frameId } : {}) });
     });
     listen("Network.loadingFinished", (p: { requestId: string }, sid) => void (sid === session && this.requests.delete(p.requestId)));
     listen("Network.loadingFailed", (p: { requestId: string }, sid) => void (sid === session && this.requests.delete(p.requestId)));
@@ -267,11 +279,11 @@ export class Tab {
   /**
    * After an action: waits for any navigation it started to finish loading, up to 10 s, then up to
    * 3 s more for the page's own data requests and redrawing, so the snapshot shows the new content
-   * rather than a loading skeleton.
+   * rather than a loading skeleton. `waited`: the action itself already gave the page a moment.
    */
-  async settle(): Promise<void> {
+  async settle(waited = false): Promise<void> {
     // Long enough for a click's navigation to be requested; the quiet wait below covers the rest.
-    await Bun.sleep(50);
+    if (!waited) await Bun.sleep(START_MS);
     const started = Date.now();
     const within = () => Date.now() - started < SETTLE_LIMIT_MS && !this.isClosed;
     for (;;) {
@@ -288,14 +300,35 @@ export class Tab {
     }
   }
 
+  /**
+   * Resolves once a frame from another site has loaded. Its document's request starts in this
+   * page's session but ends in the frame's own, so its end is never reported here.
+   */
+  private async frameLoaded(session: string): Promise<void> {
+    // about:blank is the empty document a frame has before its own arrives, never one from another site.
+    const expression = "(document.readyState === 'complete' && document.URL !== 'about:blank') || new Promise((r) => addEventListener('load', () => r(true), { once: true }))";
+    const loaded = () => this.sendIn(session, "Runtime.evaluate", { expression, awaitPromise: true, returnByValue: true });
+    // The frame's first, empty document may be replaced while it is asked; the second try asks the real one.
+    await loaded().catch(loaded).catch(() => undefined);
+  }
+
+  private frameRequests(frameId: string): string[] {
+    return [...this.requests].flatMap(([id, request]) => (request.frameId === frameId ? [id] : []));
+  }
+
+  /** Whether a data request the page began at or after `time` is still open. */
+  loadingSince(time: number): boolean {
+    return [...this.requests.values()].some(({ at }) => at >= time);
+  }
+
   /** Waits, up to 3 s, until no data request is open and the page has stopped changing. */
   private async drawn(): Promise<void> {
     const started = Date.now();
     const busy = () => {
       const now = Date.now();
       let open = false;
-      for (const [id, since] of this.requests) {
-        if (now - since < LONG_REQUEST_MS) open = true;
+      for (const [id, { at }] of this.requests) {
+        if (now - at < LONG_REQUEST_MS) open = true;
         else this.requests.delete(id);
       }
       return open;

@@ -19,7 +19,14 @@ export type ResponsesOptions = {
   label?: string;
 };
 
-function inputItems(provider: ResponsesProvider, messages: Message[]): object[] {
+/**
+ * Sends this Perch's requests to where its last ones are cached. One for all tasks, since they start
+ * with the same tools and instructions.
+ */
+const CACHE_KEY = `perch-${crypto.randomUUID()}`;
+
+/** `from`: whose turns go back as they were written. */
+function inputItems(provider: ResponsesProvider, messages: Message[], from?: string): object[] {
   const text = (role: "user" | "assistant", value: string) =>
     provider === "grok" ? value : [{ type: role === "user" ? "input_text" : "output_text", text: value }];
   const items: object[] = [];
@@ -31,6 +38,8 @@ function inputItems(provider: ResponsesProvider, messages: Message[]): object[] 
           ? [{ type: "input_text", text: m.text }, { type: "input_image", image_url: `data:${imageMediaType(m.image)};base64,${m.image}`, detail: "high" }]
           : text("user", m.text),
       });
+    } else if (m.role === "assistant" && from && m.reasoning?.from === from) {
+      items.push(...m.reasoning.items);
     } else if (m.role === "assistant") {
       if (m.text) items.push({ role: "assistant", content: text("assistant", m.text) });
       for (const c of m.toolCalls) items.push({ type: "function_call", call_id: c.id, name: c.name, arguments: JSON.stringify(c.args) });
@@ -47,13 +56,22 @@ function inputItems(provider: ResponsesProvider, messages: Message[]): object[] 
   return items;
 }
 
+const CODEX_INSTRUCTIONS = "You are Perch, an agent that uses a web browser for the user. Follow the developer message.";
+
+/** An item the model wrote, as it goes back. Codex keeps nothing, so an id would point at nothing there. */
+function returned(provider: ResponsesProvider, item: Record<string, unknown>): Record<string, unknown> {
+  if (provider === "grok") return item;
+  const { id: _id, status: _status, ...rest } = item;
+  return rest;
+}
+
 function tools(specs: ToolSpec[]): object[] {
   return specs.map((s) => ({ type: "function", name: s.name, description: s.description, parameters: s.parameters, strict: false }));
 }
 
-function build(opts: ResponsesOptions, tokens: ResponsesTokens, req: TurnRequest, effort: Effort | undefined): Attempt {
+function build(opts: ResponsesOptions, tokens: ResponsesTokens, req: TurnRequest, effort: Effort | undefined, from?: string): Attempt {
   // "none" is the final turn of a task: an answer in text, no more tool calls.
-  const base = { model: opts.model, store: false, stream: true, tools: tools(req.tools), tool_choice: req.toolChoice === "none" ? "none" : "auto", parallel_tool_calls: false };
+  const base = { model: opts.model, store: false, stream: true, tools: tools(req.tools), tool_choice: req.toolChoice === "none" ? "none" : "auto", parallel_tool_calls: false, prompt_cache_key: CACHE_KEY, ...(from ? { include: ["reasoning.encrypted_content"] } : {}) };
   const headers: Record<string, string> = {
     Authorization: `Bearer ${tokens.accessToken}`,
     "Content-Type": "application/json",
@@ -66,11 +84,14 @@ function build(opts: ResponsesOptions, tokens: ResponsesTokens, req: TurnRequest
       if (tokens.accountId) headers["chatgpt-account-id"] = tokens.accountId;
     }
     const openaiEffort = effort === "max" ? "xhigh" : effort;
-    const body = { ...base, instructions: req.system, input: inputItems(opts.provider, req.messages), ...(openaiEffort ? { reasoning: { effort: openaiEffort } } : {}) };
+    // From GPT-6.2 on, `instructions` is read after the input and never cached, so Perch's go first in
+    // the input. The Codex backend still wants the field.
+    const input = [{ role: "developer", content: [{ type: "input_text", text: req.system }] }, ...inputItems(opts.provider, req.messages, from)];
+    const body = { ...base, ...(opts.provider === "codex" ? { instructions: CODEX_INSTRUCTIONS } : {}), input, ...(openaiEffort ? { reasoning: { effort: openaiEffort } } : {}) };
     return { url: opts.url ?? (opts.provider === "codex" ? CODEX_URL : OPENAI_URL), init: { method: "POST", headers, body: JSON.stringify(body) } };
   }
   headers["User-Agent"] = "grok-cli/1.0";
-  const input = [{ role: "system", content: req.system }, ...inputItems("grok", req.messages)];
+  const input = [{ role: "system", content: req.system }, ...inputItems("grok", req.messages, from)];
   // xAI takes low, medium or high.
   const grokEffort = effort === "xhigh" || effort === "max" ? "high" : effort === "none" ? undefined : effort;
   const body = { ...base, input, ...(grokEffort && /^grok-4/.test(opts.model) ? { reasoning: { effort: grokEffort } } : {}) };
@@ -86,28 +107,37 @@ export function responsesModel(opts: ResponsesOptions, fetchImpl: typeof fetch =
         : "Sign in to Grok again in Perch's settings.";
   // Once the provider rejects reasoning effort for this model, stop sending it.
   let effortRejected = false;
+  let reasoningRejected = false;
+  const id = `${opts.provider}:${opts.model}`;
   return {
-    id: `${opts.provider}:${opts.model}`,
+    id,
     async *turn(req: TurnRequest, signal: AbortSignal): AsyncIterable<TurnEvent> {
       const tokens = await opts.getToken();
       let effort = effortRejected ? undefined : req.effort;
-      const body = await openStream(() => build(opts, tokens, req, effort), {
+      const body = await openStream(() => build(opts, tokens, req, effort, reasoningRejected ? undefined : id), {
         fetch: fetchImpl,
         signal,
         describe: (status, text) => upstreamMessage(status, text, signIn),
         adjust: (text) => {
+          // Reasoning it will not give or take back: the task goes on without it.
+          if (!reasoningRejected && /encrypted|\binclude\b|reasoning'? item|item .*not found/i.test(text)) {
+            reasoningRejected = true;
+            return true;
+          }
           if (!effort || !/effort|reasoning/i.test(text)) return false;
           effort = undefined;
           effortRejected = true;
           return true;
         },
       });
+      const items: Record<string, unknown>[] = [];
       for await (const event of sseJson(body, signal)) {
         switch (event.type) {
           case "response.output_text.delta":
             if (event.delta) yield { type: "text", delta: event.delta };
             break;
           case "response.output_item.done":
+            if (event.item) items.push(returned(opts.provider, event.item));
             if (event.item?.type === "function_call") {
               yield { type: "tool_call", call: { id: event.item.call_id, name: event.item.name, args: parseArgs(event.item.arguments ?? "") } };
             }
@@ -115,7 +145,10 @@ export function responsesModel(opts: ResponsesOptions, fetchImpl: typeof fetch =
           case "response.completed":
           case "response.incomplete": {
             const usage = event.response?.usage;
-            yield { type: "done", usage: usage ? { input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0 } : undefined };
+            const cached = usage?.input_tokens_details?.cached_tokens;
+            // Only encrypted reasoning can go back; the rest is rebuilt from the text and calls.
+            if (items.some((i) => i.type === "reasoning" && i.encrypted_content)) yield { type: "reasoning", reasoning: { from: id, items } };
+            yield { type: "done", usage: usage ? { input: usage.input_tokens ?? 0, output: usage.output_tokens ?? 0, ...(cached ? { cached } : {}) } : undefined };
             return;
           }
           case "response.failed":

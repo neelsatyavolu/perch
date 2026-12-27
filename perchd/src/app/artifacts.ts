@@ -10,10 +10,14 @@
  *
  * `code:<language>` names the language of a code artifact. A longer fence (````) lets the content
  * hold ``` itself. Replies keep a `[[artifact:<id>]]` marker where the block was.
+ *
+ * Only names, kinds and times stay in memory; a version's content is read from its file when it is
+ * shown. A sealed list beside the folder holds those, so a start opens only the files it does not
+ * know: a few videos or slide decks once cost Perch hundreds of megabytes for as long as it ran.
  */
 
-import { readdir, readFile, rm } from "node:fs/promises";
-import { join } from "node:path";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { basename, dirname, join } from "node:path";
 import { ensurePrivateDir, KeyedQueue, UUID, writePrivate } from "./files";
 import type { ArtifactKind } from "./protocol";
 import type { Vault } from "./vault";
@@ -43,15 +47,27 @@ export const IMAGE_TYPES = ["image/png", "image/jpeg", "image/webp", "image/gif"
 const MAX_TEXT = 2_000_000;
 const MAX_IMAGE_BASE64 = 11_000_000;
 const EXT = ".art";
-/** Artifacts read and opened at once while loading. */
-const LOAD_BATCH = 32;
+const LIST_ID = "artifact-list";
+/** Artifacts opened at once while loading: each may be tens of megabytes. */
+const LOAD_BATCH = 4;
 
 export type ArtifactVersion = { content: string; mime?: string; time: string };
-export type ArtifactRecord = { id: string; chatId: string; title: string; kind: ArtifactKind; language?: string; versions: ArtifactVersion[] };
+type Artifact<V> = { id: string; chatId: string; title: string; kind: ArtifactKind; language?: string; versions: V[] };
+/** An artifact as its file holds it. */
+type SavedArtifact = Artifact<ArtifactVersion>;
+/** An artifact without its content, which ArtifactStore.content reads. */
+export type ArtifactRecord = Artifact<Omit<ArtifactVersion, "content">>;
+/** A file's record as last seen, good for as long as the file has this size and time. */
+type Listed = { size: number; mtimeMs: number; record: ArtifactRecord };
 export type NewArtifact = { chatId: string; title: string; kind: ArtifactKind; language?: string; content: string; mime?: string };
+
+const withoutContent = (saved: SavedArtifact): ArtifactRecord => ({ ...saved, versions: saved.versions.map(({ content: _, ...v }) => v) });
 
 export class ArtifactStore {
   private records = new Map<string, ArtifactRecord>();
+  /** Private chats' artifacts, content and all: they have no file. */
+  private readonly held = new Map<string, SavedArtifact>();
+  private listed: Readonly<Record<string, Listed>> = {};
   private queue = new KeyedQueue();
 
   private constructor(
@@ -64,35 +80,70 @@ export class ArtifactStore {
   static async load(dir: string, vault: Vault, inMemory: (chatId: string) => boolean = () => false): Promise<ArtifactStore> {
     const store = new ArtifactStore(dir, vault, inMemory);
     await ensurePrivateDir(dir);
-    const names = (await readdir(dir)).filter((name) => name.endsWith(EXT));
-    // A batch at a time, as chats load: one by one, many artifacts held up Perch's start.
-    for (let at = 0; at < names.length; at += LOAD_BATCH) {
-      const batch = names.slice(at, at + LOAD_BATCH);
-      const opened = await Promise.all(
-        batch.map(async (name) => {
-          const id = name.slice(0, -EXT.length);
-          try {
-            return [id, await vault.openJson<ArtifactRecord>(id, new Uint8Array(await readFile(join(dir, name))))] as const;
-          } catch {
-            // Left on disk; a damaged artifact must not stop the chats from loading.
-            return null;
-          }
-        }),
-      );
-      for (const entry of opened) if (entry) store.records.set(entry[0], entry[1]);
+    const known = await store.readList();
+    const ids = (await readdir(dir)).filter((name) => name.endsWith(EXT)).map((name) => name.slice(0, -EXT.length));
+    const listed: Record<string, Listed> = {};
+    for (let at = 0; at < ids.length; at += LOAD_BATCH) {
+      const batch = ids.slice(at, at + LOAD_BATCH);
+      // Left on disk when it does not open; a damaged artifact must not stop the chats from loading.
+      const opened = await Promise.all(batch.map((id) => store.look(id, known[id]).catch(() => null)));
+      opened.forEach((entry, i) => entry && (listed[batch[i]!] = entry));
     }
+    for (const [id, { record }] of Object.entries(listed)) store.records.set(id, record);
+    store.listed = listed;
+    const same = Object.keys(listed).length === Object.keys(known).length && Object.entries(listed).every(([id, entry]) => known[id] === entry);
+    if (!same) await store.writeList();
     return store;
+  }
+
+  /** What the list says of a file that has not changed since, else what the file itself says. */
+  private async look(id: string, known?: Listed): Promise<Listed> {
+    const { size, mtimeMs } = await this.seen(id);
+    if (known && known.size === size && known.mtimeMs === mtimeMs) return known;
+    return { size, mtimeMs, record: withoutContent(await this.open(id)) };
+  }
+
+  private async seen(id: string): Promise<{ size: number; mtimeMs: number }> {
+    const { size, mtimeMs } = await stat(this.path(id));
+    return { size, mtimeMs: Math.round(mtimeMs) };
+  }
+
+  private path(id: string): string {
+    return join(this.dir, `${id}${EXT}`);
+  }
+
+  private async open(id: string): Promise<SavedArtifact> {
+    return this.held.get(id) ?? this.vault.openJson<SavedArtifact>(id, new Uint8Array(await readFile(this.path(id))));
+  }
+
+  /** A list that is missing or does not open costs only time: every file is opened again. */
+  private async readList(): Promise<Record<string, Listed>> {
+    try {
+      return await this.vault.openJson(LIST_ID, new Uint8Array(await readFile(`${this.dir}.list`)));
+    } catch {
+      return {};
+    }
+  }
+
+  /** The artifacts are safe without it, so a list that cannot be written fails nothing. */
+  private async writeList(): Promise<void> {
+    try {
+      await this.queue.run(LIST_ID, async () => writePrivate(dirname(this.dir), `${basename(this.dir)}.list`, await this.vault.sealJson(LIST_ID, this.listed)));
+    } catch (error) {
+      console.error(`artifacts: could not write the list: ${error instanceof Error ? error.message : String(error)}`);
+    }
   }
 
   get(id: string): ArtifactRecord | undefined {
     return this.records.get(id);
   }
 
-  /** A version's content; the newest when version is left out. Versions count from 1. */
-  content(id: string, version?: number): ArtifactVersion | undefined {
+  /** A version with its content; the newest when version is left out. Versions count from 1. */
+  async content(id: string, version?: number): Promise<ArtifactVersion | undefined> {
     const record = this.records.get(id);
-    if (!record) return undefined;
-    return record.versions[(version ?? record.versions.length) - 1];
+    if (!record?.versions[(version ?? record.versions.length) - 1]) return undefined;
+    const { versions } = await this.open(id);
+    return versions[(version ?? versions.length) - 1];
   }
 
   forChat(chatId: string): ArtifactRecord[] {
@@ -105,31 +156,49 @@ export class ArtifactStore {
     const existing = this.forChat(input.chatId).find((r) => r.title === input.title.trim() && r.kind === input.kind);
     const id = existing?.id ?? crypto.randomUUID();
     return this.queue.run(id, async () => {
-      const current = this.records.get(id);
+      const current = this.records.has(id) ? await this.open(id) : undefined;
       const version: ArtifactVersion = { content: input.content, ...(input.mime ? { mime: input.mime } : {}), time: new Date().toISOString() };
-      const next: ArtifactRecord = current
+      const next: SavedArtifact = current
         ? { ...current, versions: [...current.versions, version] }
         : { id, chatId: input.chatId, title: input.title.trim(), kind: input.kind, ...(input.language ? { language: input.language } : {}), versions: [version] };
-      await this.write(next);
-      return next;
+      return this.write(next);
     });
   }
 
   /** A copy of an artifact, every version included, owned by another chat. */
   async copy(id: string, toChatId: string): Promise<ArtifactRecord> {
-    const source = this.records.get(id);
+    const source = this.records.has(id) ? await this.open(id) : undefined;
     if (!source) throw new Error(`no artifact ${id}`);
     if (!UUID.test(toChatId)) throw new Error("artifacts belong to a chat id");
-    const next: ArtifactRecord = { ...source, id: crypto.randomUUID(), chatId: toChatId, versions: [...source.versions] };
-    return this.queue.run(next.id, async () => {
-      await this.write(next);
-      return next;
-    });
+    const next: SavedArtifact = { ...source, id: crypto.randomUUID(), chatId: toChatId };
+    return this.queue.run(next.id, () => this.write(next));
   }
 
-  private async write(record: ArtifactRecord): Promise<void> {
-    if (!this.inMemory(record.chatId)) await writePrivate(this.dir, `${record.id}${EXT}`, await this.vault.sealJson(record.id, record));
-    this.records.set(record.id, record);
+  private async write(saved: SavedArtifact): Promise<ArtifactRecord> {
+    const { id } = saved;
+    const record = withoutContent(saved);
+    if (this.inMemory(saved.chatId)) {
+      this.held.set(id, saved);
+      this.records.set(id, record);
+      return record;
+    }
+    await writePrivate(this.dir, `${id}${EXT}`, await this.vault.sealJson(id, saved));
+    this.records.set(id, record);
+    const { size, mtimeMs } = await this.seen(id);
+    this.listed = { ...this.listed, [id]: { size, mtimeMs, record } };
+    await this.writeList();
+    return record;
+  }
+
+  /** Forgets an artifact everywhere, its name in the list included. */
+  private async drop(id: string): Promise<void> {
+    this.records.delete(id);
+    this.held.delete(id);
+    await rm(this.path(id), { force: true });
+    if (!this.listed[id]) return;
+    const { [id]: _, ...rest } = this.listed;
+    this.listed = rest;
+    await this.writeList();
   }
 
   /** Gives an artifact a new name; every version keeps its content. */
@@ -137,30 +206,17 @@ export class ArtifactStore {
     const trimmed = title.trim();
     if (!trimmed || trimmed.length > 200) throw new Error("an artifact needs a title of up to 200 characters");
     return this.queue.run(id, async () => {
-      const current = this.records.get(id);
-      if (!current) throw new Error(`no artifact ${id}`);
-      const next: ArtifactRecord = { ...current, title: trimmed };
-      await this.write(next);
-      return next;
+      if (!this.records.has(id)) throw new Error(`no artifact ${id}`);
+      return this.write({ ...(await this.open(id)), title: trimmed });
     });
   }
 
   async remove(id: string): Promise<void> {
-    await this.queue.run(id, async () => {
-      this.records.delete(id);
-      await rm(join(this.dir, `${id}${EXT}`), { force: true });
-    });
+    await this.queue.run(id, () => this.drop(id));
   }
 
   async removeForChat(chatId: string): Promise<void> {
-    await Promise.all(
-      this.forChat(chatId).map((r) =>
-        this.queue.run(r.id, async () => {
-          this.records.delete(r.id);
-          await rm(join(this.dir, `${r.id}${EXT}`), { force: true });
-        }),
-      ),
-    );
+    await Promise.all(this.forChat(chatId).map((r) => this.remove(r.id)));
   }
 }
 
@@ -217,7 +273,7 @@ export function fileExtension(kind: ArtifactKind, language: string | undefined, 
 }
 
 /** The name an artifact gets as a file: its title, safe for Finder, with the kind's extension. */
-export function artifactFileName(record: ArtifactRecord, version: ArtifactVersion): string {
+export function artifactFileName(record: ArtifactRecord, version: Pick<ArtifactVersion, "mime">): string {
   // A handed-over file keeps its own name, extension included.
   if (record.kind === "file") return record.title.replace(/[\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120) || "file";
   const ext = fileExtension(record.kind, record.language, version.mime);

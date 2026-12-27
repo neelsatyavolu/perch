@@ -138,6 +138,7 @@ export function stepLabel(tool: string, args: unknown): string {
   if (STEP_NAMES[tool]) return STEP_NAMES[tool];
   if (tool === "WebSearch") return typeof a.query === "string" && a.query.trim() ? `Search the web for${quoted(a.query, 60)}` : "Search the web";
   if (tool === "WebFetch") return typeof a.url === "string" && host(a.url) ? `Read ${host(a.url)}` : "Read a web page";
+  if (tool === "read_pages" && Array.isArray(a.urls)) return `Read ${a.urls.length} page${a.urls.length === 1 ? "" : "s"}`;
   if (tool === "batch" && Array.isArray(a.actions)) return `Do ${a.actions.length} actions`;
   if (tool === "press" && typeof a.key === "string") return `Press ${a.key}`;
   if (tool === "wait_for") return a.text ? `Wait for${quoted(a.text)}${a.gone ? " to go" : ""}` : "Wait";
@@ -243,6 +244,7 @@ export function sidebarRunner(opts: SidebarRunnerOptions): Runner {
       return;
     }
     // A private chat (spec 5.8) neither reads nor teaches memory.
+    const catalogReady = opts.skills?.().catch(() => undefined);
     const memory = input.incognito ? undefined : await opts.memory?.().catch(() => undefined);
     const known = memory ? await memory.context(input.task, memoryHints(input)).catch(() => "") : "";
     // One session per chat, so a follow-up continues in the tabs the last turn opened. A private
@@ -250,7 +252,7 @@ export function sidebarRunner(opts: SidebarRunnerOptions): Runner {
     const session = input.chatId && !input.incognito ? `${CHAT_SESSION_PREFIX}${input.chatId}` : `sidebar-${randomBytes(12).toString("hex")}`;
     const token = randomBytes(32).toString("base64url");
     const mode = capMode(input.settings.mode, policy);
-    const catalog = await opts.skills?.().catch(() => undefined);
+    const catalog = await catalogReady;
     const extras = sidebarExtras(catalog, memory, input.files, input.incognito ? undefined : input.schedule, skillsRead(input));
     const skillList = extras?.prompt() ?? "";
     const timeoutMs = opts.timeoutMs ?? 20 * 60_000;

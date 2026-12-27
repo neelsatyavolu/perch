@@ -89,6 +89,7 @@ export class Browser {
     const info = await conn.send<{ perch?: boolean; features?: unknown }>("Perch.getInfo").catch(() => null);
     browser.perch = info?.perch === true;
     browser.features = new Set(Array.isArray(info?.features) ? info.features.filter((f): f is string => typeof f === "string") : []);
+    conn.farNodes = browser.features.has("farNodes");
     return browser;
   }
 

@@ -2,7 +2,7 @@ import { expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { claudeArgs, claudeLineToEvents, codexArgs, codexLineToEvents, otherCodexServers, runClaudeCode, runCodex, subscriptionEnv } from "../src/external";
+import { claudeArgs, claudeLineToEvents, codexArgs, codexExtras, codexLineToEvents, otherCodexServers, runClaudeCode, runCodex, subscriptionEnv } from "../src/external";
 
 test("Claude Code stream lines become Aside-style events", () => {
   const toolUse = { type: "assistant", message: { content: [{ type: "text", text: "Opening the site." }, { type: "tool_use", id: "t1", name: "mcp__perch__navigate", input: { url: "https://example.com" } }] } };
@@ -20,6 +20,10 @@ test("Claude Code stream lines become Aside-style events", () => {
 
 test("the Claude Code command only allows Perch's browser tools and web search, and keeps no session", () => {
   const args = claudeArgs({ model: "sonnet", mcpConfig: "/tmp/mcp.json", systemPrompt: "SYS" });
+  // Its own tools, and the user's skills and plugins, stay out: they are for coding.
+  expect(args[args.indexOf("--tools") + 1]).toBe("WebSearch");
+  expect(args).toContain("--disable-slash-commands");
+  expect(args[args.indexOf("--setting-sources") + 1]).toBe("");
   // The task goes in on stdin, never in the arguments.
   expect(args.slice(0, 2)).toEqual(["-p", "--no-session-persistence"]);
   expect(args).toContain("--strict-mcp-config");
@@ -63,6 +67,16 @@ test("the Codex command sets the model and, when given, the reasoning effort", (
   expect(plain.some((a) => a.startsWith("model_reasoning_effort"))).toBe(false);
   expect(plain).not.toContain("-m");
   expect(() => codexArgs({ ...base, effort: 'low" x' })).toThrow();
+});
+
+test("Codex runs without the user's coding plugins, and is only told to turn off what it knows", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "perch-fake-codex-"));
+  const bin = join(dir, "codex");
+  writeFileSync(bin, `#!/bin/sh\nif [ "$1" = features ]; then echo "plugins   stable  true"; echo "hooks  stable  true"; echo "other stable true"; fi\n`);
+  chmodSync(bin, 0o755);
+  expect(codexExtras(bin)).toEqual(["plugins", "hooks"]);
+  const args = codexArgs({ mcpArgs: [], otherServers: [], extras: ["plugins"] });
+  expect(args[args.indexOf("plugins") - 1]).toBe("--disable");
 });
 
 test("fast mode asks Codex for OpenAI's fast service tier, and only when on", () => {

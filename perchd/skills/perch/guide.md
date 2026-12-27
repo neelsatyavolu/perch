@@ -21,7 +21,7 @@ perch https://github.com/notifications                      # just open a page
 - Each task is a Perch chat the user can open. Approvals for sends, posts, purchases and deletes appear as cards in Perch; the task waits there ("Waiting for you in Perch: …"). Tell the user when that happens.
 - `--timeout` stops waiting, not the task. Exit codes: 0 done, 1 failed or timed out, 3 Perch not running, 64 bad usage, 130 Ctrl-C (which stops the task).
 - `--json` prints `{ session, title, status, answer, steps }`. `status`, `sessions`, `models`, `session list|inspect`, `memory`, `skills list` and `clients` also take `--json`.
-- Models: `perch models`. `-m` takes an id (`codex:gpt-6.1-sol`), `provider/model` (`openai/gpt-6.1-sol`, `anthropic/claude-opus-5-5`) or a bare name. `perch models` also lists the efforts each model takes (Codex goes up to `ultra`, Claude to `max`); an effort a model lacks runs as the nearest one below. Default model and effort come from Perch's settings.
+- Models: `perch models`. `-m` takes an id (`codex:gpt-6.1-sol`), `provider/model` (`openai/gpt-6.1-sol`, `anthropic/claude-opus-5-6`) or a bare name. `perch models` also lists the efforts each model takes (Codex goes up to `ultra`, Claude to `max`); an effort a model lacks runs as the nearest one below. Default model and effort come from Perch's settings.
 - Give an update to the user about every minute while a long task runs.
 
 ### Following up
@@ -73,7 +73,7 @@ perch repl '<js>'                   # a JavaScript session that keeps its variab
 
 ### `perch script`
 
-Runs JavaScript that calls the browser tools in a row, so one command does what took several. Every action is still checked and approved as usual. Functions are async: `navigate(url)`, `snapshot({full})`, `click(ref)`, `type(ref, text, {submit})`, `select(ref, value)`, `press(key)`, `scroll(dy)`, `hover(ref)`, `wait_for({text, seconds})`, `back()`, `tabs()`, `open_tab(url)`, `switch_tab(id)`, `js(code)` (runs in the page, returns JSON), `network({filter, type, failed})`, `sleep(s)`, `log(...)`. The script itself cannot fetch or read files.
+Runs JavaScript that calls the browser tools in a row, so one command does what took several. Every action is still checked and approved as usual. Functions are async: `navigate(url)`, `snapshot({full})`, `click(ref)`, `type(ref, text, {submit})`, `select(ref, value)`, `press(key)`, `scroll(dy)`, `hover(ref)`, `wait_for({text, seconds})`, `back()`, `tabs()`, `open_tab(url)`, `read_pages([urls])` (their text, loaded at the same time), `switch_tab(id)`, `js(code)` (runs in the page, returns JSON), `network({filter, type, failed})`, `sleep(s)`, `log(...)`. The script itself cannot fetch or read files.
 
 ```sh
 perch script '
@@ -101,6 +101,7 @@ Globals: `page`, `tabs`, `openTab(url)`, `listBrowserTabs()` (`{ targetId, title
 
 - Pages: `navigate`, `open_tab`, `back`, `tabs`, `switch_tab`, `snapshot`, `find`, `screenshot`, `network` (the page's requests since it loaded).
 - Acting: `click`, `type`, `select`, `press`, `hover`, `scroll`, `drag`, `click_at` (x, y in the last screenshot), `type_text` (at the keyboard focus, for editors drawn on canvas such as Google Sheets and Docs), `upload`, `wait_for`.
+- Several pages to read: `read_pages` loads up to 8 at the same time and returns their text.
 - Several steps at once: `batch` (actions you already know, such as filling a form) and `script` (with loops and checks); `repl` reads a copy of the page with JavaScript.
 - Files: `read_document` (a link's PDF, .docx, .pptx or .xlsx; `page` shows one PDF page as an image, for scans), `downloads`, `read_download`, `write_file`, `make_zip`, `save_pdf`.
 - Sign-ins and payments: `sign_in`, `fill_card`, `fill_code` fill saved passwords, cards and one-time codes without showing them to you.
@@ -121,7 +122,7 @@ Memory is read only here. To have Perch remember something, ask it through `perc
 
 ## Approval
 
-The user sets each client's permission mode: Ask, Guard (the default) or Skip. In Guard, reading, navigating and filling forms run freely; sends, posts, deletes, uploads and anything that changes an account wait for the user. Payments and password changes always wait. A task never runs in a freer mode than your client has. The first time a new client connects, Perch asks the user to allow it; the command says so and waits.
+The user sets each client's permission mode: Ask, Guard (the default) or Skip. In Guard, what the user asked for runs without stopping; a send, delete, upload or account change they did not ask for waits for them. Payments and password changes always wait. A task never runs in a freer mode than your client has. The first time a new client connects, Perch asks the user to allow it; the command says so and waits.
 
 If an action is declined, do not retry it. Tell the user what you were about to do.
 

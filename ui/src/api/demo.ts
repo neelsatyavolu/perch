@@ -7,7 +7,7 @@
 import { ApiError, type ChatPayload, type Client } from "./client";
 import type { AppEvent, AppInfo, ApprovalCard, Chat, ChatMessage, ChatSettings, ChatSummary, RunSnapshot, Step, TabInfo, WindowState } from "./types";
 
-const DEFAULTS: ChatSettings = { mode: "guard", model: "claude-code:claude-opus-5-5", effort: "medium", scope: "current" };
+const DEFAULTS: ChatSettings = { mode: "guard", model: "claude-code:claude-opus-5-6", effort: "medium", scope: "current" };
 
 const INFO: AppInfo = {
   models: [
@@ -15,7 +15,7 @@ const INFO: AppInfo = {
     { id: "codex:gpt-6.1-sol", label: "GPT-6.1 Sol", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] },
     { id: "codex:gpt-6-luna", label: "GPT-6 Luna", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude-code:claude-fable-5-2", label: "Claude Fable 5.2", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] },
-    { id: "claude-code:claude-opus-5-5", label: "Claude Opus 5.5", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] },
+    { id: "claude-code:claude-opus-5-6", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["low", "medium", "high", "xhigh", "max"] },
     { id: "claude-code:claude-haiku-5-5", label: "Claude Haiku 5.5", provider: "Claude Code", efforts: ["low", "medium", "high"] },
     { id: "grok:grok-4.7", label: "Grok 4.7", provider: "Grok", efforts: ["low", "medium", "high"] },
   ],
@@ -47,6 +47,7 @@ const CARD: ApprovalCard = {
   ],
   confirm: "Send message",
   danger: false,
+  alwaysSite: "mailroom.app",
 };
 const STEP_MS = 400;
 

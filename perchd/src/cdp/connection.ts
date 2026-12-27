@@ -11,6 +11,8 @@ export class CdpError extends Error {
 }
 
 export class CdpConnection {
+  /** Whether this browser leaves the contents of the nodes it is told are far out of an accessibility tree (page/snapshot.ts). */
+  farNodes = false;
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
   private readonly listeners = new Map<string, Set<Listener>>();

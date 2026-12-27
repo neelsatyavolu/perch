@@ -50,7 +50,7 @@ test("a decline stops the script: later calls do not run", async () => {
 });
 
 test("the sandbox has no host access, and errors name the line", async () => {
-  const r = await runScript(`log(typeof fetch, typeof require, typeof process, typeof Bun, typeof setTimeout);\nundefinedThing();`, fake({}));
+  const r = await runScript(`log(typeof fetch, typeof require, typeof process, typeof Bun, typeof XMLHttpRequest);\nundefinedThing();`, fake({}));
   expect(r.content).toContain("undefined undefined undefined undefined undefined");
   expect(r.isError).toBe(true);
   expect(r.content).toMatch(/ReferenceError.*undefinedThing.*line 2/);
@@ -116,4 +116,24 @@ test("in the REPL a lone expression prints its value; statements still need retu
   expect(isLoneExpression("if (a) b")).toBe(false);
   expect(isLoneExpression("a; b")).toBe(false);
   vm.dispose();
+});
+
+test("scripts have URL, URLSearchParams and setTimeout, and say when find() came back empty", async () => {
+  const run = (code: string) => runScript(code, async () => ({ content: "" }));
+  const r = await run(`
+    const u = new URL("/search?q=a+b&page=2#top", "https://shop.example/x/y");
+    log(u.hostname, u.pathname, u.searchParams.get("q"));
+    u.searchParams.set("page", 3); u.searchParams.append("sort", "low to high");
+    log(u.href); log(String(u)); log(URL.canParse("nope"));
+    log(new URLSearchParams({ a: 1, b: "x&y" }).toString());
+    await new Promise((r) => setTimeout(r, 1)); log("later");
+    try { new URL("nope"); } catch (e) { log(e.message); }`);
+  expect(r.content.split("\n").slice(2)).toEqual([
+    "shop.example /search a b",
+    "https://shop.example/search?q=a+b&page=3&sort=low+to+high#top",
+    "https://shop.example/search?q=a+b&page=3&sort=low+to+high#top",
+    "false", "a=1&b=x%26y", "later", "Invalid URL: nope",
+  ]);
+  const empty = await run(`const [row] = await find("button", "Nope"); row.ref`);
+  expect(empty.content).toContain("find() returned nothing");
 });

@@ -22,8 +22,13 @@ const STATE_AT = (x: number, y: number) => `(() => {
 })()`;
 
 const MOVE_WAIT_MS = 500;
-/** How long to wait at the end for a list that loads more as you reach it. */
-const GROW_WAIT_MS = 1500;
+/** The same when there is nowhere left to scroll that way. */
+const EDGE_WAIT_MS = 150;
+/** How long to wait at the end for a list that loads more as you reach it: with nothing loading, after its request came back, or while one is open. */
+const GROW_WAIT_MS = 700;
+const GROW_LOADING_MS = 4000;
+/** A list may have started loading a moment before this scroll, from the last one. */
+const JUST_BEFORE_MS = 1500;
 const POLL_MS = 50;
 
 const atEnd = (s: ScrollState) => s.top + s.client >= s.height - 2;
@@ -61,25 +66,30 @@ export async function wheelScroll(tab: Tab, dy: number | undefined, at?: { x: nu
   const read = () => tab.evaluate<ScrollState>(STATE_AT(point.x, point.y));
   const before = await read();
   const delta = dy ?? h * 0.8;
+  const begun = Date.now();
   await wheelOrScript(tab, point, delta);
   // Wait for it to start moving, then for it to stop (wheel scrolling can be animated).
   let after = before;
-  for (const started = Date.now(); Date.now() - started < MOVE_WAIT_MS; ) {
+  const limit = (delta > 0 && atEnd(before)) || (delta < 0 && before.top <= 0) ? EDGE_WAIT_MS : MOVE_WAIT_MS;
+  for (const started = Date.now(); Date.now() - started < limit; ) {
     await Bun.sleep(POLL_MS);
     const next = await read();
     if (next.top !== before.top && next.top === after.top) break;
     after = next;
   }
   const where = after.panel ? "the scrollable panel" : "the page";
-  if (after.top === before.top) {
+  const loading = delta > 0 && atEnd(after) && tab.loadingSince(begun - JUST_BEFORE_MS);
+  if (after.top === before.top && !loading) {
     return delta > 0 && atEnd(after) ? `${where} did not move: it is at the end` : delta < 0 && after.top <= 0 ? `${where} did not move: it is at the top` : `${where} did not move`;
   }
-  const position = `scrolled ${where} to ${Math.round(after.top)} of ${Math.round(after.height)} px`;
+  const position = after.top === before.top ? `${where} did not move: it was at the end` : `scrolled ${where} to ${Math.round(after.top)} of ${Math.round(after.height)} px`;
   if (delta <= 0 || !atEnd(after)) return position;
   // At the end: give a lazy list time to add more.
   let grown = after;
-  for (const started = Date.now(); Date.now() - started < GROW_WAIT_MS; ) {
+  const reached = Date.now();
+  for (let quiet = reached; Date.now() - quiet < GROW_WAIT_MS && Date.now() - reached < GROW_LOADING_MS; ) {
     await Bun.sleep(POLL_MS);
+    if (tab.loadingSince(begun - JUST_BEFORE_MS)) quiet = Date.now();
     grown = await read();
     if (grown.height > after.height) break;
   }

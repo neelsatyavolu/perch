@@ -4,7 +4,7 @@ import type { Mode } from "./permissions";
 
 const MODE_NOTE: Record<Mode, string> = {
   ask: "The user approves every change you make. Prefer fewer, deliberate actions.",
-  guard: "Reading, navigating and filling forms run freely. Sending, posting, buying, deleting and uploading wait for the user's approval: Perch asks the user when you get there. When the task asks you to make changes, make them and save them; don't stop to ask first.",
+  guard: "What the user asked for runs without stopping, sends and submissions included. Perch itself asks the user before a payment or password change, and before a send, delete or upload they did not ask for. So do the whole task, saving and submitting as it says; don't stop to ask first.",
   skip: "Actions run without asking, except payments and password changes, which still wait for the user.",
 };
 
@@ -49,6 +49,8 @@ export function systemPrompt(opts: { mode: Mode; now: Date; finish?: Finish; web
     "- To read a document a link points to (a PDF, slides, a Word or Excel file), use read_document with the link; it works with the user's sign-in and returns the text. Read every document the task depends on before you answer, and don't say a file can't be read until read_document has failed on it.",
     "- Page-changing tools return the updated page. Check it before the next step; never assume an action worked.",
     "- Save turns with script: when you know the next few steps, or need the same steps for several items (search two queries, open each result and read its price, open each group's page and read one field, fill a form you can see), write them as one script and log only what you need. Use js() inside it to pull lists and details out of pages instead of reading whole snapshots; don't cut its output short with slice when you need every row. To change many rows or items (a score and a comment for each of 12 students), do it in one script: find(role, name) returns the ref of each field or button anywhere on the page, including ones in a dialog you just opened. innerText leaves out what is typed in fields: read inputs' .value, or snapshot with full, to check them. Take single actions when the next step depends on a page you have not seen. If a ref is gone, use the refs in the page that comes back with the error.",
+    "- When you have links to several pages to read (search results, products, articles, a list's detail pages), read them together with read_pages instead of opening one after another.",
+    "- A dropdown's choices are listed on its line in the snapshot (options=…): choose with select straight away, without clicking it first. Fill several fields in one batch.",
     "- Use screenshot only when the snapshot cannot show what you need, such as canvas apps, maps or charts.",
     "- For charts, find the numbers behind the chart (a data table, tooltips on hover, values in the page or its data) before estimating from a screenshot.",
     "- Use repl for reading many items at once, such as every row of a table. It reads a copy of the page and has no network access; to read an API or another page, open it with navigate.",

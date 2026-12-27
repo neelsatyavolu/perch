@@ -16,7 +16,7 @@ import { adoptBrowserFds } from "../cdp/adopt";
 import { startApp } from "../app/app";
 import { macKeychain } from "../app/keychain";
 import { PolicyAuditMirror } from "../agent/audit-mirror";
-import { openPageServices, profileAuditLog } from "../app/pages/services";
+import { openPageServices, profileAuditLog, type PageServices } from "../app/pages/services";
 import { allowedSidebarModels, SidebarRuns, sidebarModels, sidebarRunner } from "../app/sidebar-runner";
 import { startPolicyWatcher } from "../policy/watch";
 import { Vault } from "../app/vault";
@@ -82,6 +82,8 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
   let agentTabs: (chatId: string) => string[] = () => [];
   // Tasks, memory and skills for outside clients, once the app is up.
   let outside: Outside | undefined;
+  // The user's site rules, once settings are open; until then every site asks.
+  let siteRule: PageServices["siteRule"] | undefined;
   let ownLoop: OwnLoop = async function* () {
     yield { type: "error", message: "Perch is still starting. Try again in a moment." };
   };
@@ -96,6 +98,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
       policy,
       audit,
       browser: link.approvals,
+      siteRule: (host) => (siteRule ? siteRule(host) : "ask"),
       outside: () => outside,
     });
   let home = perchPaths(io.env).home;
@@ -121,6 +124,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     policyProblems,
     ...(secrets ? { secrets: { settings: secrets.config(), mcp: secrets.secure(), memory: secrets.memory(), importer: secrets.importer() } } : {}),
   });
+  siteRule = services.siteRule;
   // The chat models follow shared-ai-auth's catalog and the sign-ins in Settings → Models.
   let catalog: ModelCatalog = bundledModels;
   let chatModels = allowedSidebarModels(sidebarModels(catalog), policy.current());
@@ -148,6 +152,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     onStatus: link.onStatus,
     nameChat: services.nameChat,
     checkAction: services.checkAction,
+    allowSite: services.allowSite,
     pageText: async (targetId) => {
       const page = await readPageText(conn, targetId);
       return page ? pageTextContext(page) || null : null;
@@ -179,6 +184,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
         client: "sidebar",
         signal: input.signal,
         policy,
+        siteRule: services.siteRule,
         ...(memory ? { memory } : {}),
         ...(extras ? { extraTools: extras } : {}),
         tabs: { ctx: lent.ctx, afterCall: lent.sync },

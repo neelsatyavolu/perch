@@ -184,3 +184,29 @@ test("a login typed into a sign-in card reaches the call that asked, once; a dec
   expect(await declined).toBe(false);
   expect(takeTypedLogin("call-8")).toBeUndefined();
 });
+
+test("an outside agent's risky step is judged by its user's own prompts; allowed ones are listed, the rest ask", async () => {
+  const seen: string[][] = [];
+  const r = new RunManager({
+    chats, artifacts, emit: (e) => events.push(e), artifactUrl: () => "", tabs: () => [],
+    checkAction: async (input) => (seen.push([...input.asks]), { allow: input.site === "mail.example", reason: "You asked for it" }),
+    runner: async function* () { yield { type: "final", text: "ok" }; },
+  });
+  const outside = new OutsideApprovals({ chats, runs: r, defaults, perch });
+  const req: ApprovalRequest = { call: { id: "c", name: "click", args: {} }, target: { role: "button", name: "Send" }, kind: "risky", site: "mail.example", summary: "Click Send", guardOnly: true, effect: "send" };
+  // Before its user has asked for anything there is nothing to judge by.
+  expect(await outside.review("Codex · perch", req)).toBe(false);
+  await outside.observe("Codex · perch", () => [], { label: "Opened mail.example" }, "Reply yes to Maya");
+  expect(await outside.review("Codex · perch", req)).toBe(true);
+  expect(seen).toEqual([["Reply yes to Maya"]]);
+  expect(events.some((e) => e.type === "run.step" && e.label === 'Went ahead with "Send": You asked for it')).toBe(true);
+  expect(await outside.review("Codex · perch", { ...req, site: "other.example" })).toBe(false);
+  expect(await outside.review("Codex · perch", { ...req, guardOnly: undefined })).toBe(false);
+  expect(seen).toHaveLength(2);
+  // Another session with the same name was asked nothing.
+  expect(await outside.review("Codex · perch", req, () => [], undefined, "codex/other")).toBe(false);
+  expect(seen).toHaveLength(2);
+  const chat = await waitForChat();
+  r.stop(chat.id);
+  await r.idleFor(chat.id);
+});

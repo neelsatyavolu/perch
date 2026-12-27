@@ -54,7 +54,7 @@ test("clicking a disabled button says so instead of clicking nothing", async () 
 test("type explains a read-only field (a date picker) and a disabled one", async () => {
   const { tab, snap } = await open();
   const readOnly = await type(tab, snap.refs, refOf(snap, 'textbox "Departure"'), "2026-12-01");
-  expect(readOnly).toEqual({ ok: false, error: 'textbox "Departure" is read-only; click it to open its picker, then choose from what appears' });
+  expect(readOnly).toEqual({ ok: false, error: 'textbox "Departure" is read-only, so nothing was typed. Perch clicked it to open its picker: choose from what appears' });
   const disabled = await type(tab, snap.refs, refOf(snap, 'textbox "Locked"'), "x");
   expect(disabled.ok).toBe(false);
   expect(!disabled.ok && disabled.error).toMatch(/^textbox "Locked" is disabled; /);

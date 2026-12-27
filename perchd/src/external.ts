@@ -65,6 +65,11 @@ export function claudeArgs(opts: { model: string; mcpConfig: string; systemPromp
     "--mcp-config", opts.mcpConfig,
     "--strict-mcp-config",
     "--system-prompt", opts.systemPrompt,
+    // Only web search of its own tools, and none of the user's coding setup: their skills, agents,
+    // plugins and connectors put 55,000 tokens in front of every task.
+    "--tools", "WebSearch",
+    "--disable-slash-commands",
+    "--setting-sources", "",
     // The user's own hooks (stop hooks, audits) are for their coding sessions, not browser tasks.
     "--settings", JSON.stringify({ disableAllHooks: true }),
     // Web search answers quick lookups without opening a tab, as in Aside.
@@ -184,7 +189,7 @@ export async function runClaudeCode(opts: RunOptions): Promise<ExternalResult> {
   const server = mcpServer(opts, "claude-code", work);
   writeFileSync(mcpConfig, JSON.stringify({ mcpServers: { perch: server } }), { mode: 0o600 });
   const prompt = `${systemPrompt({ mode, now: new Date(), finish: "reply", webSearch: true })}\n\nYour tools are Perch's browser tools (mcp__perch__*), plus WebSearch for quick public lookups. Use the browser for the user's own sites, signed-in pages and anything you act on. When you finish, reply with the answer or the result in your final message, including the specific facts the task asks for.`;
-  const child = Bun.spawn([claudeBinary(), ...claudeArgs({ model: opts.model ?? "claude-sonnet-5-5", mcpConfig, systemPrompt: prompt, effort: opts.effort })], {
+  const child = Bun.spawn([claudeBinary(), ...claudeArgs({ model: opts.model ?? "claude-sonnet-5-6", mcpConfig, systemPrompt: prompt, effort: opts.effort })], {
     cwd: work,
     stdout: "pipe",
     stderr: "pipe",
@@ -285,6 +290,26 @@ export function otherCodexServers(config = join(homedir(), ".codex", "config.tom
   return [...new Set(names)].filter((n) => n !== "perch");
 }
 
+/**
+ * Codex features a browser task has no use for. The user's coding plugins and hooks alone added
+ * 13,000 tokens to every request and kept Codex running about 4 s after it had answered.
+ */
+const CODEX_EXTRAS = ["plugins", "hooks", "apps", "multi_agent", "image_generation", "goals", "tool_suggest", "skill_mcp_dependency_install", "view_image"];
+
+const featuresByBinary = new Map<string, string[]>();
+
+/** Which of CODEX_EXTRAS this Codex has: it refuses to start when told to turn off one it does not know. */
+export function codexExtras(binary = codexBinary()): string[] {
+  const known = featuresByBinary.get(binary);
+  if (known) return known;
+  const listed = Bun.spawnSync([binary, "features", "list"], { stdout: "pipe", stderr: "ignore", stdin: "ignore", timeout: 3000, env: subscriptionEnv() });
+  const names = new Set(listed.success ? listed.stdout.toString().split("\n").map((line) => line.split(/\s/)[0]) : []);
+  const found = CODEX_EXTRAS.filter((name) => names.has(name));
+  // A failed listing is not kept, so the next run asks again.
+  if (listed.success) featuresByBinary.set(binary, found);
+  return found;
+}
+
 /** Reasoning effort names Codex accepts; anything else is refused before it reaches a -c override. */
 const EFFORT = /^[a-z]+$/;
 
@@ -299,7 +324,7 @@ const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
  * runner and any plugin servers the user installed. So it runs read-only, and is not offered for
  * private chats (sidebar-runner.ts).
  */
-export function codexArgs(opts: { mcpArgs: string[]; model?: string; effort?: string; fast?: boolean; otherServers: string[]; command?: string; envNames?: string[] }): string[] {
+export function codexArgs(opts: { mcpArgs: string[]; model?: string; effort?: string; fast?: boolean; otherServers: string[]; extras?: readonly string[]; command?: string; envNames?: string[] }): string[] {
   if (opts.effort !== undefined && !EFFORT.test(opts.effort)) throw new Error(`unknown reasoning effort "${opts.effort}"`);
   const envNames = opts.envNames ?? [];
   for (const name of envNames) if (!ENV_NAME.test(name)) throw new Error(`bad environment name "${name}"`);
@@ -308,6 +333,10 @@ export function codexArgs(opts: { mcpArgs: string[]; model?: string; effort?: st
     // No session files under ~/.codex/sessions for a browser task.
     "--ephemeral",
     "--disable", "shell_tool", "--disable", "unified_exec",
+    ...(opts.extras ?? []).flatMap((name) => ["--disable", name]),
+    // The user's AGENTS.md and skill list are about coding, and with no shell it could not read a skill anyway.
+    "-c", "project_doc_max_bytes=0",
+    "-c", "skills.include_instructions=false",
     "-c", 'approval_policy="never"',
     "-c", `mcp_servers.perch.command=${JSON.stringify(opts.command ?? process.execPath)}`,
     "-c", `mcp_servers.perch.args=${JSON.stringify(opts.mcpArgs)}`,
@@ -333,7 +362,7 @@ export async function runCodex(opts: RunOptions): Promise<ExternalResult> {
   const mode = opts.mode ?? "guard";
   const server = mcpServer(opts, "codex", work);
   const prompt = `${systemPrompt({ mode, now: new Date(), finish: "reply", webSearch: true })}\n\nYour tools for this task are Perch's browser tools from the "perch" MCP server. Do not run shell commands or read files. Use web search for quick public lookups and the browser for the user's own sites, signed-in pages and anything you act on, then reply with the answer, including the specific facts the task asks for.\n\nTask:\n${opts.task}`;
-  const args = codexArgs({ mcpArgs: server.args, command: server.command, envNames: Object.keys(server.env), model: opts.model, effort: opts.effort, fast: opts.fast, otherServers: otherCodexServers() });
+  const args = codexArgs({ mcpArgs: server.args, command: server.command, envNames: Object.keys(server.env), model: opts.model, effort: opts.effort, fast: opts.fast, otherServers: otherCodexServers(), extras: codexExtras() });
   const child = Bun.spawn([codexBinary(), ...args], { cwd: work, stdout: "pipe", stderr: "pipe", stdin: Buffer.from(prompt), env: { ...subscriptionEnv(), ...server.env } });
   const stop = stopper(child, opts);
   // Read alongside stdout: an agent blocked writing to a full stderr pipe would never finish.
@@ -364,7 +393,8 @@ export async function runCodex(opts: RunOptions): Promise<ExternalResult> {
         events.push(event);
         opts.onEvent?.(event);
       }
-      if (line.type === "turn.completed") setTimeout(() => child.kill("SIGTERM"), 3000).unref();
+      // The answer is in. Codex would stay a few seconds more to tidy up, with the user waiting.
+      if (line.type === "turn.completed") child.kill("SIGTERM");
     }
   }
   const exitCode = await child.exited;

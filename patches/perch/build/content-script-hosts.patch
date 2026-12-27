@@ -1,0 +1,475 @@
+Perch: a content script for thousands of sites (an ad blocker's) no longer costs every renderer 9 MB and a parse of each pattern: its hosts are kept as one sorted string.
+diff --git a/extensions/common/BUILD.gn b/extensions/common/BUILD.gn
+index f07c5ae70c..14007dddbe 100644
+--- a/extensions/common/BUILD.gn
++++ b/extensions/common/BUILD.gn
+@@ -543,6 +543,8 @@ static_library("common") {
+     "permissions/usb_device_permission_data.cc",
+     "permissions/usb_device_permission_data.h",
+     "process_context_data.h",
++    "perch_host_list.cc",
++    "perch_host_list.h",
+     "stack_frame.cc",
+     "stack_frame.h",
+     "switches.cc",
+@@ -771,6 +773,7 @@ source_set("unit_tests") {
+     "permissions/manifest_permission_set_unittest.cc",
+     "permissions/socket_permission_unittest.cc",
+     "permissions/usb_device_permission_unittest.cc",
++    "perch_host_list_unittest.cc",
+     "stack_frame_unittest.cc",
+     "url_pattern_set_unittest.cc",
+     "url_pattern_unittest.cc",
+diff --git a/extensions/common/perch_host_list.cc b/extensions/common/perch_host_list.cc
+new file mode 100644
+index 0000000000..aa8d4dad92
+--- /dev/null
++++ b/extensions/common/perch_host_list.cc
+@@ -0,0 +1,120 @@
++// Copyright 2026 The Perch Authors
++// Use of this source code is governed by the MIT license in Perch's LICENSE file.
++
++#include "extensions/common/perch_host_list.h"
++
++#include <algorithm>
++
++#include "base/numerics/safe_conversions.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_util.h"
++#include "extensions/common/url_pattern.h"
++#include "url/gurl.h"
++
++namespace extensions {
++
++namespace {
++
++constexpr std::string_view kPrefix = "*://*.";
++constexpr std::string_view kSuffix = "/*";
++
++}  // namespace
++
++PerchHostList::PerchHostList() = default;
++PerchHostList::PerchHostList(const PerchHostList&) = default;
++PerchHostList& PerchHostList::operator=(const PerchHostList&) = default;
++PerchHostList::~PerchHostList() = default;
++
++// static
++std::optional<std::string_view> PerchHostList::HostOf(
++    std::string_view pattern) {
++  if (pattern.size() <= kPrefix.size() + kSuffix.size() ||
++      !pattern.starts_with(kPrefix) || !pattern.ends_with(kSuffix)) {
++    return std::nullopt;
++  }
++  const std::string_view host = pattern.substr(
++      kPrefix.size(), pattern.size() - kPrefix.size() - kSuffix.size());
++  if (!std::ranges::all_of(host, [](char c) {
++        return base::IsAsciiLower(c) || base::IsAsciiDigit(c) || c == '-' ||
++               c == '.';
++      })) {
++    return std::nullopt;
++  }
++  // A last label that starts with a letter: not an IP address, whose spelling
++  // can change, and no trailing dot.
++  const size_t dot = host.rfind('.');
++  const size_t last = dot == std::string_view::npos ? 0 : dot + 1;
++  if (last >= host.size() || !base::IsAsciiLower(host[last])) {
++    return std::nullopt;
++  }
++  return host;
++}
++
++void PerchHostList::Set(std::vector<std::string_view> hosts,
++                        int valid_schemes) {
++  std::ranges::sort(hosts);
++  const auto repeats = std::ranges::unique(hosts);
++  hosts.erase(repeats.begin(), repeats.end());
++
++  size_t length = 0;
++  for (std::string_view host : hosts) {
++    length += host.size();
++  }
++  hosts_.clear();
++  hosts_.reserve(length);
++  ends_.clear();
++  ends_.reserve(hosts.size());
++  for (std::string_view host : hosts) {
++    hosts_.append(host);
++    ends_.push_back(base::checked_cast<uint32_t>(hosts_.size()));
++  }
++  valid_schemes_ = valid_schemes;
++}
++
++bool PerchHostList::MatchesURL(const GURL& url) const {
++  if (empty() || !url.is_valid()) {
++    return false;
++  }
++  // As URLPattern::MatchesURL: a filesystem: URL is matched by the one inside.
++  const GURL& page = url.inner_url() ? *url.inner_url() : url;
++  std::string_view host =
++      base::TrimString(page.host(), ".", base::TRIM_TRAILING);
++  // The host and each of its parent domains.
++  while (!host.empty()) {
++    if (Contains(host)) {
++      URLPattern pattern(valid_schemes_);
++      if (pattern.Parse(base::StrCat({kPrefix, host, kSuffix})) ==
++              URLPattern::ParseResult::kSuccess &&
++          pattern.MatchesURL(url)) {
++        return true;
++      }
++    }
++    const size_t dot = host.find('.');
++    if (dot == std::string_view::npos) {
++      break;
++    }
++    host.remove_prefix(dot + 1);
++  }
++  return false;
++}
++
++std::string_view PerchHostList::at(size_t index) const {
++  const size_t start = index ? ends_[index - 1] : 0;
++  return std::string_view(hosts_).substr(start, ends_[index] - start);
++}
++
++bool PerchHostList::Contains(std::string_view host) const {
++  size_t low = 0;
++  size_t high = ends_.size();
++  while (low < high) {
++    const size_t middle = low + (high - low) / 2;
++    if (at(middle) < host) {
++      low = middle + 1;
++    } else {
++      high = middle;
++    }
++  }
++  return low < ends_.size() && at(low) == host;
++}
++
++}  // namespace extensions
+diff --git a/extensions/common/perch_host_list.h b/extensions/common/perch_host_list.h
+new file mode 100644
+index 0000000000..5f2ba776a5
+--- /dev/null
++++ b/extensions/common/perch_host_list.h
+@@ -0,0 +1,55 @@
++// Copyright 2026 The Perch Authors
++// Use of this source code is governed by the MIT license in Perch's LICENSE file.
++
++#ifndef EXTENSIONS_COMMON_PERCH_HOST_LIST_H_
++#define EXTENSIONS_COMMON_PERCH_HOST_LIST_H_
++
++#include <stdint.h>
++
++#include <optional>
++#include <string>
++#include <string_view>
++#include <vector>
++
++class GURL;
++
++namespace extensions {
++
++// The "*://*.example.com/*" patterns of a content script that lists thousands
++// of sites, as an ad blocker's do. Every renderer gets every content script's
++// patterns, and as URLPatterns 27,000 of them take 9 MB in each one, are parsed
++// when it starts and are tried one by one for each frame. Here they are sorted
++// host names in one string. URLPattern still decides each match: the list only
++// finds the patterns that could.
++class PerchHostList {
++ public:
++  PerchHostList();
++  PerchHostList(const PerchHostList&);
++  PerchHostList& operator=(const PerchHostList&);
++  ~PerchHostList();
++
++  // The host of a "*://*.host/*" pattern this list can hold: plain lowercase
++  // names only, which URLPattern leaves as they are. Anything else stays a
++  // URLPattern.
++  static std::optional<std::string_view> HostOf(std::string_view pattern);
++
++  // Replaces the list. `hosts` are results of HostOf().
++  void Set(std::vector<std::string_view> hosts, int valid_schemes);
++
++  bool empty() const { return ends_.empty(); }
++  size_t size() const { return ends_.size(); }
++  bool MatchesURL(const GURL& url) const;
++
++ private:
++  std::string_view at(size_t index) const;
++  bool Contains(std::string_view host) const;
++
++  // The hosts one after another, sorted, and where each one ends.
++  std::string hosts_;
++  std::vector<uint32_t> ends_;
++  int valid_schemes_ = 0;
++};
++
++}  // namespace extensions
++
++#endif  // EXTENSIONS_COMMON_PERCH_HOST_LIST_H_
+diff --git a/extensions/common/perch_host_list_unittest.cc b/extensions/common/perch_host_list_unittest.cc
+new file mode 100644
+index 0000000000..113d0cc085
+--- /dev/null
++++ b/extensions/common/perch_host_list_unittest.cc
+@@ -0,0 +1,108 @@
++// Copyright 2026 The Perch Authors
++// Use of this source code is governed by the MIT license in Perch's LICENSE file.
++
++#include "extensions/common/perch_host_list.h"
++
++#include <memory>
++#include <string>
++#include <vector>
++
++#include "base/pickle.h"
++#include "base/strings/strcat.h"
++#include "base/strings/string_number_conversions.h"
++#include "extensions/common/url_pattern.h"
++#include "extensions/common/url_pattern_set.h"
++#include "extensions/common/user_script.h"
++#include "testing/gtest/include/gtest/gtest.h"
++#include "url/gurl.h"
++
++namespace extensions {
++namespace {
++
++constexpr int kSchemes = URLPattern::SCHEME_HTTP | URLPattern::SCHEME_HTTPS;
++
++TEST(PerchHostListTest, TakesOnlyPlainHostPatterns) {
++  EXPECT_EQ("example.com", PerchHostList::HostOf("*://*.example.com/*"));
++  EXPECT_EQ("a-1.co.uk", PerchHostList::HostOf("*://*.a-1.co.uk/*"));
++  for (const char* other :
++       {"*://*/*", "<all_urls>", "*://example.com/*", "https://*.example.com/*",
++        "*://*.example.com/a*", "*://*.example.com:80/*", "*://*.Example.com/*",
++        "*://*.example.com./*", "*://*.1.2.3.4/*", "*://*.0x7f/*",
++        "*://*.b\xC3\xBC.de/*", "*://*./*", "*://*.*/*", ""}) {
++    EXPECT_FALSE(PerchHostList::HostOf(other)) << other;
++  }
++}
++
++// The list has to agree with the URLPatterns it stands for on every URL.
++TEST(PerchHostListTest, MatchesWhatTheUrlPatternsMatch) {
++  const std::vector<std::string_view> hosts = {
++      "example.com", "ample.com", "m.video.example", "localhost", "zz.example",
++      "example.com"};
++  PerchHostList list;
++  list.Set(hosts, kSchemes);
++  EXPECT_EQ(5u, list.size());
++
++  URLPatternSet patterns;
++  for (std::string_view host : hosts) {
++    patterns.AddPattern(URLPattern(kSchemes, base::StrCat({"*://*.", host, "/*"})));
++  }
++  for (const char* url :
++       {"https://example.com/", "http://www.example.com/a?b#c",
++        "https://a.b.example.com:8443/", "https://example.com./",
++        "https://notexample.com/", "https://sample.com/", "https://ample.com/",
++        "https://example.com.evil.test/", "https://video.example/",
++        "https://m.video.example/", "https://x.m.video.example/",
++        "http://localhost:3000/", "ftp://example.com/", "file:///example.com",
++        "chrome://example.com/", "about:blank", "data:text/html,example.com",
++        "ws://example.com/", "http://127.0.0.1/", "http://[::1]/",
++        "filesystem:https://example.com/temporary/x",
++        "filesystem:https://other.test/temporary/x",
++        "blob:https://example.com/1234", "https://com/", "not a url", ""}) {
++    EXPECT_EQ(patterns.MatchesURL(GURL(url)), list.MatchesURL(GURL(url))) << url;
++  }
++}
++
++TEST(PerchHostListTest, AnEmptyListMatchesNothing) {
++  EXPECT_FALSE(PerchHostList().MatchesURL(GURL("https://example.com/")));
++}
++
++// A script with many sites reaches the renderer matching the same pages.
++TEST(PerchHostListTest, AScriptWithManySitesMatchesTheSamePagesInTheRenderer) {
++  UserScript sent;
++  sent.set_id("_dc_ads");
++  sent.set_match_all_frames(true);
++  for (int i = 0; i < 1000; ++i) {
++    sent.add_url_pattern(URLPattern(
++        kSchemes, base::StrCat({"*://*.site", base::NumberToString(i), ".example/*"})));
++    sent.add_exclude_url_pattern(URLPattern(
++        kSchemes,
++        base::StrCat({"*://*.off.site", base::NumberToString(i), ".example/*"})));
++  }
++  sent.add_url_pattern(URLPattern(kSchemes, "https://exact.example/only/*"));
++
++  base::Pickle pickle;
++  sent.Pickle(&pickle);
++  base::PickleIterator iter(pickle);
++  UserScript received;
++  received.Unpickle(&iter);
++
++  // Only the pattern the list can't hold is kept as a URLPattern.
++  EXPECT_EQ(1u, received.url_patterns().size());
++  EXPECT_EQ(0u, received.exclude_url_patterns().size());
++  for (const char* url :
++       {"https://site0.example/", "http://www.site999.example/x",
++        "https://site1000.example/", "https://off.site5.example/",
++        "https://a.off.site5.example/", "https://exact.example/only/1",
++        "https://exact.example/", "https://other.test/", "about:blank"}) {
++    EXPECT_EQ(sent.MatchesURL(GURL(url)), received.MatchesURL(GURL(url))) << url;
++  }
++  EXPECT_TRUE(received.MatchesURL(GURL("http://www.site999.example/x")));
++  EXPECT_FALSE(received.MatchesURL(GURL("https://off.site5.example/")));
++
++  std::unique_ptr<UserScript> copy = UserScript::CopyMetadataFrom(received);
++  EXPECT_TRUE(copy->MatchesURL(GURL("https://site3.example/")));
++  EXPECT_FALSE(copy->MatchesURL(GURL("https://off.site3.example/")));
++}
++
++}  // namespace
++}  // namespace extensions
+diff --git a/extensions/common/user_script.cc b/extensions/common/user_script.cc
+index 672b6fe2fd..3b0fa62b23 100644
+--- a/extensions/common/user_script.cc
++++ b/extensions/common/user_script.cc
+@@ -8,7 +8,10 @@
+ #include <stdint.h>
+ 
+ #include <memory>
++#include <optional>
++#include <string_view>
+ #include <utility>
++#include <vector>
+ 
+ #include "base/atomic_sequence_num.h"
+ #include "base/command_line.h"
+@@ -27,6 +30,10 @@ namespace {
+ // The length of all internally appended prefixes for a UserScript's ID.
+ const size_t kIDPrefixLength = 4;
+ 
++// Perch: a script with this many match patterns keeps its hosts in a
++// PerchHostList.
++constexpr uint32_t kManyPatterns = 64;
++
+ // This cannot be a plain int or int64_t because we need to generate unique IDs
+ // from multiple threads.
+ base::AtomicSequenceNumber g_user_script_id_generator;
+@@ -169,6 +176,8 @@ std::unique_ptr<UserScript> UserScript::CopyMetadataFrom(
+   script->exclude_globs_ = other.exclude_globs_;
+   script->url_set_ = other.url_set_.Clone();
+   script->exclude_url_set_ = other.exclude_url_set_.Clone();
++  script->hosts_ = other.hosts_;
++  script->exclude_hosts_ = other.exclude_hosts_;
+ 
+   // Note: Content is not copied.
+   for (const std::unique_ptr<Content>& file : other.js_scripts()) {
+@@ -213,7 +222,7 @@ UserScript::Source UserScript::GetSource() const {
+ }
+ 
+ bool UserScript::MatchesURL(const GURL& url) const {
+-  if (!exclude_url_set_.is_empty() && exclude_url_set_.MatchesURL(url)) {
++  if (exclude_hosts_.MatchesURL(url) || exclude_url_set_.MatchesURL(url)) {
+     return false;
+   }
+ 
+@@ -223,11 +232,13 @@ bool UserScript::MatchesURL(const GURL& url) const {
+ 
+   // User scripts need to match url patterns OR include globs, if present.
+   if (GetSource() == UserScript::Source::kDynamicUserScript) {
+-    return (url_set_.MatchesURL(url) || UrlMatchesGlobs(&globs_, url));
++    return (hosts_.MatchesURL(url) || url_set_.MatchesURL(url) ||
++            UrlMatchesGlobs(&globs_, url));
+   }
+ 
+   // Other scripts need to match url patterns AND include globs, if present.
+-  return (url_set_.is_empty() || url_set_.MatchesURL(url)) &&
++  return ((url_set_.is_empty() && hosts_.empty()) || hosts_.MatchesURL(url) ||
++          url_set_.MatchesURL(url)) &&
+          (globs_.empty() || UrlMatchesGlobs(&globs_, url));
+ }
+ 
+@@ -349,8 +360,8 @@ void UserScript::Unpickle(base::PickleIterator* iter) {
+ 
+   UnpickleGlobs(iter, &globs_);
+   UnpickleGlobs(iter, &exclude_globs_);
+-  UnpickleURLPatternSet(iter, &url_set_);
+-  UnpickleURLPatternSet(iter, &exclude_url_set_);
++  UnpickleURLPatternSet(iter, &url_set_, &hosts_);
++  UnpickleURLPatternSet(iter, &exclude_url_set_, &exclude_hosts_);
+   UnpickleScripts(iter, &js_scripts_);
+   UnpickleScripts(iter, &css_scripts_);
+ }
+@@ -377,27 +388,42 @@ void UserScript::UnpickleHostID(base::PickleIterator* iter,
+ }
+ 
+ void UserScript::UnpickleURLPatternSet(base::PickleIterator* iter,
+-                                       URLPatternSet* pattern_list) {
++                                       URLPatternSet* pattern_list,
++                                       PerchHostList* hosts) {
+   uint32_t num_patterns = 0;
+   CHECK(iter->ReadUInt32(&num_patterns));
+ 
+   pattern_list->ClearPatterns();
++  // Perch: see PerchHostList. Scripts for a few sites stay as they were.
++  const bool many = num_patterns >= kManyPatterns;
++  std::vector<std::string_view> names;
++  int name_schemes = 0;
+   for (uint32_t i = 0; i < num_patterns; ++i) {
+     int valid_schemes;
+     CHECK(iter->ReadInt(&valid_schemes));
+ 
+-    std::string pattern_str;
+-    CHECK(iter->ReadString(&pattern_str));
++    std::string_view pattern_str;
++    CHECK(iter->ReadStringPiece(&pattern_str));
++
++    if (many && (names.empty() || valid_schemes == name_schemes)) {
++      if (std::optional<std::string_view> host =
++              PerchHostList::HostOf(pattern_str)) {
++        names.push_back(*host);
++        name_schemes = valid_schemes;
++        continue;
++      }
++    }
+ 
+     URLPattern pattern(kValidUserScriptSchemes);
+     URLPattern::ParseResult result = pattern.Parse(pattern_str);
+     CHECK(URLPattern::ParseResult::kSuccess == result)
+         << URLPattern::GetParseResultString(result) << " "
+-        << pattern_str.c_str();
++        << pattern_str;
+ 
+     pattern.SetValidSchemes(valid_schemes);
+     pattern_list->AddPattern(pattern);
+   }
++  hosts->Set(std::move(names), name_schemes);
+ }
+ 
+ void UserScript::UnpickleScripts(base::PickleIterator* iter,
+diff --git a/extensions/common/user_script.h b/extensions/common/user_script.h
+index 4288be1882..403c3ba33b 100644
+--- a/extensions/common/user_script.h
++++ b/extensions/common/user_script.h
+@@ -16,6 +16,7 @@
+ #include "extensions/common/mojom/host_id.mojom.h"
+ #include "extensions/common/mojom/match_origin_as_fallback.mojom-shared.h"
+ #include "extensions/common/mojom/run_location.mojom-shared.h"
++#include "extensions/common/perch_host_list.h"
+ #include "extensions/common/url_pattern.h"
+ #include "extensions/common/url_pattern_set.h"
+ #include "url/gurl.h"
+@@ -310,7 +311,8 @@ class UserScript {
+                      std::vector<std::string>* globs);
+   void UnpickleHostID(base::PickleIterator* iter, mojom::HostID* host_id);
+   void UnpickleURLPatternSet(base::PickleIterator* iter,
+-                             URLPatternSet* pattern_list);
++                             URLPatternSet* pattern_list,
++                             PerchHostList* hosts);
+   void UnpickleScripts(base::PickleIterator* iter, ContentList* scripts);
+ 
+   // The location to run the script inside the document.
+@@ -340,6 +342,11 @@ class UserScript {
+   URLPatternSet url_set_;
+   URLPatternSet exclude_url_set_;
+ 
++  // Perch: in a renderer, the "*://*.host/*" patterns of a script with many
++  // sites, instead of in the sets above.
++  PerchHostList hosts_;
++  PerchHostList exclude_hosts_;
++
+   // List of js scripts defined in content_scripts
+   ContentList js_scripts_;
+ 

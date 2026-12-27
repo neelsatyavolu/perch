@@ -1,0 +1,114 @@
+Perch: Memory Saver's timeout covers every tab, however often it is visited, and a tab that was playing sound or in use by an agent when its time came is tried again.
+diff --git a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+index 35de40835e..c1aa3873eb 100644
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.cc
+@@ -6,6 +6,7 @@
+ 
+ #include "base/feature_list.h"
+ #include "base/notreached.h"
++#include "chrome/browser/performance_manager/policies/discard_eligibility_policy.h"
+ #include "chrome/browser/performance_manager/policies/page_discarding_helper.h"
+ #include "components/performance_manager/public/decorators/tab_page_decorator.h"
+ #include "components/performance_manager/public/features.h"
+@@ -158,7 +159,10 @@ void MemorySaverModePolicy::StartDiscardTimerIfEnabled(
+     TabRevisitTracker::StateBundle state =
+         revisit_tracker->GetStateForTabHandle(tab_handle);
+ 
+-    if (state.num_revisits > GetMaxNumRevisitsForCurrentMode()) {
++    // Perch: with a timeout from Perch's settings, every tab sleeps after it. The
++    // limit kept the tabs people return to most awake for good.
++    if (!perch_time_before_discard_ &&
++        state.num_revisits > GetMaxNumRevisitsForCurrentMode()) {
+       // Don't start the discard timer if the tab has been revisited more times
+       // than the max allowable for the current mode. It's impossible for
+       // `num_revisits` to decrease. This condition is only checked here (not in
+@@ -208,6 +212,10 @@ void MemorySaverModePolicy::DiscardPageTimerCallback(
+   if (elapsed_not_suspended < requested_time_before_discard) {
+     StartDiscardTimerIfEnabled(
+         tab_handle, requested_time_before_discard - elapsed_not_suspended);
++  } else if (perch_time_before_discard_ && IsProtected(tab_handle)) {
++    // Perch: playing sound, in use by an agent and so on. Look again later: this
++    // was the only try until the tab was next visited, so it stayed awake.
++    StartDiscardTimerIfEnabled(tab_handle, *perch_time_before_discard_);
+   } else {
+     GetOwningGraph()
+         ->GetRegisteredObjectAs<PageDiscardingHelper>()
+@@ -217,6 +225,17 @@ void MemorySaverModePolicy::DiscardPageTimerCallback(
+   }
+ }
+ 
++bool MemorySaverModePolicy::IsProtected(
++    const TabPageDecorator::TabHandle* tab_handle) const {
++  auto* eligibility =
++      GetOwningGraph()->GetRegisteredObjectAs<DiscardEligibilityPolicy>();
++  return eligibility &&
++         eligibility->CanDiscard(
++             tab_handle->page_node(),
++             DiscardEligibilityPolicy::DiscardReason::PROACTIVE) ==
++             CanDiscardResult::kProtected;
++}
++
+ void MemorySaverModePolicy::SetPerchTimeBeforeDiscard(base::TimeDelta time) {
+   if (perch_time_before_discard_ == time) {
+     return;
+diff --git a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.h b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.h
+index 602bf44aa8..653f17226e 100644
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy.h
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy.h
+@@ -63,6 +63,9 @@ class MemorySaverModePolicy : public GraphOwned,
+                                 base::LiveTicks posted_at,
+                                 base::TimeDelta requested_time_before_discard);
+ 
++  // Perch: whether something keeps the tab awake for now.
++  bool IsProtected(const TabPageDecorator::TabHandle* tab_handle) const;
++
+   base::TimeDelta GetTimeBeforeDiscardForCurrentMode() const;
+   int GetMaxNumRevisitsForCurrentMode() const;
+ 
+diff --git a/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc b/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
+index d52cc63ea3..0a548784fa 100644
+--- a/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
++++ b/chrome/browser/performance_manager/policies/memory_saver_mode_policy_unittest.cc
+@@ -344,6 +344,41 @@ TEST_F(MemorySaverModeTest, DontDiscardIfAboveMaxNumRevisits) {
+   ::testing::Mock::VerifyAndClearExpectations(discarder());
+ }
+ 
++// Perch: its timeout applies however often the tab was visited.
++TEST_F(MemorySaverModeTest, PerchTimeoutIgnoresRevisits) {
++  page_node()->SetIsVisible(true);
++  policy()->OnMemorySaverModeChanged(true);
++  policy()->SetPerchTimeBeforeDiscard(base::Minutes(30));
++
++  TabRevisitTracker::StateBundle state;
++  state.num_revisits = 100;
++  tab_revisit_tracker()->SetStateBundle(
++      TabPageDecorator::FromPageNode(page_node()), state);
++  page_node()->SetIsVisible(false);
++
++  EXPECT_CALL(*discarder(), DiscardPageNodeImpl(page_node()))
++      .WillOnce(::testing::Return(true));
++  task_env().FastForwardBy(base::Minutes(30));
++  ::testing::Mock::VerifyAndClearExpectations(discarder());
++}
++
++// Perch: a tab that can't sleep when its time comes is tried again.
++TEST_F(MemorySaverModeTest, PerchTimeoutTriesAProtectedTabAgain) {
++  page_node()->SetIsVisible(true);
++  policy()->OnMemorySaverModeChanged(true);
++  policy()->SetPerchTimeBeforeDiscard(base::Minutes(30));
++  page_node()->SetIsVisible(false);
++  page_node()->SetIsAudible(true);
++  task_env().FastForwardBy(base::Minutes(30));
++  ::testing::Mock::VerifyAndClearExpectations(discarder());
++
++  page_node()->SetIsAudible(false);
++  EXPECT_CALL(*discarder(), DiscardPageNodeImpl(page_node()))
++      .WillOnce(::testing::Return(true));
++  task_env().FastForwardBy(base::Minutes(30));
++  ::testing::Mock::VerifyAndClearExpectations(discarder());
++}
++
+ namespace {
+ 
+ constexpr base::MemoryConsumerTraits kStatefulTraits(

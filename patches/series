@@ -144,3 +144,9 @@ perch/shell/bubble-glass-fills.patch
 perch/agent/native-task-notifications.patch
 perch/agent/agent-window-hidden.patch
 perch/shell/dock-icon-downloads.patch
+perch/shell/memory-saver-every-tab.patch
+perch/build/content-script-hosts.patch
+perch/agent/accessibility-far-nodes.patch
+perch/agent/hidden-pages-close.patch
+perch/build/dangling-pointer-reports.patch
+perch/build/extension-cleanup-daily.patch

@@ -34,6 +34,11 @@
 #include "base/strings/utf_string_conversions.h"
 #include "extensions/browser/api/declarative_net_request/install_index_helper.h"
 #include "extensions/browser/api/declarative_net_request/prefs_helper.h"
+#include "extensions/browser/disable_reason.h"
+#include "extensions/browser/extension_registrar.h"
+#include "extensions/browser/extension_registry.h"
+#include "extensions/browser/extension_system.h"
+#include "extensions/browser/management_policy.h"
 #include "extensions/browser/ruleset_parse_result.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/mojom/manifest.mojom-shared.h"
@@ -45,6 +50,16 @@
 namespace perch {
 
 namespace {
+
+// The most used ad blockers in the Chrome Web Store.
+constexpr const char* kOtherAdBlockers[] = {
+    "gighmmpiobklfepjocnamgkkbiglidom",  // AdBlock
+    "cfhdojbkjhnklbpkdaibdccddilifddb",  // Adblock Plus
+    "bgnkhhnnamicmpeenaelnjfhikgbkllg",  // AdGuard AdBlocker
+    "cjpalhdlnbpafiamejdnhcphjbkeiagm",  // uBlock Origin
+    "ddkjiahejlhfcafbddmgiahcphecmpfh",  // uBlock Origin Lite
+    "mlomiejdfkolichcflejclcbmpeaniij",  // Ghostery
+};
 
 struct BuiltIn {
   const char* name;
@@ -342,6 +357,33 @@ bool SetBuiltInExtensionEnabled(Profile* profile,
         return false;
       }
       profile->GetPrefs()->SetBoolean(builtin.pref, enabled);
+      return true;
+    }
+  }
+  return false;
+}
+
+std::vector<AdBlockerExtension> ListOtherAdBlockers(Profile* profile) {
+  std::vector<AdBlockerExtension> found;
+  const extensions::ManagementPolicy* policy =
+      extensions::ExtensionSystem::Get(profile)->management_policy();
+  for (const char* id : kOtherAdBlockers) {
+    const extensions::Extension* extension =
+        extensions::ExtensionRegistry::Get(profile)
+            ->enabled_extensions()
+            .GetByID(id);
+    if (extension && policy->UserMayModifySettings(extension, nullptr)) {
+      found.push_back({extension->id(), extension->short_name()});
+    }
+  }
+  return found;
+}
+
+bool TurnOffAdBlocker(Profile* profile, std::string_view id) {
+  for (const AdBlockerExtension& blocker : ListOtherAdBlockers(profile)) {
+    if (blocker.id == id) {
+      extensions::ExtensionRegistrar::Get(profile)->DisableExtension(
+          blocker.id, {extensions::disable_reason::DISABLE_USER_ACTION});
       return true;
     }
   }

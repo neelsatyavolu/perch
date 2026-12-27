@@ -1,0 +1,29 @@
+Perch: old versions of updated extensions are deleted once a day, not only at the next launch.
+diff --git a/chrome/browser/extensions/extension_garbage_collector.cc b/chrome/browser/extensions/extension_garbage_collector.cc
+index 615cb3cf13..d8c18acb3a 100644
+--- a/chrome/browser/extensions/extension_garbage_collector.cc
++++ b/chrome/browser/extensions/extension_garbage_collector.cc
+@@ -56,6 +56,10 @@ constexpr base::TimeDelta kGarbageCollectRetryDelay = base::Seconds(30);
+ // garbage collected.
+ constexpr base::TimeDelta kGarbageCollectStartupDelay = base::Seconds(30);
+ 
++// Perch: collect again this often. Ad blockers ship new filter lists daily, and
++// each update leaves a whole copy behind until the browser restarts.
++constexpr base::TimeDelta kGarbageCollectInterval = base::Days(1);
++
+ using ExtensionPathsMultimap = std::multimap<ExtensionId, base::FilePath>;
+ 
+ void CheckExtensionDirectory(const base::FilePath& path,
+@@ -234,6 +238,12 @@ void ExtensionGarbageCollector::GarbageCollectExtensions() {
+     return;
+   }
+ 
++  base::SingleThreadTaskRunner::GetCurrentDefault()->PostDelayedTask(
++      FROM_HERE,
++      base::BindOnce(&ExtensionGarbageCollector::GarbageCollectExtensions,
++                     weak_factory_.GetWeakPtr()),
++      kGarbageCollectInterval);
++
+   // TODO(crbug.com/40875193): Since the GC recursively deletes, insert a check
+   // so that we can't attempt to delete outside the profile directory. The
+   // problem is that in extension_garbage_collector_unittest.cc the directory

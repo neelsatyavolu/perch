@@ -12,6 +12,7 @@
 #include "base/auto_reset.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/observer_list.h"
 #include "base/task/sequenced_task_runner.h"
@@ -76,13 +77,18 @@ class AgentWindow : public TabStripModelObserver {
   }
   // The last tab closed or moved out: Chromium closes the window.
   void TabStripEmpty() override { Forget(); }
-  void OnTabStripModelDestroyed(TabStripModel* model) override { Forget(); }
+  void OnTabStripModelDestroyed(TabStripModel* model) override {
+    Forget();
+    // The window goes next, before the task Forget posts runs.
+    browser_ = nullptr;
+  }
 
  private:
   void Forget();
 
   raw_ptr<BrowserWindowInterface> browser_;
   bool gone_ = false;
+  base::WeakPtrFactory<AgentWindow> weak_factory_{this};
 };
 
 std::map<Profile*, std::unique_ptr<AgentWindow>>& Windows() {
@@ -96,16 +102,19 @@ void AgentWindow::Forget() {
     return;
   }
   gone_ = true;
-  // Dropped after the tab strip's own notification has finished.
+  // Dropped after the tab strip's own notification has finished. By then a new
+  // agent window may have taken this one's place.
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, base::BindOnce(
-                     [](AgentWindow* window) {
-                       std::erase_if(Windows(), [window](const auto& entry) {
-                         return entry.second.get() == window;
-                       });
+                     [](base::WeakPtr<AgentWindow> window) {
+                       if (window) {
+                         std::erase_if(Windows(), [&window](const auto& entry) {
+                           return entry.second.get() == window.get();
+                         });
+                       }
                        Notify();
                      },
-                     this));
+                     weak_factory_.GetWeakPtr()));
 }
 
 BrowserWindowInterface* AgentWindowFor(Profile* profile, bool create) {
@@ -169,19 +178,22 @@ class LoanWatcher : public TabStripModelObserver {
     base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
         FROM_HERE, base::BindOnce(
                        [](base::WeakPtr<tabs::TabInterface> tab,
-                          BrowserWindowInterface* from) {
-                         if (tab && tab->GetBrowserWindowInterface() == from &&
+                          base::WeakPtr<LoanWatcher> watcher) {
+                         if (tab && watcher &&
+                             tab->GetBrowserWindowInterface() ==
+                                 watcher->browser_ &&
                              !tab->IsActivated()) {
                            MoveToAgentWindow(tab.get());
                          }
                        },
-                       tab, browser_.get()));
+                       tab, weak_factory_.GetWeakPtr()));
   }
   void OnTabStripModelDestroyed(TabStripModel* model) override;
 
  private:
   raw_ptr<BrowserWindowInterface> browser_;
   std::vector<base::WeakPtr<tabs::TabInterface>> loaned_;
+  base::WeakPtrFactory<LoanWatcher> weak_factory_{this};
 };
 
 std::map<BrowserWindowInterface*, std::unique_ptr<LoanWatcher>>& Loans() {
@@ -193,11 +205,15 @@ std::map<BrowserWindowInterface*, std::unique_ptr<LoanWatcher>>& Loans() {
 
 void LoanWatcher::OnTabStripModelDestroyed(TabStripModel* model) {
   model->RemoveObserver(this);
-  BrowserWindowInterface* browser = browser_;
-  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
-      FROM_HERE,
-      base::BindOnce([](BrowserWindowInterface* browser) { Loans().erase(browser); },
-                     browser));
+  // Out of the list now, while the window it is listed under still exists: a
+  // task holding the window's pointer would find it gone, which ends the
+  // browser. The watcher itself goes once the tab strip has finished with it.
+  auto it = Loans().find(browser_);
+  browser_ = nullptr;
+  std::unique_ptr<LoanWatcher> self = std::move(it->second);
+  Loans().erase(it);
+  base::SequencedTaskRunner::GetCurrentDefault()->DeleteSoon(FROM_HERE,
+                                                             std::move(self));
 }
 
 }  // namespace

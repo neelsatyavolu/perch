@@ -154,7 +154,7 @@ Reply GetInfo() {
         "applyBookmarkChanges", "getHistory", "addHistory", "getOpenTabs",
         "getExtensionTabId", "applyImportBundle", "listLogins", "fillLogin",
         "listCards", "fillCard", "perch-artifact", "getTabs", "tabEvents",
-        "agentTabs", "adoptAgentTab", "showAgentTab"}) {
+        "agentTabs", "adoptAgentTab", "showAgentTab", "farNodes"}) {
     features.Append(feature);
   }
   result.Set("features", std::move(features));

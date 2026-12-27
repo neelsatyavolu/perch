@@ -138,9 +138,14 @@ def write_manifest(folder: Path, b: Bundled) -> None:
     manifest = json.loads(path.read_text())
     manifest.pop("update_url", None)
     # The browser replaces a user's copy of a built-in extension only when its manifest.json
-    # changes (perch_component_extensions.cc), and Perch's own stays at one version between
-    # releases, so the manifest carries a hash of everything else in the extension.
-    manifest["perch_contents"] = contents_hash(folder)
+    # changes (perch_component_extensions.cc), so the manifest carries a hash of everything else.
+    contents = contents_hash(folder)
+    manifest["perch_contents"] = contents
+    if b.source and "version" in manifest:
+        # Chromium starts a new service worker only when the version changes, and Perch's own
+        # extension stays at one version in the source: without this, profiles keep the worker they
+        # first ran. Any difference will do; Chromium allows four numbers up to 65535.
+        manifest["version"] = ".".join([*manifest["version"].split(".")[:2], str(int(contents[:4], 16)), str(int(contents[4:8], 16))])
     manifest.update(b.manifest)
     manifest["key"] = b.key
     if b.disable_rulesets:

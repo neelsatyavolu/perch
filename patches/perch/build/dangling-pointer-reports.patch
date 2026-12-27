@@ -1,0 +1,17 @@
+Perch: a task holding a pointer to something already gone is reported instead of ending the whole browser, as in Chromium's own trial config.
+diff --git a/base/allocator/partition_alloc_features.cc b/base/allocator/partition_alloc_features.cc
+index dd065a5535..4f687c0b23 100644
+--- a/base/allocator/partition_alloc_features.cc
++++ b/base/allocator/partition_alloc_features.cc
+@@ -44,7 +44,10 @@ constinit const FeatureParam<UnretainedDanglingPtrMode>
+     kUnretainedDanglingPtrModeParam = {
+         &kPartitionAllocUnretainedDanglingPtr,
+         "mode",
+-        UnretainedDanglingPtrMode::kCrash,
++        // Perch: report and carry on, as Chromium's trial config does. Perch has
++        // no field trials, and "crash" ended the whole browser over a pointer
++        // that was only compared, never read.
++        UnretainedDanglingPtrMode::kDumpWithoutCrashing,
+         &kUnretainedDanglingPtrModeOption,
+ };
+ 

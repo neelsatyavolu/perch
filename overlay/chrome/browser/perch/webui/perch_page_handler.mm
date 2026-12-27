@@ -156,6 +156,15 @@ base::ListValue BuiltIns(Profile* profile) {
   return list;
 }
 
+base::ListValue OtherAdBlockers(Profile* profile) {
+  base::ListValue list;
+  for (const AdBlockerExtension& blocker : ListOtherAdBlockers(profile)) {
+    list.Append(
+        base::DictValue().Set("id", blocker.id).Set("name", blocker.name));
+  }
+  return list;
+}
+
 }  // namespace
 
 PerchPageHandler::PerchPageHandler() = default;
@@ -606,6 +615,15 @@ void PerchPageHandler::Dispatch(const std::string& method,
       return;
     }
     Resolve(std::move(id), base::Value(BuiltIns(profile())));
+  } else if (method == "listOtherAdBlockers") {
+    Resolve(std::move(id), base::Value(OtherAdBlockers(profile())));
+  } else if (method == "turnOffAdBlocker") {
+    const std::string* blocker = arg0 ? arg0->GetIfString() : nullptr;
+    if (!blocker || !TurnOffAdBlocker(profile(), *blocker)) {
+      Reject(std::move(id), "invalid", "That extension is already off");
+      return;
+    }
+    Resolve(std::move(id), base::Value(OtherAdBlockers(profile())));
   } else if (method == "getMemorySaver") {
     Resolve(std::move(id), base::Value(GetMemorySaverSettings(profile())));
   } else if (method == "setMemorySaver" || method == "addSleepRule") {
@@ -898,6 +916,12 @@ void PerchPageHandler::Dispatch(const std::string& method,
   } else if (method == "restoreFromRecoveryKey") {
     RestoreFromRecoveryKey(std::move(id), arg0);
   } else if (method == "listTabMemory") {
+    Resolve(std::move(id), base::Value(ListTabMemory(profile())));
+  } else if (method == "sleepTab") {
+    if (!arg0 || !arg0->is_int() || !SleepTab(profile(), arg0->GetInt())) {
+      Reject(std::move(id), "awake", "That tab can't sleep right now");
+      return;
+    }
     Resolve(std::move(id), base::Value(ListTabMemory(profile())));
   } else {
     Reject(std::move(id), "unavailable",

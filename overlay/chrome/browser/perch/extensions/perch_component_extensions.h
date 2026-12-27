@@ -39,6 +39,20 @@ bool SetBuiltInExtensionEnabled(Profile* profile,
                                 std::string_view name,
                                 bool enabled);
 
+struct AdBlockerExtension {
+  std::string id;
+  std::string name;
+};
+
+// Well-known ad blockers from the Web Store that are on beside Perch's own
+// and that the user may turn off. Each runs in every tab and does what Perch
+// already does, for a good deal of memory.
+std::vector<AdBlockerExtension> ListOtherAdBlockers(Profile* profile);
+
+// Turns off one of those, as its switch on the extensions page would. Returns
+// false for any other extension.
+bool TurnOffAdBlocker(Profile* profile, std::string_view id);
+
 // Whether `id` is one of the built-in extensions, for Chromium's component
 // extension allowlist.
 bool IsPerchComponentExtension(std::string_view id);

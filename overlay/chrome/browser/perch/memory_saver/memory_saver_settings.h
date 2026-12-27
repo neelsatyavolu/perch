@@ -29,9 +29,14 @@ base::expected<base::DictValue, std::string> AddSleepRule(
     Profile* profile,
     const std::string& input);
 
-// Every tab of the profile's windows: [{title, url, bytes, asleep}], with the
-// memory Chromium estimates for the page (0 for a sleeping tab).
+// Every tab of the profile's windows: [{id, title, url, bytes, asleep, awake?}],
+// with the memory Chromium estimates for the page (0 for a sleeping tab) and
+// what keeps it from sleeping, in ui-pages' TabAwake words.
 base::ListValue ListTabMemory(Profile* profile);
+
+// Puts one of those tabs to sleep now. False when it is on screen, in use by an
+// agent, or gone.
+bool SleepTab(Profile* profile, int id);
 
 }  // namespace perch
 

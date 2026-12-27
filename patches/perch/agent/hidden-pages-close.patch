@@ -1,0 +1,99 @@
+Perch: an agent's hidden page closes with the profile it was opened in; left open, closing that profile's last window ended the whole browser.
+diff --git a/content/browser/browser_context_impl.cc b/content/browser/browser_context_impl.cc
+index 07de673de4..da2229fdca 100644
+--- a/content/browser/browser_context_impl.cc
++++ b/content/browser/browser_context_impl.cc
+@@ -19,6 +19,7 @@
+ #include "content/browser/background_sync/background_sync_scheduler.h"
+ #include "content/browser/browsing_data/browsing_data_remover_impl.h"
+ #include "content/browser/btm/btm_service_impl.h"
++#include "content/browser/devtools/protocol/hidden_target_manager.h"
+ #include "content/browser/download/download_manager_impl.h"
+ #include "content/browser/permissions/permission_controller_impl.h"
+ #include "content/browser/preloading/prefetch/prefetch_service.h"
+@@ -177,6 +178,8 @@ void BrowserContextImpl::NotifyWillBeDestroyed() {
+   if (will_be_destroyed_soon_) {
+     return;
+   }
++  // Perch: an agent's hidden page goes with the profile it was opened in.
++  protocol::HiddenTargetManager::CloseAllFor(self_);
+   will_be_destroyed_soon_ = true;
+ 
+   self_->ForEachLoadedStoragePartition(&NotifyContextWillBeDestroyed);
+diff --git a/content/browser/devtools/protocol/hidden_target_manager.cc b/content/browser/devtools/protocol/hidden_target_manager.cc
+index cfbd47e021..6590248297 100644
+--- a/content/browser/devtools/protocol/hidden_target_manager.cc
++++ b/content/browser/devtools/protocol/hidden_target_manager.cc
+@@ -4,6 +4,13 @@
+ 
+ #include "content/browser/devtools/protocol/hidden_target_manager.h"
+ 
++#include <memory>
++#include <utility>
++#include <vector>
++
++#include "base/containers/flat_set.h"
++#include "base/memory/raw_ptr.h"
++#include "base/no_destructor.h"
+ #include "content/browser/devtools/web_contents_devtools_agent_host.h"
+ #include "content/browser/renderer_host/render_process_host_impl.h"
+ #include "content/public/browser/render_frame_host.h"
+@@ -77,9 +84,40 @@ WEB_CONTENTS_USER_DATA_KEY_IMPL(HiddenTargetWebContentsObserver);
+ 
+ }  // namespace
+ 
+-HiddenTargetManager::HiddenTargetManager() = default;
++namespace {
++
++// Perch: the managers of all DevTools sessions, for CloseAllFor.
++base::flat_set<raw_ptr<HiddenTargetManager>>& Managers() {
++  static base::NoDestructor<base::flat_set<raw_ptr<HiddenTargetManager>>>
++      managers;
++  return *managers;
++}
+ 
+-HiddenTargetManager::~HiddenTargetManager() = default;
++}  // namespace
++
++HiddenTargetManager::HiddenTargetManager() {
++  Managers().insert(this);
++}
++
++HiddenTargetManager::~HiddenTargetManager() {
++  Managers().erase(this);
++}
++
++// static
++void HiddenTargetManager::CloseAllFor(BrowserContext* browser_context) {
++  // Closed after the loop: that ends the sessions attached to them, whose own
++  // managers then leave the list.
++  std::vector<std::unique_ptr<WebContents>> closing;
++  for (const auto& manager : Managers()) {
++    std::vector<std::unique_ptr<WebContents>> staying;
++    for (auto& web_contents :
++         std::move(manager->hidden_web_contents_).extract()) {
++      const bool goes = web_contents->GetBrowserContext() == browser_context;
++      (goes ? closing : staying).push_back(std::move(web_contents));
++    }
++    manager->hidden_web_contents_ = decltype(hidden_web_contents_)(std::move(staying));
++  }
++}
+ 
+ void HiddenTargetManager::CloseContents(content::WebContents* source) {
+   // Erasing the web contents from the map deletes its unique_ptr, which is
+diff --git a/content/browser/devtools/protocol/hidden_target_manager.h b/content/browser/devtools/protocol/hidden_target_manager.h
+index 412c18fad4..bac702e71f 100644
+--- a/content/browser/devtools/protocol/hidden_target_manager.h
++++ b/content/browser/devtools/protocol/hidden_target_manager.h
+@@ -27,6 +27,11 @@ class HiddenTargetManager : public content::WebContentsDelegate {
+   std::string CreateHiddenTarget(const GURL& url,
+                                  BrowserContext* browser_context);
+ 
++  // Perch: disposes the hidden web contents of every manager that belong to
++  // `browser_context`, which is going away. Left open past it, they end the
++  // whole browser (WebContentsImpl checks that none outlives its context).
++  static void CloseAllFor(BrowserContext* browser_context);
++
+   // Implements `WebContentsDelegate::CloseContents` for hidden web contents.
+   void CloseContents(content::WebContents* source) override;
+ 

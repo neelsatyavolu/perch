@@ -79,3 +79,11 @@ test("perchd inside a copy of Perch drives that copy, not the installed app", as
   expect(browserExecutable(undefined, "/usr/local/bin/bun", (p) => p.startsWith("/Applications/"))).toBe("/Applications/Perch.app/Contents/MacOS/Perch");
   expect(browserExecutable("/custom/Chrome", dev, () => true)).toBe("/custom/Chrome");
 });
+
+test("Claude Desktop is found by its config folder and counts as installed once Perch is in its config", () => {
+  expect(agentStates(["claude-desktop"], ienv)).toEqual([{ id: "claude-desktop", found: false, installed: false }]);
+  mkdirSync(join(home, "Library", "Application Support", "Claude"), { recursive: true });
+  expect(agentStates(["claude-desktop"], ienv)).toEqual([{ id: "claude-desktop", found: true, installed: false }]);
+  expect(connectAgents(["claude-desktop"], ienv).agents).toEqual([{ id: "claude-desktop", found: true, installed: true }]);
+  expect(agentStates(["claude-desktop"], ienv)).toEqual([{ id: "claude-desktop", found: true, installed: true }]);
+});

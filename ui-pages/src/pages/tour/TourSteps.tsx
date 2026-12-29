@@ -43,14 +43,14 @@ export function AgentsStep({ onInstalled, next }: { readonly onInstalled: () => 
 
   return (
     <>
-      <p class="cap">Adds the <code>perch</code> command, and Perch's skill and MCP server to each agent.</p>
+      <p class="cap">Adds the <code>perch</code> command and sets up Perch in each agent.</p>
       {setup && (
         <ul class="tr-agents" aria-label="Agents on this Mac">
           {setup.agents.map((a) => (
             <li key={a.id}>
               <span class="ink">{a.name}</span>
               <span class="cap">
-                {!a.found ? "Not on this Mac" : a.error ? a.error : a.connected ? "Connected" : a.installed ? "Ready. Restart it, then try it" : "Not set up yet"}
+                {!a.found ? "Not on this Mac" : a.error ? a.error : a.connected ? "Connected" : a.installed ? "Ready. Quit and reopen it, then try it" : "Not set up yet"}
               </span>
               {a.connected && <span class="status ok"><span class="dotc" />Used Perch</span>}
             </li>
@@ -62,7 +62,7 @@ export function AgentsStep({ onInstalled, next }: { readonly onInstalled: () => 
         </ul>
       )}
       {setup?.command.shellFile && <p class="note">Perch added ~/.local/bin to your PATH in {setup.command.shellFile}. Open a new terminal window to use <code>perch</code>.</p>}
-      {installed && <p class="note">Try it: restart your agent and ask “{AGENT_TRY}”</p>}
+      {installed && <p class="note">Try it: quit and reopen your agent, then ask “{AGENT_TRY}”</p>}
       <div class="tr-actions">
         <button type="button" class={installed ? "btn" : "btn primary"} disabled={busy || found.length === 0} onClick={connect}>
           {installed ? "Set up again" : found.length === 0 && setup ? "No agents found" : "Connect my agents"}

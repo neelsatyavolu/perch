@@ -59,8 +59,8 @@ Sessions and clients:
 
 Agents:
   perch mcp [--client C] [--session S] [--agent A] [--title T] [--on-end close|sleep]
-  perch skill install claude|codex|grok      add Perch's skill and MCP server
-  perch skill uninstall claude|codex|grok
+  perch skill install claude|claude-desktop|codex|grok      add Perch's skill and MCP server
+  perch skill uninstall claude|claude-desktop|codex|grok
   perch guide                      how agents use Perch
 
   perch serve [--browser <path>] [--headless]   run perchd (normally started for you)

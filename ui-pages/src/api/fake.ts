@@ -195,6 +195,7 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     agentSetup: {
       agents: [
         { id: "claude", name: "Claude Code", found: true, installed: false, connected: false },
+        { id: "claude-desktop", name: "Claude Desktop", found: true, installed: false, connected: false },
         { id: "codex", name: "Codex", found: true, installed: false, connected: false },
         { id: "grok", name: "Grok", found: false, installed: false, connected: false },
       ],

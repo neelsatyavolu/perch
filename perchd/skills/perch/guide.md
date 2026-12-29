@@ -97,7 +97,7 @@ Globals: `page`, `tabs`, `openTab(url)`, `listBrowserTabs()` (`{ targetId, title
 
 ### MCP
 
-`perch skill install claude|codex|grok` adds Perch's MCP server and this skill to your agent. The MCP tools work like the commands above:
+`perch skill install claude|claude-desktop|codex|grok` adds Perch's MCP server and this skill to your agent (Claude Desktop gets the MCP server only). The MCP tools work like the commands above:
 
 - Pages: `navigate`, `open_tab`, `back`, `tabs`, `switch_tab`, `snapshot`, `find`, `screenshot`, `network` (the page's requests since it loaded).
 - Acting: `click`, `type`, `select`, `press`, `hover`, `scroll`, `drag`, `click_at` (x, y in the last screenshot), `type_text` (at the keyboard focus, for editors drawn on canvas such as Google Sheets and Docs), `upload`, `wait_for`.

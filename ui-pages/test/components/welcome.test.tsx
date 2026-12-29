@@ -54,7 +54,7 @@ describe("Welcome", () => {
     fireEvent.click(row().getByRole("button", { name: "Skip for now" }));
     await heading(r, "Connect your password manager");
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Let your coding agents use Perch");
+    await heading(r, "Let your other agents use Perch");
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
     await heading(r, "Make it yours");
     fireEvent.click(r.getByRole("radio", { name: "Dusk" }));
@@ -77,7 +77,7 @@ describe("Welcome", () => {
     await heading(r, "Connect your password manager");
     expect(await r.findByText(/Sign in with 1Password/)).toBeTruthy();
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Let your coding agents use Perch");
+    await heading(r, "Let your other agents use Perch");
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
     await heading(r, "Make it yours");
     fireEvent.click(row().getByRole("button", { name: "Finish setup" }));

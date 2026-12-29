@@ -421,14 +421,14 @@ export type BrowserId =
 export type ImportKind =
   | "bookmarks" | "history" | "passwords" | "cookies" | "tabs" | "extensions" | "settings"
   | "aside-memory" | "aside-skills" | "aside-chats" | "aside-preferences";
-export type OutsideAgent = "claude" | "codex" | "grok";
+export type OutsideAgent = "claude" | "claude-desktop" | "codex" | "grok";
 export type AgentSetup = {
   readonly agents: readonly {
     readonly id: OutsideAgent;
     readonly name: string;
-    /** Its CLI is on this Mac. */
+    /** It is on this Mac. */
     readonly found: boolean;
-    /** Perch's skill and MCP server are in its config. */
+    /** Perch's MCP server (and skill, where it reads skills) is in its config. */
     readonly installed: boolean;
     /** It has used Perch at least once. */
     readonly connected: boolean;
@@ -633,7 +633,7 @@ export interface PerchApi {
   setProfilePicture(png: string | null): Promise<void>;
 
   // Outside agents (the tour's last step): the perch command and Perch's skill and MCP server in
-  // Claude Code, Codex and Grok
+  // Claude Code, Claude Desktop, Codex and Grok
   getAgentSetup(): Promise<AgentSetup>;
   /** Build my memory (the tour): a chat that researches the user and saves as it goes, opened in a tab behind this one. */
   /** Starts Build my memory in a tab behind this one; chatId is null when memory (from Aside, say) already covers it. */

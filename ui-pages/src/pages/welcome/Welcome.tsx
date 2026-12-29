@@ -224,8 +224,8 @@ const COPY: Readonly<Record<StepId, { readonly title: string; readonly lead: str
     lead: "So Perch can sign in to your sites, as it builds your memory and later.",
   },
   agents: {
-    title: "Let your coding agents use Perch",
-    lead: "Claude Code, Codex and Grok can use this browser, signed in as you.",
+    title: "Let your other agents use Perch",
+    lead: "Claude Code, Claude Desktop, Codex and Grok can use this browser, signed in as you.",
   },
   look: { title: "Make it yours", lead: "Pick a theme and an accent." },
 };

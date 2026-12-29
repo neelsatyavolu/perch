@@ -116,3 +116,34 @@ test("Codex and Grok: CODEX_HOME and GROK_HOME are honoured; a hand-made perch t
   expect((Bun.TOML.parse(readFileSync(join(grokHome, "config.toml"), "utf8")) as any).mcp_servers.perch.args).toEqual(["mcp", "--client", "grok"]);
   expect(existsSync(join(grokHome, "skills", "perch", "SKILL.md"))).toBe(true);
 });
+
+test("Claude Desktop: only the MCP server in its config, next to the user's other servers and settings; uninstall restores it", () => {
+  const dir = join(home, "Library", "Application Support", "Claude");
+  const file = join(dir, "claude_desktop_config.json");
+  mkdirSync(dir, { recursive: true });
+  const original = { mcpServers: { youtube: { command: "npx", args: ["yt"] } }, preferences: { theme: "dark" } };
+  writeFileSync(file, JSON.stringify(original, null, 2), { mode: 0o600 });
+
+  expect(install("claude-desktop", ienv).map((c) => [c.file, c.action])).toEqual([[file, "updated"]]);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual({
+    ...original,
+    mcpServers: { ...original.mcpServers, perch: { command: "/Applications/Perch.app/Contents/MacOS/perch", args: ["mcp", "--client", "claude-desktop"] } },
+  });
+  expect(backups(dir)).toHaveLength(1);
+  expect(existsSync(join(home, ".claude"))).toBe(false);
+  expect(install("claude-desktop", ienv).map((c) => c.action)).toEqual(["unchanged"]);
+
+  expect(uninstall("claude-desktop", ienv).map((c) => c.action)).toEqual(["removed"]);
+  expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(original);
+});
+
+test("Claude Desktop: a perch server set up by hand, or a broken config, is left alone", () => {
+  const dir = join(home, "Library", "Application Support", "Claude");
+  const file = join(dir, "claude_desktop_config.json");
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(file, JSON.stringify({ mcpServers: { perch: { command: "my-own-perch" } } }));
+  expect(install("claude-desktop", ienv).map((c) => c.action)).toEqual(["skipped"]);
+  writeFileSync(file, "{ not json");
+  expect(() => install("claude-desktop", ienv)).toThrow("is not valid JSON");
+  expect(readFileSync(file, "utf8")).toBe("{ not json");
+});

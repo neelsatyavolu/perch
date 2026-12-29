@@ -1,13 +1,14 @@
 /**
  * One click from the tour: the `perch` command on PATH, and Perch's skill and MCP server in each
- * agent CLI found on this Mac (Claude Code, Codex, Grok). The command is a link in ~/.local/bin;
+ * agent found on this Mac (Claude Code, Claude Desktop, Codex, Grok). The command is a link in ~/.local/bin;
  * when no shell startup file puts that folder on PATH, one line is added to the login file of the
  * user's shell. Nothing is overwritten that Perch didn't make.
  */
 
 import { appendFileSync, existsSync, lstatSync, mkdirSync, readFileSync, readlinkSync, symlinkSync, unlinkSync } from "node:fs";
-import { basename, join } from "node:path";
-import { install, type Agent, type InstallEnv } from "./index";
+import { basename, dirname, join } from "node:path";
+import { hasClaudeServer } from "./claude";
+import { claudeDesktopConfig, install, type Agent, type InstallEnv } from "./index";
 
 export type AgentState = { readonly id: Agent; readonly found: boolean; readonly installed: boolean; readonly error?: string };
 export type CommandState = { readonly installed: boolean; readonly path: string; readonly shellFile?: string; readonly note?: string };
@@ -18,17 +19,19 @@ const SHELL_FILES = [".zprofile", ".zshrc", ".zshenv", ".bash_profile", ".bashrc
 
 function agentDir(agent: Agent, ienv: InstallEnv): string {
   const { home, env } = ienv;
+  if (agent === "claude-desktop") return dirname(claudeDesktopConfig(home));
   if (agent === "claude") return env.CLAUDE_CONFIG_DIR || join(home, ".claude");
   return agent === "codex" ? env.CODEX_HOME || join(home, ".codex") : env.GROK_HOME || join(home, ".grok");
 }
 
-/** An agent CLI counts as on this Mac when its config folder is (each makes it on first run). */
+/** An agent counts as on this Mac when its config folder is (each makes it on first run). */
 export function agentFound(agent: Agent, ienv: InstallEnv): boolean {
   return existsSync(agentDir(agent, ienv)) || (agent === "claude" && existsSync(join(ienv.home, ".claude.json")));
 }
 
 export function agentInstalled(agent: Agent, ienv: InstallEnv): boolean {
   try {
+    if (agent === "claude-desktop") return hasClaudeServer(claudeDesktopConfig(ienv.home));
     return readFileSync(join(agentDir(agent, ienv), "skills", "perch", "SKILL.md"), "utf8").includes(MARK);
   } catch {
     return false;

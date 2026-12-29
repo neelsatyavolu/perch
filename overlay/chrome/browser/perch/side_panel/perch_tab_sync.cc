@@ -65,6 +65,8 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotation =
 struct TabState {
   std::string id;
   bool panel_open = false;
+  GURL favicon_url;
+  std::string favicon_data_url;
 };
 
 std::map<int32_t, TabState>& Tabs() {
@@ -146,16 +148,23 @@ base::DictValue TabInfo(const std::string& window_id,
     if (contents->GetBrowserContext()->IsOffTheRecord()) {
       info.Set("incognito", true);
     }
-    // The site's icon, for the chat's tab chip: a small PNG as a data URL.
-    if (auto* driver =
-            favicon::ContentFaviconDriver::FromWebContents(contents)) {
+    // The site's icon, for the chat's tab chip: cached per tab URL so repeated
+    // tab activations and updates avoid re-encoding PNG + base64 every time.
+    TabState& state = StateFor(tab);
+    const GURL page_url = contents->GetLastCommittedURL();
+    if (state.favicon_url == page_url && !state.favicon_data_url.empty()) {
+      info.Set("favicon", state.favicon_data_url);
+    } else if (auto* driver =
+                   favicon::ContentFaviconDriver::FromWebContents(contents)) {
       const gfx::Image icon = driver->GetFavicon();
       if (driver->FaviconIsValid() && !icon.IsEmpty()) {
         scoped_refptr<base::RefCountedMemory> png = icon.As1xPNGBytes();
         constexpr size_t kMaxIconBytes = 16 * 1024;
         if (png && png->size() > 0 && png->size() <= kMaxIconBytes) {
-          info.Set("favicon", "data:image/png;base64," +
-                                  base::Base64Encode(base::span(*png)));
+          state.favicon_url = page_url;
+          state.favicon_data_url =
+              "data:image/png;base64," + base::Base64Encode(base::span(*png));
+          info.Set("favicon", state.favicon_data_url);
         }
       }
     }

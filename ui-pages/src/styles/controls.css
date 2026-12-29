@@ -109,8 +109,8 @@ textarea.field { height: auto; min-height: 88px; padding: 8px 10px; resize: vert
    sit one step above the page with a 1px gap between them; on Paper and Contrast they are joined by hairlines. */
 .group { display: grid; gap: 8px; }
 .group > .lbl { color: var(--mute); font-size: 13px; font-weight: 500; line-height: 20px; margin: 0; }
-.card { display: grid; gap: 1px; border: 0; border-radius: 12px; background: none; overflow: hidden; }
-.card > * { background: var(--fill); }
+.card { display: grid; gap: 1px; border: 0; border-radius: 12px; background: none; overflow: hidden; box-shadow: var(--glass-specular); }
+.card > * { background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .card + .card { margin-top: 8px; }
 .group > .card + .card { margin-top: 0; }
 :root[data-tone="light"] .card, :root[data-theme="contrast"] .card { gap: 0; border: 1px solid var(--hair); }

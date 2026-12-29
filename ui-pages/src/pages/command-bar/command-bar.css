@@ -3,7 +3,8 @@
 html, body { min-height: 0; }
 body { width: 640px; overflow: hidden; }
 
-.cb { width: 640px; max-height: 420px; display: flex; flex-direction: column; background: var(--card); }
+html, body { background: transparent; }
+.cb { width: 640px; max-height: 420px; display: flex; flex-direction: column; background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-specular); }
 
 .cb-field {
   flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
@@ -23,7 +24,7 @@ body { width: 640px; overflow: hidden; }
 
 .cb-row { height: 32px; gap: 12px; padding-left: 34px; cursor: default; }
 .cb-row:hover { background: none; }
-.cb-row[aria-selected="true"] { background: var(--raised); }
+.cb-row[aria-selected="true"] { background: var(--glass-card-hover); box-shadow: var(--glass-specular); }
 .cb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }
 .cb-host { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; color: var(--mute); font-size: 12px; }
 .cb-keys { flex: none; display: inline-flex; gap: 4px; }

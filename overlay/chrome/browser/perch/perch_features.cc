@@ -39,6 +39,8 @@ const base::Feature* const kEnabled[] = {
     // data" (Sec-GPC: 1) and pages can read it, as in Brave and LibreWolf.
     &blink::features::kGlobalPrivacyControlForce,
     &blink::features::kGlobalPrivacyControlApi,
+    // Translucent frosted glass macOS window chrome (Aside parity).
+    &features::kGlassFrame,
 };
 
 // Features Perch turns off (spec 5.1): Gemini in Chrome and Google's AI mode
@@ -57,8 +59,6 @@ const base::Feature* const kDisabled[] = {
     &network_time::kNetworkTimeServiceQuerying,
     // Google sync promos (history and elsewhere): Perch syncs its own way.
     &syncer::kUnoPhase2FollowUp,
-    // A solid tab strip: the see-through glass frame isn't Perch's look.
-    &features::kGlassFrame,
 };
 
 }  // namespace

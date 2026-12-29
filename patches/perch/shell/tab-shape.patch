@@ -1,22 +1,21 @@
 # Perch: 8px tab corners with a 4px foot, and 8px group chips.
 diff --git a/chrome/browser/ui/tabs/tab_style.cc b/chrome/browser/ui/tabs/tab_style.cc
-index cf74787987..d28db5ea10 100644
+index cf74787987..2b00abfd1c 100644
 --- a/chrome/browser/ui/tabs/tab_style.cc
 +++ b/chrome/browser/ui/tabs/tab_style.cc
 @@ -96,12 +96,14 @@ int TabStyle::GetMinimumInactiveWidth() const {
    return min_inactive_width;
  }
  
-+// Perch: 8px tab corners with a small 4px foot (DESIGN.md), not Chrome's
-+// wide flare.
++// Perch: floating glass pill active tab (10px radius, zero bottom flare —
++// Aside parity).
  int TabStyle::GetTopCornerRadius() const {
--  return 10;
-+  return 8;
+   return 10;
  }
  
  int TabStyle::GetBottomCornerRadius() const {
 -  return 12;
-+  return 4;
++  return 0;
  }
  
  int TabStyle::GetBottomExtensionWidth() const {

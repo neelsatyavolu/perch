@@ -164,7 +164,8 @@ for (const { theme, accent } of pairs) {
       dot: !!document.querySelector('.side-h .dot:not(.live)'),
       url: location.href,
     }))()`);
-    expect(seen.bg).toBe(hexToRgb(theme.canvas));
+    // Sidebar uses a transparent body over macOS vibrancy with a frosted glass .side surface.
+    expect(seen.bg).toBe("rgba(0, 0, 0, 0)");
     expect(seen.accent.toUpperCase()).toBe(theme.dark ? accent.dark : accent.light);
     expect(seen.confirm).toBe("Send message");
     expect(seen.chip).toBe("Inbox (3) · Mailroom");

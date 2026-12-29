@@ -109,7 +109,7 @@ describe("every page in every theme", () => {
         })()`);
         expect(problems).toEqual([]);
         expect(facts.theme).toBe(theme);
-        expect(facts.bg).toBe(hexToRgb(THEMES[theme].card));
+        expect(facts.bg).toBe(page === "command-bar" ? "rgba(0, 0, 0, 0)" : hexToRgb(THEMES[theme].card));
         expect(facts.main).toBe(1);
         expect(facts.h1).toBe(1);
         expect(facts.unnamed).toEqual([]);

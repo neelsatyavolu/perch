@@ -406,6 +406,11 @@ std::unique_ptr<views::View> PerchSidePanelController::CreateView(
       std::make_unique<WebUIContentsWrapperT<PerchSideShellUI>>(
           url, browser_->GetProfile(), IDS_TOOLTIP_SIDE_PANEL,
           /*esc_closes_ui=*/false));
+  // Let the frosted macOS window vibrancy shine through the side chat WebUI.
+  if (content::WebContents* contents =
+          view->contents_wrapper()->web_contents()) {
+    contents->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
+  }
   // The page needs no handshake to be shown.
   view->ShowUI();
   return view;

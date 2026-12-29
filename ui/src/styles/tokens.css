@@ -17,6 +17,10 @@
   --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
   --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
   --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);
   --danger: #EE5A4B;
   --btn-danger: #BC2E23;
   --pop: none;
@@ -32,6 +36,10 @@
   --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
   --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
   --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);
   --danger: #EE5A4B;
   --btn-danger: #BC2E23;
   --pop: none;
@@ -47,6 +55,10 @@
   --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
   --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
   --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);
   --danger: #EE5A4B;
   --btn-danger: #BC2E23;
   --pop: none;
@@ -61,6 +73,9 @@
   --btn-bg: #16161A; --btn-fg: #F7F5EF;
   --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
   --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);
   --danger: #BC2E23;
   --btn-danger: #EE5A4B;
   --pop: none;
@@ -75,6 +90,9 @@
   --btn-bg: #1A1C20; --btn-fg: #F3F4F6;
   --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
   --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);
   --danger: #BC2E23;
   --btn-danger: #EE5A4B;
   --pop: none;
@@ -89,6 +107,9 @@
   --btn-bg: #141A24; --btn-fg: #F1F4F8;
   --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
   --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);
   --danger: #BC2E23;
   --btn-danger: #EE5A4B;
   --pop: none;
@@ -103,6 +124,9 @@
   --btn-bg: #1B2019; --btn-fg: #F2F4EE;
   --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
   --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);
   --danger: #BC2E23;
   --btn-danger: #EE5A4B;
   --pop: none;
@@ -117,6 +141,8 @@
   --btn-bg: #FFFFFF; --btn-fg: #000000;
   --side: #000000; --fill: #141414; --fill-hover: #1F1F1F;
   --nav-on: #262626; --nav-ring: var(--hair-strong);
+  --glass-side: #000000; --glass-panel: #000000; --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-pop: #141414;
+  --glass-edge: rgba(255, 255, 255, 0.5); --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none;
   --danger: #EE5A4B;
   --btn-danger: #BC2E23;
   --pop: none;
@@ -131,6 +157,9 @@
   --btn-bg: #2A1A1F; --btn-fg: #FAF2F4;
   --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
   --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);
   --danger: #BC2E23;
   --btn-danger: #EE5A4B;
   --pop: none;
@@ -146,6 +175,10 @@
   --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));
   --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
   --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);
+  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);
+  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);
   --danger: #EE5A4B;
   --btn-danger: #BC2E23;
   --pop: none;

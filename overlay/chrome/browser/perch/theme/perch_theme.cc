@@ -139,41 +139,60 @@ void AddPerchMixer(ui::ColorProvider* provider,
                                  : SkColorSetRGB(0xBC, 0x2E, 0x23);
 
   ui::ColorMixer& m = provider->AddMixer();
-  // Raised: the tab strip and the frame around it, a step off the toolbar so
-  // the active tab reads as part of the toolbar.
-  for (ui::ColorId id : std::initializer_list<ui::ColorId>{ui::kColorFrameActive, ui::kColorFrameInactive,
-                         kColorTabBackgroundInactiveFrameActive,
-                         kColorTabBackgroundInactiveFrameInactive,
-                         kColorNewTabButtonBackgroundFrameActive,
-                         kColorNewTabButtonBackgroundFrameInactive,
-                         kColorNewTabButtonCRBackgroundFrameActive,
-                         kColorNewTabButtonCRBackgroundFrameInactive}) {
-    m[id] = {t->raised};
+  const bool high_contrast =
+      name == "contrast" ||
+      key.contrast_mode == ui::ColorProviderKey::ContrastMode::kHigh;
+  // Frosted glass chrome (Aside parity): Chromium's kGlassFrame renders native
+  // macOS NSGlassEffectView behind the frame while TabStyle requires opaque
+  // ColorProvider inputs for contrast calculation (DCHECK SK_AlphaOPAQUE).
+  const SkColor frame_base = t->canvas;
+  const SkColor toolbar_base = t->dark ? Mix(t->card, t->canvas, 0.55f) : t->card;
+  const SkColor active_tab_pill =
+      high_contrast ? t->raised
+                    : (t->dark ? Mix(t->ink, t->raised, 0.14f)
+                               : Mix(t->ink, SK_ColorWHITE, 0.03f));
+  const SkColor active_tab_inactive =
+      high_contrast ? t->raised
+                    : (t->dark ? Mix(t->ink, t->raised, 0.08f) : t->card);
+  const SkColor active_tab_stroke =
+      high_contrast
+          ? t->hair_strong
+          : Over(t->hair_strong, t->dark ? active_tab_pill : t->raised);
+  const SkColor side_panel_base =
+      high_contrast ? t->canvas : t->card;
+
+  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
+           ui::kColorFrameActive, ui::kColorFrameInactive,
+           kColorTabBackgroundInactiveFrameActive,
+           kColorTabBackgroundInactiveFrameInactive,
+           kColorNewTabButtonBackgroundFrameActive,
+           kColorNewTabButtonBackgroundFrameInactive,
+           kColorNewTabButtonCRBackgroundFrameActive,
+           kColorNewTabButtonCRBackgroundFrameInactive}) {
+    m[id] = {frame_base};
   }
-  // Canvas: the active tab and the toolbar are one piece, with no line or
-  // outline between them, and the address bar is plain text on it until it
-  // is hovered.
-  for (ui::ColorId id : std::initializer_list<ui::ColorId>{kColorTabBackgroundActiveFrameActive,
-                         kColorTabBackgroundActiveFrameInactive,
-                         kColorTabStrokeFrameActive,
-                         kColorTabStrokeFrameInactive,
-                         kColorToolbar, kColorBookmarkBarBackground,
-                         kColorToolbarTopSeparatorFrameActive,
-                         kColorToolbarTopSeparatorFrameInactive,
-                         kColorLocationBarBackground,
-                         kColorLocationBarBorderOpaque}) {
-    m[id] = {t->canvas};
+  // Floating luminous pill active tab with crisp 1px specular hairline border.
+  m[kColorTabBackgroundActiveFrameActive] = {active_tab_pill};
+  m[kColorTabBackgroundActiveFrameInactive] = {active_tab_inactive};
+  m[kColorTabStrokeFrameActive] = {active_tab_stroke};
+  m[kColorTabStrokeFrameInactive] = {Over(t->hair, active_tab_inactive)};
+  // Unified calm toolbar & bookmarks bar.
+  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
+           kColorToolbar, kColorBookmarkBarBackground,
+           kColorToolbarTopSeparatorFrameActive,
+           kColorToolbarTopSeparatorFrameInactive,
+           kColorLocationBarBackground, kColorLocationBarBorderOpaque}) {
+    m[id] = {toolbar_base};
   }
   // Card: the tab hover card.
   m[kColorTabHoverCardBackground] = {t->card};
-  // Hover fills the field with the same raised step as focus, so focusing a
-  // hovered field only adds the accent ring and never darkens it.
+  // Hover fills the address bar with an elevated pill step.
   m[kColorLocationBarBackgroundHovered] = {t->raised};
   m[kColorLocationBarBorder] = {SK_ColorTRANSPARENT};
   // The site controls icon is a plain icon, with no chip behind it.
   m[kColorOmniboxIconBackground] = {SK_ColorTRANSPARENT};
-  // The Ask Perch pill.
-  m[kColorToolbarButtonBackgroundHighlightedDefault] = {t->raised};
+  // The Ask Perch pill: matches the floating glass active tab pill.
+  m[kColorToolbarButtonBackgroundHighlightedDefault] = {active_tab_pill};
   // Text and icons.
   for (ui::ColorId id : std::initializer_list<ui::ColorId>{kColorTabForegroundActiveFrameActive,
         kColorTabForegroundActiveFrameInactive, kColorOmniboxText,
@@ -194,11 +213,11 @@ void AddPerchMixer(ui::ColorProvider* provider,
         kColorToolbarContentAreaSeparator}) {
     m[id] = {hair};
   }
-  // The dividers between inactive tabs sit on the raised strip, so the
-  // hairline is composited onto that, not the canvas, or it disappears.
+  // Aside-style clean glass tab strip: inactive tabs sit directly on the
+  // frosted bar without vertical divider ticks.
   for (ui::ColorId id : std::initializer_list<ui::ColorId>{
            kColorTabDividerFrameActive, kColorTabDividerFrameInactive}) {
-    m[id] = {Over(t->hair, t->raised)};
+    m[id] = {high_contrast ? Over(t->hair, t->raised) : SK_ColorTRANSPARENT};
   }
   // The accent: focus rings, text selection and the app menu's highlight.
   m[ui::kColorFocusableBorderFocused] = {accent};
@@ -428,8 +447,8 @@ void AddPerchMixer(ui::ColorProvider* provider,
   m[kColorSplitViewBackground] = {t->canvas};
   m[kColorTabForegroundActiveFrameInactive] = {body};
   m[kColorTabStrokeFrameInactive] = {hair};
-  m[kColorSidePanelBackground] = {t->canvas};
-  m[kColorSidePanelContentBackground] = {t->canvas};
+  m[kColorSidePanelBackground] = {side_panel_base};
+  m[kColorSidePanelContentBackground] = {SK_ColorTRANSPARENT};
 
   // Toolbar button hover and press: the ink at 8% and 12%, as the Spaces
   // button uses, instead of Chromium's max-contrast grey.

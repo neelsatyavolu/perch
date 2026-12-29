@@ -35,16 +35,28 @@ const HOVER: Record<string, number> = { ink: 0.08, graphite: 0.06, dusk: 0.05, p
  */
 export function surfaces(t: Theme): string[] {
   if (t.name === "contrast")
-    return ["  --side: #000000; --fill: #141414; --fill-hover: #1F1F1F;", "  --nav-on: #262626; --nav-ring: var(--hair-strong);"];
+    return [
+      "  --side: #000000; --fill: #141414; --fill-hover: #1F1F1F;",
+      "  --nav-on: #262626; --nav-ring: var(--hair-strong);",
+      "  --glass-side: #000000; --glass-panel: #000000; --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-pop: #141414;",
+      "  --glass-edge: rgba(255, 255, 255, 0.5); --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none;",
+    ];
   if (!t.dark)
     return [
       "  --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);",
       "  --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);",
+      "  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);",
+      "  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);",
+      "  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);",
     ];
   return [
     "  --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));",
     "  --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));",
     "  --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);",
+    "  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);",
+    "  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);",
+    "  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);",
+    "  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);",
   ];
 }
 

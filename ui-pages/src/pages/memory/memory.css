@@ -32,14 +32,15 @@
 .mem-top .check { gap: 10px; }
 .mem-split { display: grid; grid-template-columns: 260px 1fr; gap: 20px; align-items: start; }
 .mem-list {
-  border: 1px solid var(--hair-strong); border-radius: 12px; background: var(--fill); padding: 8px; display: grid; gap: 2px;
+  border: 0; box-shadow: var(--glass-specular); border-radius: 12px; background: var(--glass-card);
+  -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); padding: 8px; display: grid; gap: 2px;
   max-height: calc(100vh - 140px); overflow-y: auto; position: sticky; top: 16px;
 }
 .mem-list .snav-search { margin-bottom: 4px; }
 .mem-list .row { display: block; line-height: var(--row); }
 .rail-lbl { color: var(--mute); font-size: 12px; font-weight: 400; line-height: 16px; margin: 0; padding: 12px 10px 4px; }
 .rail-empty { color: var(--mute); padding: 4px 10px; font-size: 12px; }
-.mem-doc { border: 1px solid var(--hair-strong); border-radius: 12px; background: var(--fill); padding: 16px; display: grid; gap: 12px; }
+.mem-doc { border: 0; box-shadow: var(--glass-specular); border-radius: 12px; background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); padding: 16px; display: grid; gap: 12px; }
 /* The empty reader fills the column beside the list, so the page has no dead band under a short box. */
 .mem-pick { min-height: calc(100vh - 140px); place-content: center; text-align: center; }
 .doc-h { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }

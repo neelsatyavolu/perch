@@ -18,7 +18,7 @@ Perch follows `~/DESIGN.md` (Ledger) and the unslop rules (unslop by Damir Sokol
 |---|---|---|
 | 64px nav bar, 96–128px section rhythm | Tab strip 36, toolbar 40, sidebar header 44, rows 32, menu rows 28 | A browser frame is dense; height belongs to the page |
 | Body 15px | Chrome 13px, chat 14px, captions 12px | Matches Chrome and Safari so Perch feels native |
-| No shadows, blur or glass | Popups are glass: menus, bubbles and the pickers in Perch's own pages sit on a blurred backdrop under a thin tint with a hairline edge. Nothing else blurs, and nothing casts a shadow | The owner asked for popups that stay glassy; a floating layer over an arbitrary web page needs separation a hairline alone can't give |
+| No shadows, blur or glass | Frosted glass chrome and surfaces (Aside parity): the macOS tab strip, floating pill active tab, side panel, composer, cards, command bar, and popups sit on blurred translucent tints with a 1px specular hairline edge (`Contrast` and Reduce Transparency stay opaque) | Owner updated direction to match Aside's translucent macOS glass look across the browser chrome and WebUI |
 | Serif hero on every page | Newsreader only on the new tab page title, empty states and the welcome screen, at 40px or larger | The chrome is a tool, not an editorial |
 | Dark and light | Ten themes and six accents (below), including Sakura mode | People live in a browser; it should feel like theirs |
 | One accent use list | Accent marks: the perch dot, focus rings, text selection, the search engine chip, links in chat, the active artifact | Same restraint, named for browser surfaces |

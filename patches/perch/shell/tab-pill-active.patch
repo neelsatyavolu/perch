@@ -1,0 +1,47 @@
+# Perch: active horizontal tabs render as floating 4-corner rounded glass pills (Aside parity).
+diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+index 17158b54e4..0868a56c5d 100644
+--- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+@@ -91,9 +91,12 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+                                    tab_style()->GetSeparatorSize().width()) *
+                                   scale;
+ 
+-  // Selected, hover, and inactive tab fills are a detached squarcle tab.
++  // Perch: all horizontal tabs (active, selected, hover, border) float as a
++  // 4-corner rounded glass pill centered vertically on the tab strip (Aside parity).
+   if (path_type == TabStyle::PathType::kHighlight ||
+-      path_type == TabStyle::PathType::kHitTest) {
++      path_type == TabStyle::PathType::kHitTest ||
++      path_type == TabStyle::PathType::kBorder ||
++      path_type == TabStyle::PathType::kActiveTab) {
+     float top_left_corner_radius = content_corner_radius;
+     float top_right_corner_radius = content_corner_radius;
+     float bottom_left_corner_radius = content_corner_radius;
+@@ -102,8 +105,8 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+ 
+     // The hit test extends the full height to make it easier to select tabs.
+     if (path_type != TabStyle::PathType::kHitTest) {
+-      // Perch: the hover and inactive pill floats on the row's centre line,
+-      // with the strip's top padding both above it and above the toolbar.
++      // Perch: every pill floats on the row's centre line, with the strip's
++      // top padding both above it and above the toolbar.
+       tab_height = (GetLayoutConstant(LayoutConstant::kTabStripHeight) -
+                     GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap) -
+                     2 * GetLayoutConstant(LayoutConstant::kTabStripPadding)) *
+@@ -121,7 +124,14 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+                 GetLayoutConstant(LayoutConstant::kTabStripPadding) * scale;
+ 
+     float right = aligned_bounds.right() - extension_corner_radius;
+-    const int bottom = top + tab_height;
++    float bottom = top + tab_height;
++    if (path_type == TabStyle::PathType::kBorder) {
++      const float inset = 0.5f * stroke_thickness * scale;
++      left += inset;
++      top += inset;
++      right -= inset;
++      bottom -= inset;
++    }
+ 
+     BrowserFrameView* const browser_frame_view =
+         delegate_->GetBrowserFrameView();

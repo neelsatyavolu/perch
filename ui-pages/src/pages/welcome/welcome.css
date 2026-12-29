@@ -32,7 +32,7 @@ html:has(.wl-stage), body:has(.wl-stage) { background: var(--card); }
 .wl-body > .note { margin: 0; }
 .wl-check { cursor: pointer; margin-top: 4px; }
 /* Back on the left, the way forward on the right, kept in reach when a step runs long (the import). */
-.wl-finish { position: sticky; bottom: 0; margin: 8px 0 0; padding: 16px 0 24px; border-top: 1px solid var(--hair); background: var(--card); }
+.wl-finish { position: sticky; bottom: 0; margin: 8px 0 0; padding: 16px 0 24px; border-top: 1px solid var(--hair); background: var(--glass-panel); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .wl-finish .cap { margin: 0; }
 
 /* The opening screen: the mark lands, then the words. */

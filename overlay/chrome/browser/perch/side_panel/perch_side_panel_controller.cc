@@ -52,6 +52,8 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/page_navigator.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_observer.h"
 #include "ui/base/metadata/metadata_header_macros.h"
@@ -85,7 +87,15 @@ class CloseWatcher : public content::WebContentsObserver {
   CloseWatcher(content::WebContents* contents, BrowserWindowInterface* browser)
       : content::WebContentsObserver(contents), browser_(browser) {}
 
+  void RenderViewReady() override { KeepTransparent(); }
+
+  void RenderFrameHostChanged(content::RenderFrameHost* old_host,
+                              content::RenderFrameHost* new_host) override {
+    KeepTransparent();
+  }
+
   void DidFinishNavigation(content::NavigationHandle* handle) override {
+    KeepTransparent();
     if (!handle->IsInPrimaryMainFrame() || !handle->IsSameDocument() ||
         !handle->GetURL().ref().starts_with("perch-close-")) {
       return;
@@ -97,6 +107,17 @@ class CloseWatcher : public content::WebContentsObserver {
   }
 
  private:
+  void KeepTransparent() {
+    if (!web_contents()) {
+      return;
+    }
+    web_contents()->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
+    if (content::RenderWidgetHostView* rwhv =
+            web_contents()->GetRenderWidgetHostView()) {
+      rwhv->SetBackgroundColor(SK_ColorTRANSPARENT);
+    }
+  }
+
   void ClosePanel() {
     if (SidePanelUI* side_panel = SidePanelUI::From(browser_)) {
       side_panel->Close();
@@ -407,9 +428,14 @@ std::unique_ptr<views::View> PerchSidePanelController::CreateView(
           url, browser_->GetProfile(), IDS_TOOLTIP_SIDE_PANEL,
           /*esc_closes_ui=*/false));
   // Let the frosted macOS window vibrancy shine through the side chat WebUI.
+  view->SetBackground(nullptr);
   if (content::WebContents* contents =
           view->contents_wrapper()->web_contents()) {
     contents->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
+    if (content::RenderWidgetHostView* rwhv =
+            contents->GetRenderWidgetHostView()) {
+      rwhv->SetBackgroundColor(SK_ColorTRANSPARENT);
+    }
   }
   // The page needs no handshake to be shown.
   view->ShowUI();

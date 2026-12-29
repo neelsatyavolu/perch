@@ -6,7 +6,7 @@
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--canvas); color: var(--body); }
-html:has(.side), body:has(.side) { background: transparent; }
+html:has(.page-sidebar), body.page-sidebar, html:has(.side), body:has(.side) { background: transparent; }
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-side: var(--card); --glass-panel: var(--card); --glass-card: var(--fill);
@@ -381,8 +381,11 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .composer.dropping { box-shadow: inset 0 0 0 2px var(--accent); }
 /* A note from the composer (a file that could not attach, a message too long) gets its own line and wraps, never cut off. */
 .cnote { margin: 0; color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-/* Sidebar: frosted translucent glass over macOS behind-window vibrancy (Aside parity). */
-.side { height: 100%; display: flex; flex-direction: column; background: var(--glass-side); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); min-height: 0; }
+/* Sidebar: sheer frosted glass over native macOS NSGlassEffectView vibrancy (Aside parity). */
+.side { height: 100%; display: flex; flex-direction: column; background: var(--glass-side); min-height: 0; }
+.side .composer { box-shadow: var(--glass-specular), 0 8px 28px rgba(0, 0, 0, 0.22); }
+:root[data-tone="light"] .side .composer { box-shadow: var(--glass-specular), 0 4px 16px rgba(0, 0, 0, 0.06); }
+.side .composer .chip { height: 32px; padding: 0 10px 0 8px; border-radius: 10px; }
 .side-h, .fc-h, .art-h { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; }
 .art-h { border-bottom: 1px solid var(--hair); }
 /* The side chat's header is the panel's only header (the browser draws none): flush to the panel edges,
@@ -418,7 +421,7 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 /* Full-page chat: the window frame is the lifted side colour; the conversation and the artifact pane
    are inset panels on the card colour with a hairline ring, as in settings. */
 .full { height: 100%; display: flex; min-height: 0; background: var(--canvas); }
-.chats { position: relative; width: 200px; flex: none; padding: 8px 6px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; background: var(--glass-side); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.chats { position: relative; width: 200px; flex: none; padding: 8px 6px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); }
 .chats .empty-note { color: var(--mute); font-size: 13px; padding: 4px 10px; margin: 0; }
 .chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; margin-bottom: 12px; border-radius: var(--r-control); color: var(--mute); background: var(--glass-card); box-shadow: var(--glass-specular); }
 .chats-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }

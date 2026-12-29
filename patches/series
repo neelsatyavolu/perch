@@ -151,3 +151,4 @@ perch/agent/accessibility-far-nodes.patch
 perch/agent/hidden-pages-close.patch
 perch/build/dangling-pointer-reports.patch
 perch/build/extension-cleanup-daily.patch
+perch/shell/glass-chrome-parity.patch

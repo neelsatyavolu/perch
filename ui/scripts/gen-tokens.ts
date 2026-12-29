@@ -45,18 +45,17 @@ export function surfaces(t: Theme): string[] {
     return [
       "  --side: var(--raised); --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);",
       "  --nav-on: color-mix(in srgb, var(--ink) 9%, var(--side)); --nav-ring: var(--hair);",
-      "  --glass-side: color-mix(in srgb, var(--canvas) 72%, transparent); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);",
-      "  --glass-card: rgba(255, 255, 255, 0.66); --glass-card-hover: rgba(255, 255, 255, 0.84); --glass-pop: color-mix(in srgb, var(--card) 78%, transparent);",
-      "  --glass-edge: rgba(255, 255, 255, 0.62); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.82), inset 0 0 0 1px var(--hair); --glass-blur: blur(28px) saturate(1.6);",
+      "  --glass-side: linear-gradient(180deg, rgba(255, 255, 255, 0.24) 0%, rgba(255, 255, 255, 0.08) 100%); --glass-panel: color-mix(in srgb, var(--card) 82%, transparent);",
+      "  --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent);",
+      "  --glass-edge: rgba(255, 255, 255, 0.65); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6);",
     ];
   return [
     "  --side: color-mix(in srgb, var(--ink) 6%, var(--canvas)); --fill: color-mix(in srgb, var(--ink) 6%, var(--card));",
     "  --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));",
     "  --nav-on: color-mix(in srgb, var(--ink) 13%, var(--side)); --nav-ring: var(--hair);",
-    "  --glass-side: color-mix(in srgb, var(--canvas) 62%, transparent); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);",
-    "  --glass-card: color-mix(in srgb, var(--ink) 8%, transparent); --glass-card-hover: color-mix(in srgb, var(--ink) 13%, transparent);",
-    "  --glass-pop: color-mix(in srgb, var(--raised) 72%, transparent); --glass-edge: rgba(255, 255, 255, 0.13);",
-    "  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.09); --glass-blur: blur(28px) saturate(1.55);",
+    "  --glass-side: linear-gradient(180deg, rgba(255, 255, 255, 0.04) 0%, rgba(255, 255, 255, 0.00) 38%, rgba(0, 0, 0, 0.05) 100%); --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);",
+    "  --glass-card: rgba(255, 255, 255, 0.075); --glass-card-hover: rgba(255, 255, 255, 0.125); --glass-pop: color-mix(in srgb, var(--raised) 76%, transparent);",
+    "  --glass-edge: rgba(255, 255, 255, 0.14); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.16), inset 0 0 0 1px rgba(255, 255, 255, 0.11); --glass-blur: blur(28px) saturate(1.55);",
   ];
 }
 

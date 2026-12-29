@@ -203,7 +203,7 @@ index 7639114f74..77f390177e 100644
  
  BrowserRootView::DropTarget* BrowserRootView::GetDropTarget(
 diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrome/browser/ui/views/frame/contents_container_outline.cc
-index d4cf5067cc..c88751776a 100644
+index d4cf5067cc..5d7f6fcb0b 100644
 --- a/chrome/browser/ui/views/frame/contents_container_outline.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_outline.cc
 @@ -10,6 +10,7 @@
@@ -226,8 +226,8 @@ index d4cf5067cc..c88751776a 100644
 +  if (single_glass_frame) {
 +    const bool is_dark = color_utils::IsDark(
 +        GetColorProvider()->GetColor(kColorToolbar));
-+    flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x22)
-+                           : SkColorSetA(SK_ColorBLACK, 0x1A));
++    flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x18)
++                           : SkColorSetA(SK_ColorBLACK, 0x14));
 +  } else {
 +    flags.setColor(
 +        GetColorProvider()->GetColor(GetColor(is_active_, is_highlighted_)));
@@ -599,40 +599,39 @@ index 98f4c8b879..4301a702a3 100644
  
  SidePanel::HorizontalAlignment GetHorizontalAlignment(
 diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
-index 0868a56c5d..a363965180 100644
+index 0868a56c5d..7ea649fbe3 100644
 --- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 +++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
-@@ -836,6 +836,29 @@ void HorizontalTabStyleViews::PaintTabBackground(
+@@ -836,6 +836,28 @@ void HorizontalTabStyleViews::PaintTabBackground(
                                                : kColorTabStrokeFrameInactive);
  
    PaintBackgroundStroke(canvas, group_color.value_or(tab_stroke_color));
-+  // Perch: crisp 1px specular glass border around the floating active tab pill
-+  // (Aside parity), even when ShouldDrawTabStrokes() is off for toolbar strokes.
++  // Perch: soft 1-physical-pixel inner glass hairline around the floating
++  // active tab pill (Aside parity), clipped inside the pill for a gentle rim.
 +  if (delegate_->IsActive() && !group_color.has_value() &&
 +      GetStrokeThickness() == 0) {
 +    const bool is_dark = color_utils::IsDark(
 +        widget->GetColorProvider()->GetColor(kColorToolbar));
++    const bool frame_active = widget->ShouldPaintAsActive();
 +    const SkColor glass_stroke =
-+        is_dark ? SkColorSetA(SK_ColorWHITE,
-+                              widget->ShouldPaintAsActive() ? 0x38 : 0x22)
-+                : SkColorSetA(SK_ColorBLACK,
-+                              widget->ShouldPaintAsActive() ? 0x20 : 0x14);
-+    SkPath outer_path =
-+        GetPath(TabStyle::PathType::kBorder, canvas->image_scale(),
-+                {.should_paint_extension = false});
++        is_dark ? SkColorSetA(SK_ColorWHITE, frame_active ? 0x1E : 0x12)
++                : SkColorSetA(SK_ColorBLACK, frame_active ? 0x12 : 0x0C);
++    SkPath pill_path =
++        GetPath(TabStyle::PathType::kActiveTab, canvas->image_scale(), {});
 +    gfx::ScopedCanvas scoped_canvas(canvas);
-+    const float scale = canvas->UndoDeviceScaleFactor();
++    canvas->UndoDeviceScaleFactor();
++    canvas->ClipPath(pill_path, true);
 +    cc::PaintFlags flags;
 +    flags.setAntiAlias(true);
 +    flags.setColor(glass_stroke);
 +    flags.setStyle(cc::PaintFlags::kStroke_Style);
-+    flags.setStrokeWidth(scale);
-+    canvas->DrawPath(outer_path, flags);
++    flags.setStrokeWidth(2.0f);
++    canvas->DrawPath(pill_path, flags);
 +  }
    PaintSeparators(canvas);
  }
  
-@@ -858,7 +881,22 @@ void HorizontalTabStyleViews::PaintTabBackgroundFill(
+@@ -858,7 +880,22 @@ void HorizontalTabStyleViews::PaintTabBackgroundFill(
      cc::PaintFlags flags;
      flags.setAntiAlias(true);
  
@@ -647,16 +646,16 @@ index 0868a56c5d..a363965180 100644
 +      const bool frame_active = !widget || widget->ShouldPaintAsActive();
 +      const bool is_dark = color_utils::IsDark(
 +          delegate_->GetView()->GetColorProvider()->GetColor(kColorToolbar));
-+      // Perch: translucent frosted smoked-glass active tab pill (Aside parity).
++      // Perch: soft translucent frosted smoked-glass active tab pill.
 +      fill = is_dark
-+                 ? SkColorSetA(SK_ColorWHITE, frame_active ? 0x22 : 0x16)
-+                 : SkColorSetA(SK_ColorWHITE, frame_active ? 0xCC : 0x99);
++                 ? SkColorSetA(SK_ColorWHITE, frame_active ? 0x24 : 0x16)
++                 : SkColorSetA(SK_ColorWHITE, frame_active ? 0xD2 : 0x9E);
 +    }
 +    flags.setColor(fill);
      canvas->DrawRect(gfx::ScaleToEnclosingRect(
                           delegate_->GetView()->GetLocalBounds(), scale),
                       flags);
-@@ -893,6 +931,17 @@ void HorizontalTabStyleViews::PaintBackgroundHover(gfx::Canvas* canvas,
+@@ -893,6 +930,17 @@ void HorizontalTabStyleViews::PaintBackgroundHover(gfx::Canvas* canvas,
  
    SkColor hover_color =
        GetCurrentTabBackgroundColor(GetSelectionState(), /*hovered=*/true);
@@ -698,7 +697,7 @@ index febb76f384..ce980c2b88 100644
          available_width -= close_button_width;
        }
 diff --git a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.cc b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.cc
-index b9f1a31538..813a5638a2 100644
+index b9f1a31538..ac6346b2f2 100644
 --- a/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.cc
 +++ b/chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.cc
 @@ -4,6 +4,7 @@
@@ -731,19 +730,19 @@ index b9f1a31538..813a5638a2 100644
 +        color_utils::IsDark(colors->GetColor(kColorToolbar));
 +    cc::PaintFlags fill_flags;
 +    fill_flags.setAntiAlias(true);
-+    fill_flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x1A)
-+                                : SkColorSetA(SK_ColorWHITE, 0xB8));
++    fill_flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x1E)
++                                : SkColorSetA(SK_ColorWHITE, 0xC6));
 +    canvas->DrawRoundRect(gfx::RectF(pill), radius, fill_flags);
 +
 +    gfx::RectF border_rect(pill);
-+    border_rect.Inset(0.5f);
++    border_rect.Inset(0.25f);
 +    cc::PaintFlags stroke_flags;
 +    stroke_flags.setAntiAlias(true);
 +    stroke_flags.setStyle(cc::PaintFlags::kStroke_Style);
-+    stroke_flags.setStrokeWidth(1.0f);
-+    stroke_flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x2E)
-+                                  : SkColorSetA(SK_ColorBLACK, 0x1A));
-+    canvas->DrawRoundRect(border_rect, std::max(0.0f, radius - 0.5f),
++    stroke_flags.setStrokeWidth(0.5f);
++    stroke_flags.setColor(is_dark ? SkColorSetA(SK_ColorWHITE, 0x1A)
++                                  : SkColorSetA(SK_ColorBLACK, 0x10));
++    canvas->DrawRoundRect(border_rect, std::max(0.0f, radius - 0.25f),
 +                          stroke_flags);
    }
    ToolbarButton::OnPaintBackground(canvas);

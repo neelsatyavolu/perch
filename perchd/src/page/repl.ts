@@ -115,7 +115,7 @@ const LOCK_DOWN = `(() => {
 const sandboxes = new WeakMap<CdpConnection, Promise<Tab>>();
 
 /** A scratch tab is a process of its own, so it closes once no code has run in it for this long. */
-let scratchIdleMs = 60_000;
+let scratchIdleMs = 15_000;
 export function setScratchIdleMs(ms: number): void {
   scratchIdleMs = ms;
 }
@@ -251,21 +251,19 @@ async function liveFields(tab: Tab, documentId: number): Promise<FieldState[] | 
     const found = await tab.send<{ result: { objectId?: string } }>("Runtime.callFunctionOn", { objectId: doc, functionDeclaration: FIND_SECRETS, returnByValue: false });
     if (found.result.objectId) {
       const { result } = await tab.send<{ result: { name: string; value?: { objectId?: string } }[] }>("Runtime.getProperties", { objectId: found.result.objectId, ownProperties: true });
-      for (const prop of result) {
-        if (!/^\d+$/.test(prop.name) || !prop.value?.objectId) continue;
-        const { node } = await tab.send<{ node: { backendNodeId: number } }>("DOM.describeNode", { objectId: prop.value.objectId });
-        remembered.add(secretKey(node.backendNodeId));
-      }
+      await Promise.all(
+        result.map(async (prop) => {
+          if (!/^\d+$/.test(prop.name) || !prop.value?.objectId) return;
+          const { node } = await tab.send<{ node: { backendNodeId: number } }>("DOM.describeNode", { objectId: prop.value.objectId });
+          remembered.add(secretKey(node.backendNodeId));
+        }),
+      );
     }
-    const secrets: { objectId: string }[] = [];
-    for (const key of remembered) {
-      if (!key.startsWith("main:")) continue;
-      try {
-        secrets.push({ objectId: await resolve({ backendNodeId: Number(key.slice(5)) }) });
-      } catch {
-        // The field is gone.
-      }
-    }
+    const mainSecretIds = [...remembered].filter((key) => key.startsWith("main:")).map((key) => Number(key.slice(5)));
+    const resolvedSecrets = await Promise.all(
+      mainSecretIds.map((backendNodeId) => resolve({ backendNodeId }).then((objectId) => ({ objectId }), () => null)),
+    );
+    const secrets = resolvedSecrets.filter((s): s is { objectId: string } => s !== null);
     const res = await tab.send<{ result: { value?: FieldState[] } }>("Runtime.callFunctionOn", { objectId: doc, functionDeclaration: READ_FIELDS, arguments: secrets, returnByValue: true });
     return res.result.value ?? null;
   } catch {
@@ -310,11 +308,13 @@ async function runInCopy(tab: Tab, scratch: Tab, code: string, page: { outerHTML
   const copy = await scratch.send<{ result: { objectId?: string } }>("Runtime.evaluate", { expression: clean, contextId, returnByValue: false });
   if (!copy.result.objectId) return { result: undefined, error: FIELDS_UNREADABLE };
   type Run = { result: { value?: unknown }; exceptionDetails?: { text: string; exception?: { description?: string } } };
-  // A syntax error is the person's code's own, not the wrapper's: `1+` says "Unexpected end of input".
-  // Checked by the page's own engine, which words it as the person will see it run.
-  const body = await functionBody(scratch, contextId, code);
-  const syntax = (await syntaxError(scratch, contextId, body)) && (await syntaxMessage(scratch, contextId, code));
-  if (syntax) return { result: undefined, error: syntax };
+  // Combine expression-wrapping + syntax validation into one CDP call on the hot path.
+  const parsed = await prepareBody(scratch, contextId, code);
+  if (!parsed.ok) {
+    const syntax = await syntaxMessage(scratch, contextId, code);
+    return { result: undefined, error: syntax };
+  }
+  const body = parsed.body;
   const running = scratch.send<Run>("Runtime.callFunctionOn", {
     functionDeclaration: `async function (document, href) {\n const location = new URL(href);\n const __value = await (async () => {\n ${body}\n })();\n return (${SERIALIZE})(__value);\n }`,
     executionContextId: contextId,
@@ -354,10 +354,19 @@ async function scriptError(scratch: Tab, contextId: number, code: string): Promi
   return (d?.exception?.description ?? d?.text ?? "").split("\n")[0]!.replace(/^(Uncaught )?SyntaxError: /, "");
 }
 
-/** The code as a function body: a lone expression gives its value; statements run as they are and return what they say. */
-async function functionBody(scratch: Tab, contextId: number, code: string): Promise<string> {
+/**
+ * Picks expression-vs-statement body and validates syntax in a single Runtime.evaluate call.
+ * Only falls back to scriptError when code actually has a syntax error.
+ */
+async function prepareBody(scratch: Tab, contextId: number, code: string): Promise<{ ok: true; body: string } | { ok: false }> {
   const expression = `return (${code.trim().replace(/;+$/, "")}\n);`;
-  return (await syntaxError(scratch, contextId, expression)) ? code : expression;
+  const check = `(() => {
+    const AsyncFn = Object.getPrototypeOf(async function () {}).constructor;
+    try { new AsyncFn('document', 'href', ${JSON.stringify(expression)}); return { ok: true, body: ${JSON.stringify(expression)} }; } catch {}
+    try { new AsyncFn('document', 'href', ${JSON.stringify(code)}); return { ok: true, body: ${JSON.stringify(code)} }; } catch { return { ok: false }; }
+  })()`;
+  const r = await scratch.send<{ result: { value?: { ok: true; body: string } | { ok: false } } }>("Runtime.evaluate", { expression: check, contextId, returnByValue: true }).catch(() => null);
+  return r?.result.value ?? { ok: true, body: code };
 }
 
 /** What is wrong with code that does not parse. A top-level return or await is fine here, so an error about one hides the real one. */

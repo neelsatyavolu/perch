@@ -9,7 +9,8 @@ import { factKey, newPage, parsePage, renderPage, type Fact, type FactSource, ty
 import { randomBytes } from "node:crypto";
 import { RecordFolder } from "./records";
 import { categoryOf, cleanText, FILEABLE, isCategory, looksSecret, pagePath, type Category } from "./sanitize";
-import { cosine, fuse, MemoryIndex, pageText, type Embedder, type SearchHit, type SearchOptions } from "./search";
+import { cosine, fuse, LocalSemanticEmbedder, MemoryIndex, pageText, type Embedder, type SearchHit, type SearchOptions } from "./search";
+import { loadByomPages } from "./byom";
 import { DEFAULT_TAXONOMY, MAX_TAXONOMY, TAXONOMY_PATH } from "./taxonomy";
 import { RECALL_LIMIT, renderRecall, scoreFacts, siteFacts, sitePageFor } from "./recall";
 
@@ -52,7 +53,7 @@ const DAY_MS = 24 * 60 * 60_000;
 const SNAPSHOT_DAYS = 30;
 const CHANGE_DAYS = 90;
 
-export type StoreOptions = { dir: string; keys: KeyStore; profile: string; now?: () => Date; embedder?: Embedder; createKey?: boolean };
+export type StoreOptions = { dir: string; keys: KeyStore; profile: string; now?: () => Date; embedder?: Embedder; createKey?: boolean; byomPaths?: readonly string[] };
 
 export class MemoryStore {
   private readonly pages = new Map<string, Page>();
@@ -75,7 +76,7 @@ export class MemoryStore {
 
   static async open(opts: StoreOptions): Promise<MemoryStore> {
     const folder = await RecordFolder.open(opts.dir, opts.keys, opts.profile, { createKey: opts.createKey });
-    const store = new MemoryStore(folder, opts.now ?? (() => new Date()), opts.embedder);
+    const store = new MemoryStore(folder, opts.now ?? (() => new Date()), opts.embedder ?? new LocalSemanticEmbedder());
     const { records, damaged } = await folder.all(PAGES);
     for (const r of records) {
       try {
@@ -83,6 +84,10 @@ export class MemoryStore {
       } catch {
         damaged.push(r.id);
       }
+    }
+    // Load optional read-only BYOM (Bring Your Own Memory) external Markdown/Obsidian notes into the search index.
+    for (const external of loadByomPages(opts.byomPaths)) {
+      store.index.upsert(external);
     }
     store.damaged = damaged;
     try {

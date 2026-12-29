@@ -12,11 +12,11 @@
 
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runClaudeCode, runCodex } from "../perchd/src/external";
+import { runClaudeCode, runCodex, type ExternalUsage } from "../perchd/src/external";
 import { judge } from "./judge";
 
 type Task = { id: string; category: string; task: string; reference?: string; website?: string };
-type Result = Task & { verdict: string; reason: string; seconds: number; steps: number; answer: string; timedOut: boolean };
+type Result = Task & { verdict: string; reason: string; seconds: number; steps: number; answer: string; timedOut: boolean; usage?: ExternalUsage };
 
 const ROOT = import.meta.dir;
 const UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36";
@@ -89,7 +89,7 @@ async function runOne(task: Task, out: string, model: string, judgeModel: string
   writeFileSync(join(dir, "answer.txt"), run.answer);
   const graded = run.answer || run.events.length ? await judge({ task: task.task, reference: task.reference, answer: run.answer, events: run.events, model: judgeModel }) : { verdict: "error" as const, reason: `no output; exit ${run.exitCode}; ${run.stderr.slice(-300)}` };
   const steps = run.events.filter((e) => e.type === "tool_execution_start").length;
-  const result: Result = { ...task, verdict: graded.verdict, reason: graded.reason, seconds, steps, answer: run.answer, timedOut: run.timedOut };
+  const result: Result = { ...task, verdict: graded.verdict, reason: graded.reason, seconds, steps, answer: run.answer, timedOut: run.timedOut, ...(run.usage ? { usage: run.usage } : {}) };
   writeFileSync(join(dir, "result.json"), JSON.stringify(result, null, 2));
   return result;
 }
@@ -102,18 +102,32 @@ function summarize(results: Result[], label: string): string {
     return `${pass}/${rs.length} (${((pass / Math.max(1, rs.length)) * 100).toFixed(1)}%; ${((pass / Math.max(1, counted)) * 100).toFixed(1)}% excluding ${impossible} impossible)`;
   };
   const cats = [...new Set(results.map((r) => r.category))];
+  const totalIn = results.reduce((s, r) => s + (r.usage?.input ?? 0), 0);
+  const totalCached = results.reduce((s, r) => s + (r.usage?.cached ?? 0), 0);
+  const totalOut = results.reduce((s, r) => s + (r.usage?.output ?? 0), 0);
+  const totalCost = results.reduce((s, r) => s + (r.usage?.costUsd ?? 0), 0);
+  const medSec = [...results].map((r) => r.seconds).sort((a, b) => a - b)[Math.floor(results.length / 2)] ?? 0;
+  const medSteps = [...results].map((r) => r.steps).sort((a, b) => a - b)[Math.floor(results.length / 2)] ?? 0;
+  const cachePct = totalIn > 0 ? `${((totalCached / totalIn) * 100).toFixed(1)}%` : "n/a";
+  const fmtTok = (n?: number) => (n === undefined ? "—" : n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n));
   return [
     `# ${label}`,
     "",
     `Overall: ${rate(results)}`,
+    `Median: ${medSec}s · ${medSteps} steps · Tokens: ${fmtTok(totalIn)} in (${cachePct} cached) / ${fmtTok(totalOut)} out${totalCost > 0 ? ` · Cost: $${totalCost.toFixed(3)}` : ""}`,
     "",
     "| Category | Result |",
     "|---|---|",
     ...cats.map((c) => `| ${c} | ${rate(results.filter((r) => r.category === c))} |`),
     "",
-    "| Task | Category | Verdict | Steps | Seconds | Reason |",
-    "|---|---|---|---|---|---|",
-    ...results.map((r) => `| ${r.id} | ${r.category} | ${r.verdict} | ${r.steps} | ${r.seconds} | ${r.reason.replace(/\|/g, "/").replace(/\n/g, " ")} |`),
+    "| Task | Category | Verdict | Steps | Seconds | In (Cached) | Out | Cost | Reason |",
+    "|---|---|---|---|---|---|---|---|---|",
+    ...results.map((r) => {
+      const u = r.usage;
+      const inCol = u ? `${fmtTok(u.input)} (${u.cached ? `${Math.round((u.cached / Math.max(1, u.input)) * 100)}%` : "0%"})` : "—";
+      const costCol = u?.costUsd !== undefined ? `$${u.costUsd.toFixed(3)}` : "—";
+      return `| ${r.id} | ${r.category} | ${r.verdict} | ${r.steps} | ${r.seconds} | ${inCol} | ${fmtTok(u?.output)} | ${costCol} | ${r.reason.replace(/\|/g, "/").replace(/\n/g, " ")} |`;
+    }),
   ].join("\n");
 }
 

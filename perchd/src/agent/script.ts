@@ -18,13 +18,14 @@ export const SCRIPT = "script";
 const FUNCTIONS: Record<string, string> = {
   navigate: "navigate", snapshot: "snapshot", find: "find", click: "click", type: "type", select: "select", press: "press",
   scroll: "scroll", hover: "hover", drag: "drag", type_text: "type_text", wait_for: "wait_for", back: "back",
-  tabs: "tabs", open_tab: "open_tab", read_pages: "read_pages", switch_tab: "switch_tab", js: "repl", network: "network",
+  tabs: "tabs", open_tab: "open_tab", close_tab: "close_tab", sub_profile: "sub_profile", read_pages: "read_pages",
+  switch_tab: "switch_tab", js: "repl", network: "network", screenshot: "screenshot", save_pdf: "save_pdf",
 };
 const TOOL_NAMES = new Set(Object.values(FUNCTIONS));
 /** How each function's positional arguments map onto the tool's named ones. */
 const POSITIONAL: Record<string, string[]> = {
   navigate: ["url"], find: ["role", "name"], click: ["ref"], type: ["ref", "text"], select: ["ref", "value"], press: ["key"], hover: ["ref"],
-  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], read_pages: ["urls"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"], network: ["filter"],
+  drag: ["ref", "to"], type_text: ["text"], open_tab: ["url"], close_tab: ["id"], read_pages: ["urls"], switch_tab: ["id"], js: ["code"], scroll: ["dy"], wait_for: ["text"], network: ["filter"], save_pdf: ["name"],
 };
 
 export type ScriptLimits = { calls: number; ms: number; cpuMs: number; memory: number; output: number; sleepS: number };

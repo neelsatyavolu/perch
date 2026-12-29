@@ -125,7 +125,7 @@ test("errors, usage and admin commands", async () => {
   expect((await perch("type", "e1")).err).toContain("usage: perch type <ref> <text>");
   expect((await perch("guide")).out).toContain("# Using Perch from an agent");
   expect((await perch("-v")).out).toMatch(/^perch \S+\n$/);
-  expect((await perch("snapshot", "--sesion", "x")).err).toBe("perch: unknown option --sesion (did you mean --session?); this command takes --full, --session\n");
+  expect((await perch("snapshot", "--sesion", "x")).err).toBe("perch: unknown option --sesion (did you mean --session?); this command takes --full, --interactive, --diff, --session, --selector, --ref\n");
   expect((await perch("--help")).out).toContain("perch skill install claude|claude-desktop|codex|grok");
 
   await perch("status");

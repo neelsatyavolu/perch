@@ -70,8 +70,11 @@ const TIME_UP = "Not run: the time for this task is up.";
 /** Calls made of several actions, and what a step says for one with no title of its own. */
 const MANY = new Map([[BATCH, "Run several actions"], [SCRIPT, "Run a script"], [READ_PAGES, "Read several pages"]]);
 
-/** Browser calls after which an answer gets that check: a shorter task was answered from what it had just read. */
+/** Browser calls after which an answer may get a verification pass when the run hit errors, cuts, or was long. */
 const CHECK_AFTER = 3;
+const CHECK_ALWAYS_AFTER = 8;
+/** Read-only independent tools that are safe to run concurrently when a model emits multiple in one turn. */
+const PARALLEL_SAFE = new Set(["memory_search", "browsing_history", "bookmarks", "downloads", "read_document", "read_download", "tabs", "network", "find"]);
 
 /** Sent once, in place of the first done after the agent has used the browser. */
 export const CHECK_BEFORE_DONE = [
@@ -107,6 +110,7 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
   const progress = new Progress({ maxSteps, maxMs: opts.maxMs ?? DEFAULT_MAX_MS });
   let used = 0;
   let checked = false;
+  let hadIssue = false;
   /** The answer of a done that was sent back for checking: kept in case no better one comes. */
   let draft: string | undefined;
   try {
@@ -118,7 +122,7 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
       let reasoning: Reasoning | undefined;
       const turnStart = Date.now();
       try {
-        const req: TurnRequest = { system, messages: history.messages(), tools, effort: opts.effort };
+        const req: TurnRequest = { system, messages: history.messages(), tools, effort: opts.effort, parallelTools: true };
         for await (const event of opts.model.turn(req, signal)) {
           if (event.type === "text") {
             if (notes && !text) yield { type: "text", delta: "\n\n" };
@@ -143,6 +147,47 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
         yield { type: "final", text: text.trim() || notes.trim() };
         return;
       }
+      const runParallel =
+        calls.length > 1 &&
+        !progress.timeUp() &&
+        (!opts.policy || agentAllowed(opts.policy.current())) &&
+        calls.every((c) => PARALLEL_SAFE.has(c.name) && !opts.extraTools?.handles(c.name));
+
+      if (runParallel) {
+        const startedAt = Date.now();
+        const outcomes = await Promise.all(
+          calls.map(async (call) => {
+            const gen = act(ctx, opts, call, progress);
+            const emitted: StepEvent[] = [];
+            for (;;) {
+              const stepRes = await gen.next();
+              if (stepRes.done) return { call, outcome: stepRes.value, emitted };
+              emitted.push(stepRes.value);
+            }
+          }),
+        );
+        for (const { call, outcome, emitted } of outcomes) {
+          for (const ev of emitted) yield ev;
+          opts.transcript?.record({
+            kind: "tool",
+            id: call.id,
+            name: call.name,
+            ms: Date.now() - startedAt,
+            approved: outcome.approved ?? null,
+            error: Boolean(outcome.failed),
+            content: clipMiddle(outcome.message.content),
+            ...(outcome.message.image ? { imageBytes: imageBytes(outcome.message.image) } : {}),
+          });
+          if (outcome.failed) hadIssue = true;
+          if (!opts.memory?.handles(call.name)) used++;
+          const notes = progress.after(call, outcome.message.content, outcome.failed);
+          if (notes.length) hadIssue = true;
+          push(notes.length ? { ...outcome.message, content: `${notes.join("\n")}\n\n${outcome.message.content}` } : outcome.message);
+        }
+        await opts.tabs?.afterCall?.().catch(() => undefined);
+        continue;
+      }
+
       for (const call of calls) {
         if (signal.aborted) {
           yield { type: "error", message: "Cancelled." };
@@ -175,7 +220,8 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
           yield { type: "error", message: "Cancelled." };
           return;
         }
-        if (outcome.final !== undefined && used >= CHECK_AFTER && !checked && step < maxSteps - 1 && !progress.timeUp()) {
+        const needsCheck = used >= CHECK_ALWAYS_AFTER || (used >= CHECK_AFTER && hadIssue);
+        if (outcome.final !== undefined && needsCheck && !checked && step < maxSteps - 1 && !progress.timeUp()) {
           checked = true;
           draft = outcome.final;
           push({ ...outcome.message, content: CHECK_BEFORE_DONE });
@@ -185,8 +231,10 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
           yield { type: "final", text: outcome.final };
           return;
         }
+        if (outcome.failed || outcome.message.content.includes("more lines cut at ") || outcome.message.content.includes("left out: even the full snapshot")) hadIssue = true;
         if (!opts.memory?.handles(call.name)) used++;
         const notes = progress.after(call, outcome.message.content, outcome.failed);
+        if (notes.length) hadIssue = true;
         push(notes.length ? { ...outcome.message, content: `${notes.join("\n")}\n\n${outcome.message.content}` } : outcome.message);
       }
     }

@@ -13,7 +13,22 @@ export type AsideEvent =
   | { type: "tool_execution_start"; toolName: string; args: unknown }
   | { type: "message_end"; message: { role: "assistant" | "toolResult"; content: { type: "text"; text: string }[] } };
 
-export type ExternalResult = { answer: string; events: AsideEvent[]; exitCode: number | null; timedOut: boolean; stderr: string };
+export type ExternalUsage = {
+  input: number;
+  output: number;
+  cached?: number;
+  cacheCreation?: number;
+  costUsd?: number;
+};
+
+export type ExternalResult = {
+  answer: string;
+  events: AsideEvent[];
+  exitCode: number | null;
+  timedOut: boolean;
+  stderr: string;
+  usage?: ExternalUsage;
+};
 
 /** Tool output kept in the event log; graders and people reading a run need the evidence. */
 const TOOL_RESULT_LIMIT = 20_000;
@@ -202,6 +217,7 @@ export async function runClaudeCode(opts: RunOptions): Promise<ExternalResult> {
   const stderrText = new Response(child.stderr).text();
   const events: AsideEvent[] = [];
   let answer = "";
+  let usage: ExternalUsage | undefined;
   const reader = child.stdout.getReader();
   const decoder = new TextDecoder();
   let buffer = "";
@@ -221,8 +237,18 @@ export async function runClaudeCode(opts: RunOptions): Promise<ExternalResult> {
         continue;
       }
       if (process.env.PERCH_DEBUG_CODEX) process.stderr.write(`${Date.now()} ${raw.slice(0, 400)}\n`);
-      if (line.type === "result" && typeof line.result === "string") {
-        answer = line.result;
+      if (line.type === "result") {
+        if (typeof line.result === "string") answer = line.result;
+        if (line.usage && typeof line.usage === "object") {
+          const u = line.usage;
+          usage = {
+            input: Number(u.input_tokens ?? 0) + Number(u.cache_read_input_tokens ?? 0) + Number(u.cache_creation_input_tokens ?? 0),
+            output: Number(u.output_tokens ?? 0),
+            ...(typeof u.cache_read_input_tokens === "number" ? { cached: u.cache_read_input_tokens } : {}),
+            ...(typeof u.cache_creation_input_tokens === "number" ? { cacheCreation: u.cache_creation_input_tokens } : {}),
+            ...(typeof line.total_cost_usd === "number" ? { costUsd: line.total_cost_usd } : {}),
+          };
+        }
         // The answer is in; do not wait on the CLI's own shutdown (hooks, MCP teardown).
         setTimeout(() => child.kill("SIGTERM"), 3000).unref();
       }
@@ -236,7 +262,7 @@ export async function runClaudeCode(opts: RunOptions): Promise<ExternalResult> {
   stop.done();
   const stderr = await stderrText;
   rmSync(work, { recursive: true, force: true });
-  return { answer, events, exitCode, timedOut: stop.timedOut, stderr };
+  return { answer, events, exitCode, timedOut: stop.timedOut, stderr, ...(usage ? { usage } : {}) };
 }
 
 function codexArgs_(item: any): unknown {
@@ -369,6 +395,7 @@ export async function runCodex(opts: RunOptions): Promise<ExternalResult> {
   const stderrText = new Response(child.stderr).text();
   const events: AsideEvent[] = [];
   let answer = "";
+  let usage: ExternalUsage | undefined;
   const reader = child.stdout.getReader();
   const decoder = new TextDecoder();
   const started = new Set<string>();
@@ -394,12 +421,22 @@ export async function runCodex(opts: RunOptions): Promise<ExternalResult> {
         opts.onEvent?.(event);
       }
       // The answer is in. Codex would stay a few seconds more to tidy up, with the user waiting.
-      if (line.type === "turn.completed") child.kill("SIGTERM");
+      if (line.type === "turn.completed") {
+        if (line.usage && typeof line.usage === "object") {
+          const u = line.usage;
+          usage = {
+            input: (usage?.input ?? 0) + Number(u.input_tokens ?? 0),
+            output: (usage?.output ?? 0) + Number(u.output_tokens ?? 0),
+            cached: (usage?.cached ?? 0) + Number(u.cached_input_tokens ?? 0),
+          };
+        }
+        child.kill("SIGTERM");
+      }
     }
   }
   const exitCode = await child.exited;
   stop.done();
   const stderr = await stderrText;
   rmSync(work, { recursive: true, force: true });
-  return { answer, events, exitCode, timedOut: stop.timedOut, stderr };
+  return { answer, events, exitCode, timedOut: stop.timedOut, stderr, ...(usage ? { usage } : {}) };
 }

@@ -70,23 +70,30 @@ function __page(id) {
     mouse: { wheel: async (_dx, dy) => (await focus(), __tool("scroll", { dy: Number(dy) || 0 })) },
     waitForTimeout: (ms) => sleep((Number(ms) || 0) / 1000),
     waitForText: async (text, seconds) => (await focus(), __tool("wait_for", { text: String(text), ...(seconds ? { timeout_s: seconds } : {}) })),
-    screenshot: async () => { throw new Error("Screenshots are not available in the REPL; run perch screenshot -o file.jpg"); },
-    close: async () => { throw new Error("Perch closes your tabs when the session ends: perch session end"); },
+    screenshot: async (opts = {}) => (await focus(), __tool("screenshot", { ...(opts.annotated ? { annotated: true } : {}) })),
+    pdf: async (opts = {}) => (await focus(), __tool("save_pdf", { ...(opts.name ? { name: String(opts.name) } : {}) })),
+    close: async () => closeTab(p),
   };
   __pages.set(id, p);
   return p;
 }
 
-/** Reads the page as text; diff lists lines added (+) and gone (-) since the last snapshot of this tab. */
+/** Reads the page as text; supports { interactive, full, selector, ref } and returns { tree, diff }. */
 globalThis.snapshot = async function snapshot(p = globalThis.page, options = {}) {
   if (!p || !p.targetId) throw new Error("No page yet: openTab(url) or attachBrowserTab(id) first");
   if (__current !== p.targetId) {
     await __tool("switch_tab", { id: p.targetId });
     __current = p.targetId;
   }
-  const tree = await __tool("snapshot", { full: Boolean(options.full) });
+  const snapArgs = {
+    ...(options.full ? { full: true } : {}),
+    ...(options.interactive ? { interactive: true } : {}),
+    ...(options.selector ? { selector: String(options.selector) } : {}),
+    ...(options.ref ? { ref: String(options.ref) } : {}),
+  };
+  const tree = await __tool("snapshot", snapArgs);
   const before = __snaps.get(p.targetId);
-  __snaps.set(p.targetId, tree);
+  if (!options.interactive && !options.selector && !options.ref) __snaps.set(p.targetId, tree);
   let diff = "";
   if (before === undefined) diff = "(first snapshot of this tab)";
   else if (before === tree) diff = "(no change)";
@@ -98,10 +105,40 @@ globalThis.snapshot = async function snapshot(p = globalThis.page, options = {})
   return { tree, diff, toString: () => tree };
 };
 
+globalThis.annotatedScreenshot = async function annotatedScreenshot(p = globalThis.page) {
+  if (!p || !p.targetId) throw new Error("No page yet: openTab(url) or attachBrowserTab(id) first");
+  return p.screenshot({ annotated: true });
+};
+
+/** Inspects horizontal overflow, overflowing containers, and empty SVGs on the page (Aside Dec 18 parity). */
+globalThis.checkLayout = async function checkLayout(p = globalThis.page) {
+  if (!p || !p.targetId) throw new Error("No page yet: openTab(url) or attachBrowserTab(id) first");
+  return p.evaluate(() => {
+    const vw = document.documentElement.clientWidth || window.innerWidth;
+    const horizontalOverflow = document.documentElement.scrollWidth > vw + 1;
+    const overflowing = [];
+    for (const el of document.querySelectorAll("*")) {
+      const r = el.getBoundingClientRect();
+      if (r.width > 0 && r.right > vw + 2 && overflowing.length < 10) {
+        overflowing.push({ tag: el.tagName.toLowerCase(), id: el.id || undefined, class: (el.className || "").toString().slice(0, 60), right: Math.round(r.right), vw });
+      }
+    }
+    const emptySvgs = [...document.querySelectorAll("svg")].filter((s) => { const r = s.getBoundingClientRect(); return (r.width === 0 || r.height === 0) && s.children.length === 0; }).length;
+    return { viewportWidth: vw, scrollWidth: document.documentElement.scrollWidth, horizontalOverflow, overflowing, emptySvgs };
+  });
+};
+
+globalThis.subProfiles = {
+  create: async (name, note) => __json(await __tool("sub_profile", { op: "create", name: String(name), ...(note ? { note: String(note) } : {}) })),
+  list: async () => __json(await __tool("sub_profile", { op: "list" })),
+  note: async (name, text) => __json(await __tool("sub_profile", { op: "note", name: String(name), note: String(text) })),
+  close: async (name) => __tool("sub_profile", { op: "close", name: String(name) }),
+};
+
 globalThis.tabs = [];
 
-async function openTab(url) {
-  await __tool("open_tab", { url: String(url) });
+async function openTab(url, options = {}) {
+  await __tool("open_tab", { url: String(url), ...(options.subProfile ? { sub_profile: String(options.subProfile) } : {}) });
   const current = (await listBrowserTabs()).find((t) => t.current);
   if (!current) throw new Error("The new tab did not open");
   __current = current.targetId;
@@ -120,8 +157,41 @@ async function attachBrowserTab(targetId) {
   return p;
 }
 
+async function attachActiveBrowserTab() {
+  const open = await listBrowserTabs();
+  const active = open.find((t) => t.current) ?? open[0];
+  if (!active) throw new Error("No open browser tab to attach");
+  return attachBrowserTab(active.targetId);
+}
+
+/** Reuses an open tab with the exact URL, or opens a new background tab (Aside Dec 18 parity). */
+async function openOrAttachTab(url, options = {}) {
+  const target = String(url);
+  const open = await listBrowserTabs();
+  const match = open.find((t) => t.url === target);
+  if (match) return attachBrowserTab(match.targetId);
+  return openTab(target, options);
+}
+
+async function focusTab(tab = globalThis.page) {
+  if (!tab || !tab.targetId) throw new Error("No tab to focus");
+  await __tool("switch_tab", { id: tab.targetId });
+  __current = tab.targetId;
+  globalThis.page = tab;
+  return tab;
+}
+
 const getTabByTargetId = (id) => __pages.get(String(id));
-async function closeTab() { throw new Error("Perch closes your tabs when the session ends: perch session end"); }
+
+async function closeTab(tab = globalThis.page) {
+  if (!tab || !tab.targetId) throw new Error("No tab to close");
+  await __tool("close_tab", { id: tab.targetId });
+  __pages.delete(tab.targetId);
+  __snaps.delete(tab.targetId);
+  globalThis.tabs = globalThis.tabs.filter((t) => t.targetId !== tab.targetId);
+  if (globalThis.page?.targetId === tab.targetId) globalThis.page = globalThis.tabs.at(-1);
+  if (__current === tab.targetId) __current = globalThis.page?.targetId ?? null;
+}
 `;
 
 /** How long an unused REPL keeps its variables. */

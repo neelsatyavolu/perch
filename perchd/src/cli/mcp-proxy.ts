@@ -10,7 +10,7 @@ import type { ApproveAsk, OnEnd } from "../daemon/protocol";
 import { agentPrompt } from "./agent-prompt";
 import { parseArgs, UsageError } from "./args";
 import type { DaemonClient } from "./client";
-import { defaultSession, openDaemon, type CliIO } from "./io";
+import { openDaemon, type CliIO } from "./io";
 import { CLIENT_NAME } from "../daemon/keychain";
 import { SESSION_ID } from "../daemon/protocol";
 
@@ -30,7 +30,9 @@ export function clientFromInfo(name: unknown): string {
   return clean || "mcp";
 }
 
-export type ProxyOptions = { client?: string; session: string; agent?: string; title: string; onEnd: OnEnd };
+export type ProxyOptions = { client?: string; session: string; agent?: string; title: string; onEnd: OnEnd; memoryOnly?: boolean };
+
+const MEMORY_ONLY_TOOLS = new Set(["memory_search", "memory_list", "memory_show", "browsing_history", "bookmarks"]);
 
 export class McpProxy {
   private daemon: Promise<DaemonClient> | null = null;
@@ -38,6 +40,7 @@ export class McpProxy {
   private elicitation = false;
   private nextAsk = 1;
   private readonly asks = new Map<string, (approved: boolean) => void>();
+  private cachedPrompt: { value: string | undefined; at: number } | null = null;
 
   constructor(private readonly io: CliIO, private readonly opts: ProxyOptions, private readonly write: (msg: Rpc) => void) {}
 
@@ -62,15 +65,23 @@ export class McpProxy {
       case "initialize":
         this.clientName = msg.params?.clientInfo?.name ?? "";
         this.elicitation = Boolean(msg.params?.capabilities?.elicitation);
+        // Pre-warm the daemon socket connection in parallel with the client's first turn.
+        void this.connect().catch(() => undefined);
         return { protocolVersion: msg.params?.protocolVersion ?? PROTOCOL, capabilities: { tools: {} }, serverInfo: { name: "perch", version: VERSION }, instructions: INSTRUCTIONS };
       case "ping":
         return {};
-      case "tools/list":
-        return { tools: await this.request("tools") };
+      case "tools/list": {
+        const list = await this.request<{ name: string }[]>("tools");
+        return { tools: this.opts.memoryOnly ? list.filter((t) => MEMORY_ONLY_TOOLS.has(t.name)) : list };
+      }
       case "tools/call": {
+        const name = String(msg.params?.name ?? "");
+        if (this.opts.memoryOnly && !MEMORY_ONLY_TOOLS.has(name)) {
+          return { content: [{ type: "text", text: `Tool "${name}" is disabled in --memory read-only mode.` }], isError: true };
+        }
         let result: ToolResult;
         const prompt = this.prompt();
-        const call = { name: String(msg.params?.name ?? ""), args: msg.params?.arguments ?? {}, ...(prompt ? { prompt } : {}) };
+        const call = { name, args: msg.params?.arguments ?? {}, ...(prompt ? { prompt } : {}) };
         try {
           result = await this.request<ToolResult>("call", call);
         } catch (error) {
@@ -85,10 +96,14 @@ export class McpProxy {
     }
   }
 
-  /** What the agent's user last asked it, for its chat in Perch. The agent is this server's parent process. */
+  /** What the agent's user last asked it, cached for 5s so rapid MCP tool calls skip 2 MB transcript rescans. */
   private prompt(): string | undefined {
+    const now = Date.now();
+    if (this.cachedPrompt && now - this.cachedPrompt.at < 5_000) return this.cachedPrompt.value;
     const env = this.io.env;
-    return agentPrompt({ env, cwd: this.io.cwd, parent: process.ppid, agent: `${this.opts.client ?? ""} ${this.opts.agent ?? ""} ${this.clientName}` });
+    const value = agentPrompt({ env, cwd: this.io.cwd, parent: process.ppid, agent: `${this.opts.client ?? ""} ${this.opts.agent ?? ""} ${this.clientName}` });
+    this.cachedPrompt = { value, at: now };
+    return value;
   }
 
   /** One request; if perchd restarted since the last one, reconnects once and tries again. */
@@ -157,7 +172,7 @@ async function* stdinLines(): AsyncIterable<string> {
 }
 
 export async function runMcp(argv: string[], io: CliIO, transport: Transport = { lines: stdinLines(), write: (l) => void process.stdout.write(l) }): Promise<number> {
-  const a = parseArgs(argv, { options: ["--client", "--session", "--agent", "--title", "--on-end"] });
+  const a = parseArgs(argv, { options: ["--client", "--session", "--agent", "--title", "--on-end"], flags: ["--memory"] });
   const onEnd = a.options.get("--on-end") ?? "close";
   if (onEnd !== "close" && onEnd !== "sleep") throw new UsageError("--on-end is close or sleep");
   const send = (msg: Rpc) => transport.write(`${JSON.stringify(msg)}\n`);
@@ -175,6 +190,7 @@ export async function runMcp(argv: string[], io: CliIO, transport: Transport = {
       agent: a.options.get("--agent"),
       title: a.options.get("--title") ?? basename(io.cwd),
       onEnd,
+      memoryOnly: a.flags.has("--memory"),
     },
     send,
   );

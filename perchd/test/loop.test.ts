@@ -129,11 +129,11 @@ test("done ends the task with its answer", async () => {
   expect(events).toEqual([{ type: "final", text: "Nothing to do." }]);
 });
 
-test("the first done after real work gets one check turn, the second finishes", async () => {
+test("the first done after work with an error gets one check turn, the second finishes", async () => {
   let review = "";
   const { events } = await run([
     () => tool("tabs"),
-    () => tool("tabs"),
+    () => tool("click", { ref: "e99999" }),
     () => tool("tabs"),
     () => tool("done", { answer: "Draft answer" }),
     (req) => { review = lastTool(req).content; return tool("done", { answer: "Checked answer" }); },
@@ -143,9 +143,14 @@ test("the first done after real work gets one check turn, the second finishes", 
   expect(events.filter((e) => e.type === "final")).toHaveLength(1);
 });
 
-test("a task answered after a look or two is not sent back to check itself", async () => {
-  const { events } = await run([() => tool("tabs"), () => tool("done", { answer: "Two tabs are open." })]);
-  expect(events.at(-1)).toEqual({ type: "final", text: "Two tabs are open." });
+test("a clean short task finishes on the first done without an extra check turn", async () => {
+  const { events } = await run([
+    () => tool("tabs"),
+    () => tool("tabs"),
+    () => tool("tabs"),
+    () => tool("done", { answer: "Clean answer." }),
+  ]);
+  expect(events.at(-1)).toEqual({ type: "final", text: "Clean answer." });
 });
 
 test("a model error ends the task with that message", async () => {

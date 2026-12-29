@@ -30,6 +30,12 @@ let card: { overlay: Overlay; node: HTMLElement; link: HTMLAnchorElement } | nul
 let closeTimer: ReturnType<typeof setTimeout> | undefined;
 
 function linkFrom(event: Event): HTMLAnchorElement | null {
+  const target = event.target;
+  if (target instanceof Element && !target.shadowRoot) {
+    const direct = target.closest("a[href]");
+    if (direct) return direct instanceof HTMLAnchorElement && /^https?:/.test(direct.href) ? direct : null;
+    if (!(target.getRootNode() instanceof ShadowRoot)) return null;
+  }
   for (const node of event.composedPath()) {
     if (node instanceof HTMLAnchorElement && /^https?:/.test(node.href)) return node;
   }

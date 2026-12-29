@@ -6,13 +6,15 @@
 
 import type { ToolCall } from "../models/types";
 import type { Tab } from "../browser/tab";
-import { BLOCKED, DECLINED, prepareCall, type CallPolicy } from "./session";
+import { BLOCKED, DECLINED, prepareCall, type CallPolicy, type Prepared } from "./session";
 import { checkCall, openOrRead, type ToolContext, type ToolResult } from "./tools";
 
 export const READ_PAGES = "read_pages";
 const MAX_PAGES = 8;
+/** Cap simultaneous tabs so 8-URL reads reuse 4 lightweight tabs instead of spiking 8 renderers/windows. */
+const MAX_CONCURRENT = 4;
 /** Text for all the pages together, shared evenly. */
-const TOTAL_CHARS = 40_000;
+const TOTAL_CHARS = 48_000;
 
 /** A page's own text: its main part when that holds most of it, so menus and footers don't use up the room. */
 const PAGE_TEXT = `(() => {
@@ -30,42 +32,61 @@ export async function readPages(ctx: ToolContext, opts: CallPolicy, call: ToolCa
   const urls = [...new Set((call.args.urls as string[]).map((u) => u.trim()).filter(Boolean))];
   if (!urls.length || urls.length > MAX_PAGES) return { content: `read_pages takes 1 to ${MAX_PAGES} addresses`, isError: true };
   const room = Math.floor(TOTAL_CHARS / urls.length);
-  // Checked one at a time, so two approval cards never wait at once; read together.
-  const reads: (() => Promise<ToolResult>)[] = [];
-  for (const [i, url] of urls.entries()) reads.push(await checked(ctx, opts, { id: `${call.id}.${i + 1}`, name: "open_tab", args: { url } }, room));
-  const results = await Promise.all(reads.map((read) => read()));
+  type Work =
+    | { kind: "immediate"; result: ToolResult }
+    | { kind: "fetch"; url: string; approved: boolean | null; entry: Extract<Prepared, { kind: "run" }>["entry"] };
+  // Checked one at a time, so two approval cards never wait at once; read together in a bounded tab pool.
+  const jobs: Work[] = [];
+  for (const [i, url] of urls.entries()) {
+    const step: ToolCall = { id: `${call.id}.${i + 1}`, name: "open_tab", args: { url } };
+    const prepared = await prepareCall(ctx, opts, step);
+    if (prepared.kind === "answer") {
+      jobs.push({ kind: "immediate", result: prepared.result });
+      continue;
+    }
+    const approved = prepared.decision === "ask" ? await opts.approve(prepared.request) : null;
+    if (approved === false) {
+      await opts.audit.append({ ...prepared.entry, approved, result: "declined" });
+      jobs.push({ kind: "immediate", result: { content: DECLINED, isError: true } });
+      continue;
+    }
+    jobs.push({ kind: "fetch", url, approved, entry: prepared.entry });
+  }
+
+  const results: ToolResult[] = new Array(urls.length);
+  const queue: number[] = [];
+  for (const [i, job] of jobs.entries()) {
+    if (job.kind === "immediate") results[i] = job.result;
+    else queue.push(i);
+  }
+
+  const workers = Math.min(MAX_CONCURRENT, queue.length);
+  let cursor = 0;
+  await Promise.all(
+    Array.from({ length: workers }, async () => {
+      const tab = await ctx.browser.newTab(undefined, { lightweight: true });
+      ctx.owned = [...ctx.owned, tab];
+      try {
+        while (cursor < queue.length) {
+          const idx = queue[cursor++]!;
+          const job = jobs[idx] as Extract<Work, { kind: "fetch" }>;
+          const result = await textOf(ctx, opts, tab, job.url, room).catch(
+            (e: unknown): ToolResult => ({ content: e instanceof Error ? e.message : String(e), isError: true }),
+          );
+          await opts.audit.append({ ...job.entry, approved: job.approved, result: result.isError ? "error" : "ok" });
+          results[idx] = result;
+        }
+      } finally {
+        ctx.owned = ctx.owned.filter((t) => t !== tab);
+        await tab.close();
+      }
+    }),
+  );
+
   return {
     content: results.map((r, i) => `=== Page ${i + 1} of ${urls.length}: ${urls[i]}\n${r.content}`).join("\n\n"),
     ...(results.every((r) => r.isError) ? { isError: true } : {}),
   };
-}
-
-/** One address under the session's rules, as a read to start later. */
-async function checked(ctx: ToolContext, opts: CallPolicy, call: ToolCall, room: number): Promise<() => Promise<ToolResult>> {
-  const prepared = await prepareCall(ctx, opts, call);
-  if (prepared.kind === "answer") return async () => prepared.result;
-  const approved = prepared.decision === "ask" ? await opts.approve(prepared.request) : null;
-  if (approved === false) {
-    await opts.audit.append({ ...prepared.entry, approved, result: "declined" });
-    return async () => ({ content: DECLINED, isError: true });
-  }
-  return async () => {
-    const result = await readOne(ctx, opts, String(call.args.url), room).catch((e: unknown): ToolResult => ({ content: e instanceof Error ? e.message : String(e), isError: true }));
-    await opts.audit.append({ ...prepared.entry, approved, result: result.isError ? "error" : "ok" });
-    return result;
-  };
-}
-
-async function readOne(ctx: ToolContext, opts: CallPolicy, url: string, room: number): Promise<ToolResult> {
-  const tab = await ctx.browser.newTab();
-  // Owned while it is open, so a session that ends meanwhile closes it.
-  ctx.owned = [...ctx.owned, tab];
-  try {
-    return await textOf(ctx, opts, tab, url, room);
-  } finally {
-    ctx.owned = ctx.owned.filter((t) => t !== tab);
-    await tab.close();
-  }
 }
 
 async function textOf(ctx: ToolContext, opts: CallPolicy, tab: Tab, url: string, room: number): Promise<ToolResult> {

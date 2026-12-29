@@ -93,13 +93,13 @@ perch repl 'await p1.locator("e31").click(); const s2 = await snapshot(p1); log(
 perch repl 'log(await p1.evaluate(() => [...document.querySelectorAll(".titleline a")].slice(0, 5).map(a => a.textContent)))'
 ```
 
-Globals: `page`, `tabs`, `openTab(url)`, `listBrowserTabs()` (`{ targetId, title, url, owner, current }`), `attachBrowserTab(targetId)`, `getTabByTargetId(id)`, `snapshot(page, { full })` (returns `{ tree, diff }`), `sleep(seconds)`, `log`/`console.log`, plus the `perch script` functions. A page has `goto`, `goBack`, `reload`, `url`, `title`, `content`, `evaluate(fn, arg)`, `locator(ref)` (`click`, `fill`, `type`, `press`, `selectOption`, `hover`, `check`), `keyboard.press`/`type`, `mouse.wheel` and `waitForTimeout(ms)`. `page.evaluate` reads a copy of the page and cannot change it; act with locators. There are no screenshots here (use `perch screenshot`), and tabs close when the session ends.
+Globals: `page`, `tabs`, `openTab(url, { subProfile })`, `openOrAttachTab(url)`, `listBrowserTabs()` (`{ targetId, title, url, owner, current }`), `attachBrowserTab(targetId)`, `attachActiveBrowserTab()`, `focusTab(tab)`, `closeTab(tab)`, `getTabByTargetId(id)`, `snapshot(page, { full, interactive, selector, ref })` (returns `{ tree, diff }`), `annotatedScreenshot(page)`, `checkLayout(page)`, `subProfiles` (`create`, `list`, `note`, `close`), `sleep(seconds)`, `log`/`console.log`, plus the `perch script` functions. A page has `goto`, `goBack`, `reload`, `url`, `title`, `content`, `evaluate(fn, arg)`, `locator(ref)` (`click`, `fill`, `type`, `press`, `selectOption`, `hover`, `check`), `keyboard.press`/`type`, `mouse.wheel`, `screenshot({ annotated })`, `pdf({ name })`, `close()`, and `waitForTimeout(ms)`. `page.evaluate` reads a copy of the page and cannot change it; act with locators.
 
 ### MCP
 
-`perch skill install claude|claude-desktop|codex|grok` adds Perch's MCP server and this skill to your agent (Claude Desktop gets the MCP server only). The MCP tools work like the commands above:
+`perch skill install claude|claude-desktop|codex|grok` adds Perch's MCP server and this skill to your agent (Claude Desktop gets the MCP server only). `perch mcp --memory` serves read-only memory, history, and bookmark tools with no browser control. The MCP tools work like the commands above:
 
-- Pages: `navigate`, `open_tab`, `back`, `tabs`, `switch_tab`, `snapshot`, `find`, `screenshot`, `network` (the page's requests since it loaded).
+- Pages & profiles: `navigate`, `open_tab`, `close_tab`, `back`, `tabs`, `switch_tab`, `sub_profile` (isolated multi-account cookie jars), `snapshot` (`full`, `interactive`, `selector`, `ref`, `diff`), `find`, `screenshot` (`annotated`), `network` (requests, `console` logs, or same-origin GET `body_url` peek).
 - Acting: `click`, `type`, `select`, `press`, `hover`, `scroll`, `drag`, `click_at` (x, y in the last screenshot), `type_text` (at the keyboard focus, for editors drawn on canvas such as Google Sheets and Docs), `upload`, `wait_for`.
 - Several pages to read: `read_pages` loads up to 8 at the same time and returns their text.
 - Several steps at once: `batch` (actions you already know, such as filling a form) and `script` (with loops and checks); `repl` reads a copy of the page with JavaScript.

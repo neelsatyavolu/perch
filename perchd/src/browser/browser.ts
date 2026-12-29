@@ -102,25 +102,52 @@ export class Browser {
     else await this.claim(targetId);
   }
 
-  /** Keeps a tab drawing and awake while it is in the background. Only inside Perch. */
-  async claim(targetId: string): Promise<void> {
-    if (this.perch) await this.conn.send("Perch.claimTab", { targetId }).catch(() => undefined);
+  /** Keeps a tab awake in the background (`render: false` avoids GPU compositor work for read-only tabs). Only inside Perch. */
+  async claim(targetId: string, render = true): Promise<void> {
+    if (this.perch) await this.conn.send("Perch.claimTab", { targetId, ...(render ? {} : { render: false }) }).catch(() => undefined);
   }
 
   async release(targetId: string): Promise<void> {
     if (this.perch) await this.conn.send("Perch.releaseTab", { targetId }).catch(() => undefined);
   }
 
+  /** Pauses or resumes GPU compositing on a claimed tab without dropping ownership (falls back to release/claim). */
+  async setRendering(targetId: string, render: boolean): Promise<void> {
+    if (!this.perch) return;
+    await this.conn
+      .send("Perch.setTabRendering", { targetId, render })
+      .catch(() => (render ? this.claim(targetId, true) : this.release(targetId)));
+  }
+
   /**
    * Opens an agent tab without taking focus from the user's tab. Chromium does not draw hidden
    * background tabs, and input events wait for a drawn frame, so a plain background tab never
-   * receives clicks; an unfocused window of its own stays visible to the renderer. Inside Perch
-   * the tab opens in the background of the user's window instead, held drawing by
-   * `Perch.claimTab`, and the session puts it in its tab group.
+   * receives clicks; an unfocused window of its own stays visible to the renderer.
+   *
+   * `lightweight`: for read-only text fetches (read_pages), skips spawning a new OS window and
+   * requests non-compositing `render: false` inside Perch to save RAM/GPU.
+   * `browserContextId`: opens the tab inside an isolated sub-profile cookie jar.
    */
-  async newTab(url?: string): Promise<Tab> {
+  async newTab(url?: string, opts: { lightweight?: boolean; browserContextId?: string } = {}): Promise<Tab> {
     let targetId: string;
-    if (this.agentTabs) {
+    if (opts.browserContextId) {
+      ({ targetId } = await this.conn.send<{ targetId: string }>("Target.createTarget", {
+        url: "about:blank",
+        browserContextId: opts.browserContextId,
+        background: true,
+        ...(opts.lightweight ? {} : { width: AGENT_WINDOW.width, height: AGENT_WINDOW.height }),
+      }));
+      await this.claim(targetId, !opts.lightweight);
+    } else if (opts.lightweight) {
+      if (this.agentTabs) {
+        ({ targetId } = await this.conn.send<{ targetId: string }>("Perch.createAgentTab", { url: "about:blank", render: false }));
+      } else {
+        ({ targetId } = await this.conn
+          .send<{ targetId: string }>("Target.createTarget", { url: "about:blank", hidden: true, background: true })
+          .catch(() => this.conn.send<{ targetId: string }>("Target.createTarget", { url: "about:blank", background: true })));
+        await this.claim(targetId, false);
+      }
+    } else if (this.agentTabs) {
       // Perch keeps agent tabs in a hidden window of their own, listed under the toolbar's
       // Agent Tabs button, and holds them drawing (agent_tabs.h).
       ({ targetId } = await this.conn.send<{ targetId: string }>("Perch.createAgentTab", { url: "about:blank" }));

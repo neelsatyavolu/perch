@@ -16,6 +16,19 @@ export class RefTable {
   private readonly byNode = new Map<string, string>();
   private readonly byRef = new Map<string, RefTarget>();
   private next = 1;
+  private generation = -1;
+
+  /** Drops stale refs when the tab navigates to a new document, keeping ref numbers monotonic so stale refs never alias new nodes. */
+  syncGeneration(generation: number): void {
+    if (this.generation === generation) return;
+    this.generation = generation;
+    this.byNode.clear();
+    this.byRef.clear();
+  }
+
+  get size(): number {
+    return this.byRef.size;
+  }
 
   refFor(backendNodeId: number, frameId: string, session?: string, owner?: number): string {
     // Node ids repeat across processes, so the key includes the frame's session.
@@ -32,6 +45,11 @@ export class RefTable {
     const target = this.byRef.get(ref);
     if (!target) throw new RefGone(ref);
     return target;
+  }
+
+  /** All active ref -> target entries for the current document (used by annotatedScreenshot). */
+  entries(): [string, RefTarget][] {
+    return [...this.byRef.entries()];
   }
 }
 

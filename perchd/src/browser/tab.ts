@@ -8,11 +8,13 @@ const NAV_TIMEOUT_MS = 30_000;
 const COMMAND_TIMEOUT_MS = 30_000;
 const SETTLE_LIMIT_MS = 10_000;
 /** Lifecycle events kept per tab: a navigation sends about ten per frame. */
-const MAX_LIFECYCLE = 500;
-/** After load, how long the page must go without new content before it counts as drawn. */
+const MAX_LIFECYCLE = 100;
+/** After load, how long a mutating page must go without new content before it counts as drawn. */
 const QUIET_MS = 150;
+/** How long an already-idle page waits with zero mutations before it counts as drawn. */
+const IDLE_QUIET_MS = 55;
 /** How long an action's navigation may take to be requested. */
-const START_MS = 50;
+const START_MS = 25;
 /** The most an action waits for a loaded page's own data requests and redrawing. */
 const BUSY_LIMIT_MS = 3_000;
 /** Requests open longer than this are long polls or streams, not data the page waits for. */
@@ -20,7 +22,11 @@ const LONG_REQUEST_MS = 4_000;
 /** Request types a page draws from: documents and its own data fetches. */
 const DATA_REQUESTS = new Set(["Document", "Fetch", "XHR"]);
 /** Requests kept per tab for the network tool; older ones are dropped. */
-const MAX_LOGGED = 300;
+const MAX_LOGGED = 150;
+/** Console messages kept per tab; cleared on main-frame document load. */
+const MAX_CONSOLE = 50;
+
+export type ConsoleEntry = { level: string; text: string };
 
 /** One request the page made, as the network tool shows it. No headers or bodies are kept. */
 export type LoggedRequest = {
@@ -38,13 +44,39 @@ export type LoggedRequest = {
   failed?: string;
 };
 
-/** Resolves once nothing has been added to or changed in the page for `quiet` ms, or after `limit` ms. */
-const DOM_QUIET = (quiet: number, limit: number) => `new Promise((done) => {
+/**
+ * Resolves once nothing has changed in the page for `idleQuiet` ms (when already quiet) or
+ * `activeQuiet` ms after the last DOM mutation, capped at `limit` ms.
+ */
+/**
+ * Ignores animation/spinner churn on the same node (>3 mutations within 200ms on one target)
+ * and no-op attribute rewrites so pages like Google Flights settle promptly instead of hitting the cap.
+ */
+const DOM_QUIET = (idleQuiet: number, activeQuiet: number, limit: number) => `new Promise((done) => {
   let timer;
+  const seen = new WeakMap();
   const end = () => { observer.disconnect(); clearTimeout(timer); clearTimeout(cap); done(true); };
-  const observer = new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(end, ${quiet}); });
+  const observer = new MutationObserver((records) => {
+    const now = performance.now();
+    let meaningful = false;
+    for (const r of records) {
+      if (r.type === 'attributes' && r.target instanceof Element) {
+        if (r.oldValue === r.target.getAttributeNS(r.attributeNamespace, r.attributeName)) continue;
+        const prev = seen.get(r.target);
+        if (prev && now - prev.t < 200) {
+          prev.n++;
+          if (prev.n > 3) continue;
+        } else {
+          seen.set(r.target, { t: now, n: 1 });
+        }
+      }
+      meaningful = true;
+      break;
+    }
+    if (meaningful) { clearTimeout(timer); timer = setTimeout(end, ${activeQuiet}); }
+  });
   observer.observe(document, { subtree: true, childList: true, characterData: true });
-  timer = setTimeout(end, ${quiet});
+  timer = setTimeout(end, ${idleQuiet});
   const cap = setTimeout(end, ${limit});
 })`;
 
@@ -76,6 +108,7 @@ export class Tab {
   /** The text of the last confirm dialog Perch cancelled here, which a click with `confirm` is judged by (permissions.ts). */
   lastCancelled: string | null = null;
   private pageErrors: string[] = [];
+  private readonly consoleEntries: ConsoleEntry[] = [];
   private mainFrameId = "";
   private navigationPending = false;
   private readonly unsubscribe: (() => void)[] = [];
@@ -123,6 +156,20 @@ export class Tab {
       const d = p.exceptionDetails;
       this.pageErrors.push((d.exception?.description ?? d.text).split("\n")[0]!.slice(0, 200));
     });
+    // Capture page console.log/warn/error entries for debugging broken sites and inspecting JS state.
+    listen("Runtime.consoleAPICalled", (p: { type?: string; args?: { value?: unknown; description?: string }[] }, sid) => {
+      if (sid !== session) return;
+      const level = p.type ?? "log";
+      const text = (p.args ?? [])
+        .map((a) => (a.value !== undefined ? (typeof a.value === "string" ? a.value : JSON.stringify(a.value)) : a.description ?? ""))
+        .join(" ")
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, 300);
+      if (!text) return;
+      this.consoleEntries.push({ level, text });
+      if (this.consoleEntries.length > MAX_CONSOLE) this.consoleEntries.shift();
+    });
     listen("Target.attachedToTarget", (p: { sessionId: string; targetInfo: { targetId: string; type: string } }, sid) => {
       if (sid !== session || p.targetInfo.type !== "iframe") return;
       this.frameSessions.set(p.targetInfo.targetId, p.sessionId);
@@ -148,7 +195,10 @@ export class Tab {
       if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [true, false];
     });
     listen("Page.frameNavigated", (p: { frame: { id: string; parentId?: string } }, sid) => {
-      if (sid === session && !p.frame.parentId && main(p.frame.id)) this.documentLoads++;
+      if (sid === session && !p.frame.parentId && main(p.frame.id)) {
+        this.documentLoads++;
+        this.consoleEntries.length = 0;
+      }
     });
     listen("Page.frameStoppedLoading", (p: { frameId: string }, sid) => {
       if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [false, false];
@@ -206,6 +256,11 @@ export class Tab {
   /** The current page's requests, oldest first: copies, so callers can't change the log. */
   requestLog(): LoggedRequest[] {
     return this.log.map((r) => ({ ...r }));
+  }
+
+  /** Recent console messages (log/warn/error) on the current document. */
+  consoleLog(): ConsoleEntry[] {
+    return this.consoleEntries.map((e) => ({ ...e }));
   }
 
   static async attach(conn: CdpConnection, targetId: string): Promise<Tab> {
@@ -321,6 +376,50 @@ export class Tab {
     return [...this.requests.values()].some(({ at }) => at >= time);
   }
 
+  /**
+   * Lightweight settle for intermediate actions inside a batch: waits if a navigation actually
+   * started, otherwise yields one frame so synchronous/microtask handlers finish before the next action.
+   */
+  async settleLight(): Promise<void> {
+    if (this.isClosed) return;
+    if (this.navigationPending || this.loading) return this.settle(true);
+    await Bun.sleep(12);
+    if (this.navigationPending || this.loading) return this.settle(true);
+  }
+
+  /**
+   * Waits up to `maxMs` for dynamic page updates, returning early once network + DOM stay quiet
+   * for `quietMs` (default 450ms). Eliminates wasted fixed sleeps like wait_for(seconds=8).
+   */
+  async waitQuiet(maxMs: number, quietMs = 450): Promise<number> {
+    const started = Date.now();
+    const limit = Math.max(0, maxMs);
+    if (this.isClosed || limit === 0) return 0;
+    const deadline = started + limit;
+    while (!this.isClosed && Date.now() < deadline) {
+      if (this.navigationPending || this.loading) {
+        await Bun.sleep(40);
+        continue;
+      }
+      const now = Date.now();
+      let open = false;
+      for (const [id, { at }] of this.requests) {
+        if (now - at < LONG_REQUEST_MS) open = true;
+        else this.requests.delete(id);
+      }
+      if (open) {
+        await Bun.sleep(40);
+        continue;
+      }
+      const left = deadline - Date.now();
+      if (left <= 0) break;
+      const wait = Math.min(quietMs, left);
+      await this.evaluate(DOM_QUIET(wait, Math.min(200, wait), left)).catch(() => undefined);
+      break;
+    }
+    return Date.now() - started;
+  }
+
   /** Waits, up to 3 s, until no data request is open and the page has stopped changing. */
   private async drawn(): Promise<void> {
     const started = Date.now();
@@ -333,10 +432,15 @@ export class Tab {
       }
       return open;
     };
-    while (busy() && Date.now() - started < BUSY_LIMIT_MS && !this.isClosed) await Bun.sleep(50);
+    let hadRequests = false;
+    while (busy() && Date.now() - started < BUSY_LIMIT_MS && !this.isClosed) {
+      hadRequests = true;
+      await Bun.sleep(40);
+    }
     const left = BUSY_LIMIT_MS - (Date.now() - started);
     if (this.isClosed || left <= 0) return;
-    await this.evaluate(DOM_QUIET(QUIET_MS, Math.max(QUIET_MS, left))).catch(() => undefined);
+    const initial = hadRequests ? QUIET_MS : IDLE_QUIET_MS;
+    await this.evaluate(DOM_QUIET(initial, QUIET_MS, Math.max(QUIET_MS, left))).catch(() => undefined);
   }
 
   /** Races a promise against this tab closing. */

@@ -17,13 +17,11 @@ export type ResponsesOptions = {
   url?: string;
   /** Names the provider in key errors, such as "xAI" for a Grok API key. */
   label?: string;
+  /** OpenAI API priority tier for faster turn latency. */
+  fast?: boolean;
+  /** Per-session prompt cache key so concurrent chats don't contend on one shared key. */
+  cacheKey?: string;
 };
-
-/**
- * Sends this Perch's requests to where its last ones are cached. One for all tasks, since they start
- * with the same tools and instructions.
- */
-const CACHE_KEY = `perch-${crypto.randomUUID()}`;
 
 /** `from`: whose turns go back as they were written. */
 function inputItems(provider: ResponsesProvider, messages: Message[], from?: string): object[] {
@@ -69,9 +67,18 @@ function tools(specs: ToolSpec[]): object[] {
   return specs.map((s) => ({ type: "function", name: s.name, description: s.description, parameters: s.parameters, strict: false }));
 }
 
-function build(opts: ResponsesOptions, tokens: ResponsesTokens, req: TurnRequest, effort: Effort | undefined, from?: string): Attempt {
+function build(opts: ResponsesOptions, cacheKey: string, tokens: ResponsesTokens, req: TurnRequest, effort: Effort | undefined, fast: boolean, from?: string): Attempt {
   // "none" is the final turn of a task: an answer in text, no more tool calls.
-  const base = { model: opts.model, store: false, stream: true, tools: tools(req.tools), tool_choice: req.toolChoice === "none" ? "none" : "auto", parallel_tool_calls: false, prompt_cache_key: CACHE_KEY, ...(from ? { include: ["reasoning.encrypted_content"] } : {}) };
+  const base = {
+    model: opts.model,
+    store: false,
+    stream: true,
+    tools: tools(req.tools),
+    tool_choice: req.toolChoice === "none" ? "none" : "auto",
+    parallel_tool_calls: Boolean(req.parallelTools),
+    prompt_cache_key: cacheKey,
+    ...(from ? { include: ["reasoning.encrypted_content"] } : {}),
+  };
   const headers: Record<string, string> = {
     Authorization: `Bearer ${tokens.accessToken}`,
     "Content-Type": "application/json",
@@ -87,14 +94,20 @@ function build(opts: ResponsesOptions, tokens: ResponsesTokens, req: TurnRequest
     // From GPT-6.2 on, `instructions` is read after the input and never cached, so Perch's go first in
     // the input. The Codex backend still wants the field.
     const input = [{ role: "developer", content: [{ type: "input_text", text: req.system }] }, ...inputItems(opts.provider, req.messages, from)];
-    const body = { ...base, ...(opts.provider === "codex" ? { instructions: CODEX_INSTRUCTIONS } : {}), input, ...(openaiEffort ? { reasoning: { effort: openaiEffort } } : {}) };
+    const body = {
+      ...base,
+      ...(opts.provider === "codex" ? { instructions: CODEX_INSTRUCTIONS } : {}),
+      ...(fast && opts.provider === "openai" ? { service_tier: "priority" } : {}),
+      input,
+      ...(openaiEffort ? { reasoning: { effort: openaiEffort } } : {}),
+    };
     return { url: opts.url ?? (opts.provider === "codex" ? CODEX_URL : OPENAI_URL), init: { method: "POST", headers, body: JSON.stringify(body) } };
   }
   headers["User-Agent"] = "grok-cli/1.0";
   const input = [{ role: "system", content: req.system }, ...inputItems("grok", req.messages, from)];
   // xAI takes low, medium or high.
   const grokEffort = effort === "xhigh" || effort === "max" ? "high" : effort === "none" ? undefined : effort;
-  const body = { ...base, input, ...(grokEffort && /^grok-4/.test(opts.model) ? { reasoning: { effort: grokEffort } } : {}) };
+  const body = { ...base, input, ...(grokEffort && /^grok-[4-9]/.test(opts.model) ? { reasoning: { effort: grokEffort } } : {}) };
   return { url: opts.url ?? GROK_URL, init: { method: "POST", headers, body: JSON.stringify(body) } };
 }
 
@@ -105,20 +118,28 @@ export function responsesModel(opts: ResponsesOptions, fetchImpl: typeof fetch =
       : opts.provider === "codex"
         ? "Sign in to ChatGPT again in Perch's settings."
         : "Sign in to Grok again in Perch's settings.";
-  // Once the provider rejects reasoning effort for this model, stop sending it.
+  // Once the provider rejects reasoning effort or priority tier for this model, stop sending it.
   let effortRejected = false;
   let reasoningRejected = false;
+  let fastRejected = false;
+  const cacheKey = opts.cacheKey ?? `perch-${crypto.randomUUID()}`;
   const id = `${opts.provider}:${opts.model}`;
   return {
     id,
     async *turn(req: TurnRequest, signal: AbortSignal): AsyncIterable<TurnEvent> {
       const tokens = await opts.getToken();
       let effort = effortRejected ? undefined : req.effort;
-      const body = await openStream(() => build(opts, tokens, req, effort, reasoningRejected ? undefined : id), {
+      let fast = Boolean(opts.fast) && !fastRejected;
+      const body = await openStream(() => build(opts, cacheKey, tokens, req, effort, fast, reasoningRejected ? undefined : id), {
         fetch: fetchImpl,
         signal,
         describe: (status, text) => upstreamMessage(status, text, signIn),
         adjust: (text) => {
+          if (fast && /service_tier|priority/i.test(text)) {
+            fast = false;
+            fastRejected = true;
+            return true;
+          }
           // Reasoning it will not give or take back: the task goes on without it.
           if (!reasoningRejected && /encrypted|\binclude\b|reasoning'? item|item .*not found/i.test(text)) {
             reasoningRejected = true;

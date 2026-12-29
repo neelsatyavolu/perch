@@ -9,9 +9,9 @@ import { keyForChar } from "./keys";
 
 /** Longer text goes in at once, with only its last character typed as a key. */
 const KEY_BY_KEY_LIMIT = 80;
-/** How long to look for a suggestion list after typing: longer for fields that announce one. */
-const SUGGEST_WAIT_MS = { announced: 1500, plain: 300 };
-const POLL_MS = 100;
+/** How long to look for a suggestion list after typing: longer for fields that announce one or trigger a fetch. */
+const SUGGEST_WAIT_MS = { announced: 1500, plain: 40 };
+const POLL_MS = 60;
 const LISTED = 5;
 const SHIFT = 8;
 
@@ -22,12 +22,12 @@ const SHIFT = 8;
  * inside the text ("a look!" became "a !look"). Shift+Enter is the key editors take as a new line
  * and chat boxes do not take as send.
  */
-export async function typeKeys(tab: Tab, text: string, opts: { rich?: boolean } = {}): Promise<void> {
+export async function typeKeys(tab: Tab, text: string, opts: { rich?: boolean; fast?: boolean } = {}): Promise<void> {
   const lines = opts.rich ? splitLines(text) : [text];
   for (const [i, line] of lines.entries()) {
     if (i > 0) await shiftEnter(tab);
     if (i < lines.length - 1) await insertLine(tab, line);
-    else if (line) await typeLine(tab, line);
+    else if (line) await typeLine(tab, line, opts.fast);
   }
 }
 
@@ -63,8 +63,8 @@ async function shiftEnter(tab: Tab): Promise<void> {
   await tab.send("Input.dispatchKeyEvent", { type: "keyUp", ...base });
 }
 
-async function typeLine(tab: Tab, text: string): Promise<void> {
-  const keyed = text.length > KEY_BY_KEY_LIMIT ? text.slice(-1) : text;
+async function typeLine(tab: Tab, text: string, fast = false): Promise<void> {
+  const keyed = (fast && text.length > 1) || text.length > KEY_BY_KEY_LIMIT ? text.slice(-1) : text;
   if (keyed.length < text.length) await tab.send("Input.insertText", { text: text.slice(0, -1) });
   for (const ch of keyed) {
     const def = keyForChar(ch);
@@ -99,17 +99,24 @@ export const VISIBLE_SUGGESTIONS = `function () {
 }`;
 
 /**
- * Waits briefly for suggestions that were not there before typing. Returns a note for the model,
- * or "" when none appeared.
+ * Waits briefly for suggestions that were not there before typing. Plain fields with no active
+ * network fetch check once after a frame instead of burning 300 ms; fields that announce a list
+ * or kick off a fetch get the full window. Returns a note for the model, or "" when none appeared.
  */
-export async function suggestionNote(read: () => Promise<string[]>, before: string[], announced: boolean): Promise<string> {
+export async function suggestionNote(read: () => Promise<string[]>, before: string[], announced: boolean, loading?: () => boolean): Promise<string> {
   const known = new Set(before);
-  const deadline = Date.now() + (announced ? SUGGEST_WAIT_MS.announced : SUGGEST_WAIT_MS.plain);
   let fresh: string[] = [];
-  while (Date.now() < deadline) {
+  if (!announced && !loading?.()) {
+    await Bun.sleep(SUGGEST_WAIT_MS.plain);
+    fresh = (await read().catch(() => [])).filter((t) => !known.has(t));
+    if (fresh.length === 0 && !loading?.()) return "";
+  }
+  const deadline = Date.now() + SUGGEST_WAIT_MS.announced;
+  while (fresh.length === 0 && Date.now() < deadline) {
     await Bun.sleep(POLL_MS);
     fresh = (await read().catch(() => [])).filter((t) => !known.has(t));
     if (fresh.length > 0) break;
+    if (!announced && !loading?.()) break;
   }
   if (fresh.length === 0) return "";
   // Server-backed lists often fill in over a few frames; read once more when it settles.

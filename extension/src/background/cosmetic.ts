@@ -8,18 +8,35 @@ import { EMPTY_COSMETIC, sanitizeCosmetic, siteCss, type CosmeticData } from "..
 import { cachedSettings, isSiteOff } from "../shared/settings";
 
 let data: Promise<CosmeticData> | null = null;
+const HOST_CSS_CACHE_MAX = 500;
+const hostCssCache = new Map<string, string>();
 
 /** sites.json, read once per service worker life. A failed read is retried next time. */
 export function cosmeticData(): Promise<CosmeticData> {
   data ??= fetch(chrome.runtime.getURL("cosmetic/sites.json"))
     .then((res) => (res.ok ? res.json() : Promise.reject(new Error(`cosmetic/sites.json: HTTP ${res.status}`))))
-    .then(sanitizeCosmetic)
+    .then((raw) => {
+      hostCssCache.clear();
+      return sanitizeCosmetic(raw);
+    })
     .catch((error: unknown) => {
       data = null;
       console.error("Perch extension: element hiding data unavailable:", error);
       return EMPTY_COSMETIC;
     });
   return data;
+}
+
+function cachedSiteCss(cosmetic: CosmeticData, host: string): string {
+  const hit = hostCssCache.get(host);
+  if (hit !== undefined) return hit;
+  const css = siteCss(cosmetic, host);
+  if (hostCssCache.size >= HOST_CSS_CACHE_MAX) {
+    const oldest = hostCssCache.keys().next().value;
+    if (oldest !== undefined) hostCssCache.delete(oldest);
+  }
+  hostCssCache.set(host, css);
+  return css;
 }
 
 type Committed = chrome.webNavigation.WebNavigationTransitionCallbackDetails;
@@ -33,7 +50,7 @@ export async function hideOnCommit(details: Committed): Promise<void> {
   const top = settings.sitesOff.length ? await topHost(details) : host;
   // Without the tab's address there is no telling whether the user exempted it: do nothing.
   if (top === null || isSiteOff(settings, top) || isSiteOff(settings, host)) return;
-  const css = siteCss(await cosmeticData(), host);
+  const css = cachedSiteCss(await cosmeticData(), host);
   if (!css) return;
   const target = details.documentId ? { tabId: details.tabId, documentIds: [details.documentId] } : { tabId: details.tabId, frameIds: [details.frameId] };
   try {

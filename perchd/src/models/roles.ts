@@ -26,7 +26,7 @@ export type ResolvedRole = {
 };
 
 /** Which provider fills a role when the user has not chosen [builder call]: subscriptions first. */
-export const PREFERENCE: readonly ProviderId[] = ["codex", "claude-code", "grok", "anthropic", "openai", "xai", "gemini", "openrouter", "custom", "lmstudio", "ollama"];
+export const PREFERENCE: readonly ProviderId[] = ["codex", "claude", "claude-code", "grok", "anthropic", "openai", "xai", "gemini", "openrouter", "custom", "lmstudio", "ollama"];
 
 /** Why a model cannot take a role, or null when it can. */
 function unfit(role: Role, provider: ProviderId, info: ModelInfo): string | null {

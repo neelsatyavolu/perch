@@ -30,7 +30,7 @@ const PAGE_CONTEXT_JS = `(() => {
     /js\\.stripe\\.com|braintree|adyen|paypal|squareup|klarna|affirm|checkout\\.com|payments?\\./i.test(f.src) || /payment|card number|secure (card|checkout)/i.test(f.title || ''));
   const reviewUrl = /\\/pay(ment)?s?(\\/|$)|\\/order\\/(review|confirm)|\\/(cart|booking|checkout)\\/(confirm|review|payment)|\\/buy\\/spc/i.test(location.pathname);
   const saved = /checkout|booking|order|buy|reserv|subscri|billing/i.test(location.pathname) &&
-    /\\b(visa|master ?card|amex|american express|discover|card|paypal)\\b[^\\n]{0,20}(ending|\\u2022{2,}|\\*{2,}|\\.{4})/i.test((document.body ? document.body.innerText : '').slice(0, 60000));
+    /\\b(visa|master ?card|amex|american express|discover|card|paypal)\\b[^\\n]{0,20}(ending|\\u2022{2,}|\\*{2,}|\\.{4})/i.test((document.body ? document.body.textContent || '' : '').slice(0, 80000));
   const passwords = inputs.filter((el) => el.type === 'password');
   const newPassword = passwords.some((el) => /new-password/i.test(el.getAttribute('autocomplete') || '')) ||
     (passwords.length >= 2 && passwords.some((el) => /new|confirm/i.test(words(el))));

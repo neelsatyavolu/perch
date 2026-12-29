@@ -22,9 +22,7 @@ export type ChatCompletionsOptions = {
   shortContext?: boolean;
 };
 
-/** Keeps a task's requests on the OpenRouter provider that has its start cached. */
-const SESSION = `perch-${crypto.randomUUID()}`;
-/** Claude caches only what it is asked to. */
+/** Claude & Gemini on OpenRouter cache explicitly marked blocks. */
 const CACHE_POINT = { cache_control: { type: "ephemeral" } };
 
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
@@ -91,8 +89,9 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
   let effortRejected = false;
   let reasoningRejected = false;
   const id = `${opts.provider}:${opts.model}`;
+  const sessionId = `perch-${crypto.randomUUID()}`;
   const router = opts.provider === "openrouter";
-  const claude = router && /^~?anthropic\//.test(opts.model);
+  const explicitCache = router && /^~?(anthropic|google)\//.test(opts.model);
   return {
     id,
     ...(opts.shortContext ? { shortContext: true } : {}),
@@ -106,10 +105,16 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
           stream: true,
           stream_options: { include_usage: true },
           messages: toChatMessages(req.system, req.messages, router && !reasoningRejected ? id : undefined).map((m) =>
-            claude && m.role === "system" ? { ...m, content: [{ type: "text", text: m.content, ...CACHE_POINT }] } : m),
-          ...(router ? { session_id: SESSION } : {}),
-          ...(claude ? CACHE_POINT : {}),
-          ...(req.tools.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: req.toolChoice === "none" ? "none" : "auto" } : {}),
+            explicitCache && m.role === "system" ? { ...m, content: [{ type: "text", text: m.content, ...CACHE_POINT }] } : m),
+          ...(router ? { session_id: sessionId } : {}),
+          ...(explicitCache ? CACHE_POINT : {}),
+          ...(req.tools.length
+            ? {
+                tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })),
+                tool_choice: req.toolChoice === "none" ? "none" : "auto",
+                ...(req.parallelTools !== undefined ? { parallel_tool_calls: req.parallelTools } : {}),
+              }
+            : {}),
           ...effortField,
         };
         const headers: Record<string, string> = { "content-type": "application/json", accept: "text/event-stream", ...(opts.headers ?? {}) };

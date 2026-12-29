@@ -9,7 +9,11 @@ import { existsSync, mkdtempSync, readdirSync, rmSync, statSync, writeFileSync }
 import { homedir, tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import type { Browser } from "../browser/browser";
+import { SubProfileManager } from "../browser/subprofiles";
 import { PageTimeoutError, STOPPED_RESPONDING, Tab } from "../browser/tab";
+import { botBlockAdvisory, detectBotBlock } from "./bot-detect";
+import { discoverWebMcp, formatWebMcpNote } from "../page/webmcp";
+import { redactSecrets } from "../models/http";
 import { appTool } from "../apps/index";
 import type { ToolCall } from "../models/types";
 import { find, foundText } from "../page/find";
@@ -20,11 +24,12 @@ import { refsFor } from "../page/refs";
 import { repl } from "../page/repl";
 import { formatNetwork } from "./network";
 import { clickAt, hoverAt, screenshot } from "../page/screenshot";
+import { recentLayout } from "../page/layout";
 import { snapshot } from "../page/snapshot";
 import { FOCUS_IS_RICH, insertText } from "../page/typing";
 import type { Target } from "./permissions";
 import { SECRET_FILE } from "./page-facts";
-import { changeNotes } from "./changes";
+import { changeNotes, snapshotDiff } from "./changes";
 import { TOOL_SPECS, validate } from "./tool-specs";
 
 export { TOOL_SPECS };
@@ -47,16 +52,21 @@ export type ToolContext = {
   passwordManager?: () => Promise<PasswordManager | null>;
   /** Set while a script runs: its typing and editing keys answer without reading the page back (edited). */
   quiet?: boolean;
+  /** Set on intermediate actions inside a batch: runs settleLight() and skips throwing away intermediate snapshots. */
+  batching?: boolean;
   /** Sites the user keeps the agent off, for reads that follow redirects outside a tab. */
   blocked?: (host: string) => boolean;
+  /** Isolated multi-account cookie jars (Aside 2.0 sub-profiles). */
+  subProfiles?: SubProfileManager;
   close(): Promise<void>;
 };
 
-const SCREENSHOT_WIDTH = 1280;
+const SCREENSHOT_WIDTH = 1440;
 const REPL_LIMIT = 20_000;
 const MAX_WAIT_S = 60;
 
 export async function newToolContext(browser: Browser): Promise<ToolContext> {
+  const subProfiles = new SubProfileManager(browser);
   const ctx: ToolContext = {
     browser,
     tab: null,
@@ -65,8 +75,9 @@ export async function newToolContext(browser: Browser): Promise<ToolContext> {
     lastSnapshot: new WeakMap(),
     shotScale: 1,
     workDir: mkdtempSync(join(tmpdir(), "perch-chat-")),
+    subProfiles,
     close: async () => {
-      await Promise.all([...ctx.owned.map((t) => t.close()), ...ctx.borrowedTabs.map((t) => t.detach())]);
+      await Promise.all([...ctx.owned.map((t) => t.close()), ...ctx.borrowedTabs.map((t) => t.detach()), subProfiles.closeAll()]);
       rmSync(ctx.workDir, { recursive: true, force: true });
       forgetDocuments(ctx.workDir);
     },
@@ -116,16 +127,25 @@ export function checkCall(call: ToolCall): string | null {
   return null;
 }
 
-async function page(ctx: ToolContext, tab: Tab, full = false): Promise<string> {
-  const snap = await snapshot(tab, { full });
+async function page(ctx: ToolContext, tab: Tab, opts: boolean | { full?: boolean; interactive?: boolean; selector?: string; ref?: string; diff?: boolean } = false): Promise<string> {
+  const o = typeof opts === "boolean" ? { full: opts } : opts;
+  const full = Boolean(o.full);
+  const scoped = Boolean(o.interactive || o.selector || o.ref);
+  const snap = await snapshot(tab, { full, interactive: o.interactive, selector: o.selector, ref: o.ref });
   const previous = ctx.lastSnapshot.get(tab);
-  ctx.lastSnapshot.set(tab, snap.text);
-  const [title, url] = await Promise.all([tab.title().catch(() => ""), tab.url().catch(() => "")]);
+  if (!scoped) ctx.lastSnapshot.set(tab, snap.text);
+  const [title, url] =
+    snap.url !== undefined && snap.title !== undefined
+      ? [snap.title, snap.url]
+      : await Promise.all([tab.title().catch(() => ""), tab.url().catch(() => "")]);
   if (url) shownUrl.set(tab, url);
+  if (o.diff && previous !== undefined) {
+    return `Page: ${title} (${url})\n${snapshotDiff(previous, snap.text)}`;
+  }
   // A PDF's viewer shows only its toolbar to the snapshot: add the document's own text.
-  const pdf = /^https?:|^file:/.test(url) ? await pdfPages(tab, url).catch(() => null) : null;
-  // A full snapshot shows everything; otherwise menus repeated from the last one take one line.
-  return `Page: ${title} (${url})\n${full ? snap.text : foldRepeats(snap.text, previous)}${pdf ? pdfSection(pdf, full) : ""}`;
+  const pdf = !scoped && /^https?:|^file:/.test(url) ? await pdfPages(tab, url).catch(() => null) : null;
+  // A full or scoped snapshot shows everything; otherwise menus repeated from the last one take one line.
+  return `Page: ${title} (${url})\n${full || scoped ? snap.text : foldRepeats(snap.text, previous)}${pdf ? pdfSection(pdf, full) : ""}`;
 }
 
 /** Actions after which an unchanged page is worth pointing out: the click or choice did nothing visible. */
@@ -185,6 +205,15 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
     if (/^ref e\d+ is gone|^opened | to open its picker: /.test(result.error)) return { content: `${notes}. The page now:\n\n${await page(ctx, tab)}`, isError: true };
     return { content: notes, isError: true };
   }
+  // Intermediate actions inside a batch skip full settle + snapshot (the final action snapshots once).
+  if (ctx.batching) {
+    await tab.settleLight();
+    if (SENDS.has(action)) {
+      const popup = await followPopup(ctx, tab);
+      if (popup) return { content: `${[result.note, ...tab.takeDialogNotes()].join("\n")}\n${popup}` };
+    }
+    return { content: [result.note, ...tab.takeDialogNotes()].filter(Boolean).join("\n") || "done" };
+  }
   // A click has already waited for a file picker (keepingFilePickerClosed).
   await tab.settle(action === "click");
   const popup = SENDS.has(action) ? await followPopup(ctx, tab) : null;
@@ -193,13 +222,16 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
   const beforeUrl = shownUrl.get(tab);
   const watch = EXPECT_CHANGE.has(action) && before !== undefined && !focusClicks.has(tab);
   let view = await page(ctx, tab);
-  const compare = () => changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl: shownUrl.get(tab) === beforeUrl, reloaded: tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads) });
+  const sameUrl = shownUrl.get(tab) === beforeUrl;
+  const reloaded = tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads);
+  const compare = () => changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl, reloaded });
   let change = watch ? compare() : { unchanged: false, text: "" };
   // In a script (ctx.quiet) the second look is skipped: a cell committed with Enter changes little
   // and would wait every time, and the script checks the page itself when it matters.
   if (change.unchanged && !unseen && !ctx.quiet) {
-    // Results sometimes arrive after the page went quiet; look once more before saying nothing happened.
+    // Results sometimes arrive after the page went quiet; if a delayed navigation started, wait for it to settle.
     await Bun.sleep(RECHECK_MS);
+    await tab.settle(true);
     view = await page(ctx, tab);
     change = compare();
   }
@@ -211,16 +243,33 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
     if (errors.length) notes.push(`The page's own script failed during this action: ${errors.join("; ")}. The site may be broken here: try another way (another button, Enter in a field, or another page).`);
   }
   notes.push(...tab.takeDialogNotes());
+  const after = ctx.lastSnapshot.get(tab) ?? "";
+  if (!sameUrl) {
+    const cached = recentLayout(tab);
+    const [landedTitle, landedUrl] = cached ? [cached.title, cached.url] : await Promise.all([tab.title().catch(() => ""), tab.url().catch(() => "")]);
+    const docReq = tab.requestLog().findLast((r) => r.type === "Document");
+    const block = detectBotBlock({ url: landedUrl, title: landedTitle, snapshot: after, status: docReq?.status });
+    if (block) notes.push(botBlockAdvisory(block));
+  }
+  // On medium/large same-URL pages where an in-page action changed a small fraction, send a compact diff
+  // instead of repeating thousands of unchanged tokens (unchanged refs remain valid).
+  if (before && before.length >= 2_500 && sameUrl && !reloaded && !change.unchanged && action !== "scroll") {
+    const diff = snapshotDiff(before, after);
+    if (diff !== "(no change)" && diff.length < after.length * 0.35) {
+      const header = view.split("\n", 1)[0] ?? "";
+      view = `${header}\n[diff since last snapshot — unchanged refs still valid; call snapshot() for full page]\n${diff}`;
+    }
+  }
   return { content: `${notes.join("\n")}\n\n${view}` };
 }
 
 /**
- * Typing or an editing key changes a field, not the page. Inside a script, which reads the page
- * when it needs to, it answers with its note at once instead of waiting for the page to settle and
- * snapshotting it: on a big editor (Google Sheets) that wait cost most of a second per key.
+ * Typing or an editing key changes a field, not the page. Inside a script or intermediate batch
+ * action, it answers with its note at once instead of waiting for full settle and snapshotting.
  */
 async function edited(ctx: ToolContext, tab: Tab, result: ActionResult, action: string): Promise<ToolResult> {
-  if (!ctx.quiet || !result.ok) return withPage(ctx, tab, result, action);
+  if (!result.ok || (!ctx.quiet && !ctx.batching)) return withPage(ctx, tab, result, action);
+  if (ctx.batching && !ctx.quiet) await tab.settleLight();
   return { content: [result.note, ...tab.takeDialogNotes()].filter(Boolean).join("\n") || "done" };
 }
 
@@ -318,11 +367,24 @@ export async function sameTarget(ctx: ToolContext, call: ToolCall, target: Targe
   return same.length === 1 ? { ...call, args: { ...call.args, ref: same[0]! } } : call;
 }
 
-/** The refs of every element on the page with this role and name. */
-export async function lookalikes(ctx: ToolContext, target: Target): Promise<string[]> {
+function matchingRefs(text: string, target: Target): string[] {
+  return [...text.matchAll(/- (\S+) "((?:[^"\\]|\\.)*)" \[ref=(e\d+)\]/g)]
+    .filter((m) => m[1] === target.role && m[2]!.replace(/\\(.)/g, "$1") === target.name)
+    .map((m) => m[3]!);
+}
+
+/** The refs of every element on the page with this role and name. With `cached`, checks the last snapshot first to avoid a redundant full snapshot on approval cards. */
+export async function lookalikes(ctx: ToolContext, target: Target, opts: { cached?: boolean } = {}): Promise<string[]> {
   if (!ctx.tab) return [];
+  if (opts.cached) {
+    const prev = ctx.lastSnapshot.get(ctx.tab);
+    if (prev && !prev.includes(" more above") && !prev.includes(" more below") && !prev.includes("… (page cut")) {
+      const hits = matchingRefs(prev, target);
+      if (hits.length > 0) return hits;
+    }
+  }
   const { text } = await snapshot(ctx.tab, { full: true }).catch(() => ({ text: "" }));
-  return [...text.matchAll(/- (\S+) "((?:[^"\\]|\\.)*)" \[ref=(e\d+)\]/g)].filter((m) => m[1] === target.role && m[2]!.replace(/\\(.)/g, "$1") === target.name).map((m) => m[3]!);
+  return matchingRefs(text, target);
 }
 
 /**
@@ -503,13 +565,37 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   }
   if (call.name === "downloads") return { content: recentDownloads() };
   if (call.name === "switch_tab") return switchTab(ctx, String(a.id));
+  if (call.name === "close_tab") {
+    const id = a.id ? String(a.id) : ctx.tab?.id;
+    const target = ctx.owned.find((t) => t.id === id);
+    if (!target) return { content: id ? `Cannot close tab ${id}: Perch only closes tabs it opened.` : "No agent tab is open to close.", isError: true };
+    ctx.owned = ctx.owned.filter((t) => t !== target);
+    if (ctx.tab === target) ctx.tab = ctx.owned.at(-1) ?? ctx.borrowedTabs.at(-1) ?? null;
+    await target.close();
+    return { content: `closed tab ${target.id}` };
+  }
+  if (call.name === "sub_profile") {
+    const mgr = (ctx.subProfiles ??= new SubProfileManager(ctx.browser));
+    const op = String(a.op ?? "list");
+    if (op === "create") {
+      const created = await mgr.create(String(a.name ?? ""), a.note ? String(a.note) : undefined);
+      return { content: JSON.stringify(created) };
+    }
+    if (op === "note") return { content: JSON.stringify(mgr.note(String(a.name ?? ""), String(a.note ?? ""))) };
+    if (op === "close") return { content: (await mgr.close(String(a.name ?? ""))) ? `closed sub-profile "${a.name}"` : `sub-profile "${a.name}" not found` };
+    return { content: JSON.stringify(mgr.list()) };
+  }
   if (call.name === "open_tab") {
-    ctx.tab = await ctx.browser.newTab();
+    const sp = a.sub_profile ? String(a.sub_profile) : undefined;
+    const browserContextId = sp ? (ctx.subProfiles ??= new SubProfileManager(ctx.browser)).contextId(sp) : undefined;
+    ctx.tab = await ctx.browser.newTab(undefined, browserContextId ? { browserContextId } : {});
     ctx.owned.push(ctx.tab);
-    const opened = await openOrRead(ctx, ctx.tab, String(a.url));
+    const wanted = normalizeUrl(String(a.url));
+    const opened = await openOrRead(ctx, ctx.tab, wanted);
     if (typeof opened !== "string") return opened;
-    const note = opened;
-    return { content: `opened ${a.url} in a new tab${note ? `\n${note}` : ""}\n\n${await page(ctx, ctx.tab)}` };
+    const view = await page(ctx, ctx.tab);
+    const extras = await navigationExtras(ctx, ctx.tab, wanted);
+    return { content: [`opened ${a.url} in a new tab${sp ? ` (sub-profile: ${sp})` : ""}`, opened, ...extras, view].filter(Boolean).join("\n\n") };
   }
   const tab = await currentTab(ctx);
   const refs = refsFor(tab);
@@ -520,12 +606,23 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   focusClicks.delete(tab);
   switch (call.name) {
     case "navigate": {
-      const note = await openOrRead(ctx, tab, String(a.url));
+      const wanted = normalizeUrl(String(a.url));
+      const note = await openOrRead(ctx, tab, wanted);
       if (typeof note !== "string") return note;
-      return { content: `${note ? `${note}\n\n` : ""}${await page(ctx, tab)}` };
+      const view = await page(ctx, tab);
+      const extras = await navigationExtras(ctx, tab, wanted);
+      return { content: [note, ...extras, view].filter(Boolean).join("\n\n") };
     }
     case "snapshot":
-      return { content: await page(ctx, tab, Boolean(a.full)) };
+      return {
+        content: await page(ctx, tab, {
+          full: Boolean(a.full),
+          interactive: Boolean(a.interactive),
+          selector: a.selector !== undefined ? String(a.selector) : undefined,
+          ref: a.ref !== undefined ? String(a.ref) : undefined,
+          diff: Boolean(a.diff),
+        }),
+      };
     case "find": {
       const opts = { role: a.role === undefined ? undefined : String(a.role), name: String(a.name), contains: Boolean(a.contains) };
       return { content: foundText(await find(tab, opts), opts) };
@@ -544,7 +641,7 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       }
     }
     case "type": {
-      const r = await type(tab, refs, a.ref, a.text, { submit: Boolean(a.submit) });
+      const r = await type(tab, refs, a.ref, a.text, { submit: Boolean(a.submit), skipSuggestions: Boolean(ctx.batching) });
       return a.submit ? withPage(ctx, tab, r, "submit") : edited(ctx, tab, r, "type");
     }
     case "select":
@@ -568,6 +665,10 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       if (a.text === undefined) {
         if (a.seconds === undefined) return { content: "give text to wait for, or seconds to wait", isError: true };
         const seconds = Math.max(0, Math.min(MAX_WAIT_S, Number(a.seconds)));
+        if (seconds > 1) {
+          const waitedMs = await tab.waitQuiet(seconds * 1000);
+          return { content: `waited ${(waitedMs / 1000).toFixed(1)} s (page settled)\n\n${await page(ctx, tab)}` };
+        }
         await Bun.sleep(seconds * 1000);
         return { content: `waited ${seconds} s\n\n${await page(ctx, tab)}` };
       }
@@ -577,10 +678,11 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       return r.ok ? { content: `${r.note}\n\n${view}` } : { content: `${r.error}\n\n${view}`, isError: true };
     }
     case "screenshot": {
-      const shot = await screenshot(tab, { maxWidth: SCREENSHOT_WIDTH });
+      const selector = a.selector !== undefined ? String(a.selector) : undefined;
+      const shot = await screenshot(tab, { maxWidth: SCREENSHOT_WIDTH, annotated: Boolean(a.annotated), selector });
       const [width] = await tab.evaluate<[number]>("[innerWidth]");
-      ctx.shotScale = shot.width / width;
-      return { content: `screenshot ${shot.width}×${shot.height}`, image: shot.jpegBase64 };
+      if (!selector) ctx.shotScale = shot.width / width;
+      return { content: `${a.annotated ? "annotated " : ""}screenshot ${shot.width}×${shot.height}`, image: shot.jpegBase64 };
     }
     case "click_at": {
       const [x, y] = [a.x / ctx.shotScale, a.y / ctx.shotScale];
@@ -600,8 +702,16 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       writeFileSync(path, Buffer.from(data, "base64"));
       return { content: `saved ${path}` };
     }
-    case "network":
+    case "network": {
+      if (a.console) {
+        const logs = tab.consoleLog();
+        return { content: logs.length ? logs.map((l) => `[${l.level}] ${l.text}`).join("\n") : "No console messages on this page since it loaded." };
+      }
+      if (typeof a.body_url === "string" && a.body_url.trim()) {
+        return peekSameOriginBody(tab, a.body_url.trim());
+      }
       return { content: formatNetwork(tab.requestLog(), { filter: a.filter, type: a.type, failed: a.failed }) };
+    }
     case "repl": {
       const r = await repl(tab, a.code);
       if (r.error) return { content: r.error, isError: true };
@@ -711,4 +821,71 @@ async function switchTab(ctx: ToolContext, wanted: string): Promise<ToolResult> 
   const known = ctx.owned.find((t) => t.id === id && !t.closed);
   ctx.tab = known ?? (await attachBorrowed(ctx, id));
   return { content: `switched tabs\n\n${await page(ctx, ctx.tab)}` };
+}
+
+const BODY_PEEK_LIMIT = 12_000;
+
+/**
+ * Computes post-navigation intelligence notes: redirect notice (if landed on another host/path),
+ * anti-bot / WAF block advisory, and any WebMCP tools exposed by the page.
+ */
+async function navigationExtras(ctx: ToolContext, tab: Tab, requestedUrl: string): Promise<string[]> {
+  const out: string[] = [];
+  const cached = recentLayout(tab);
+  const [title, landedUrl, webMcp] = await Promise.all([
+    cached ? Promise.resolve(cached.title) : tab.title().catch(() => ""),
+    cached ? Promise.resolve(cached.url) : tab.url().catch(() => ""),
+    discoverWebMcp(tab).catch(() => []),
+  ]);
+  if (landedUrl && requestedUrl !== "about:blank") {
+    try {
+      const a = new URL(requestedUrl);
+      const b = new URL(landedUrl);
+      if (a.host !== b.host || (a.pathname !== b.pathname && b.pathname !== `${a.pathname}/`)) {
+        out.push(`[Redirected from ${requestedUrl} → ${landedUrl}]`);
+      }
+    } catch {
+      /* ignore non-standard URLs */
+    }
+  }
+  const snap = ctx.lastSnapshot.get(tab) ?? "";
+  const docReq = tab.requestLog().findLast((r) => r.type === "Document");
+  const block = detectBotBlock({ url: landedUrl, title, snapshot: snap, status: docReq?.status });
+  if (block) out.push(botBlockAdvisory(block));
+  const mcpNote = formatWebMcpNote(webMcp);
+  if (mcpNote) out.push(mcpNote);
+  return out;
+}
+
+/**
+ * Peeks at a same-origin GET JSON/text endpoint observed on the current page, using same-origin
+ * cookies only, with auth tokens redacted and response capped at 12k chars.
+ */
+async function peekSameOriginBody(tab: Tab, rawUrl: string): Promise<ToolResult> {
+  const pageUrl = await tab.url().catch(() => "");
+  let target: URL;
+  let origin: string;
+  try {
+    origin = new URL(pageUrl).origin;
+    target = new URL(rawUrl, pageUrl);
+  } catch {
+    return { content: `Invalid URL "${rawUrl}".`, isError: true };
+  }
+  if (target.origin !== origin || !/^https?:$/.test(target.protocol)) {
+    return { content: `body_url only reads same-origin http/https GET endpoints (current origin: ${origin}).`, isError: true };
+  }
+  const res = await tab
+    .evaluate<{ ok: boolean; status: number; type: string; body: string }>(
+      `(async () => {
+        const r = await fetch(${JSON.stringify(target.href)}, { method: 'GET', credentials: 'same-origin' });
+        const type = r.headers.get('content-type') || '';
+        const body = await r.text();
+        return { ok: r.ok, status: r.status, type, body: body.slice(0, ${BODY_PEEK_LIMIT + 200}) };
+      })()`,
+    )
+    .catch((e: unknown) => ({ ok: false, status: 0, type: "", body: e instanceof Error ? e.message : String(e) }));
+  if (!res.status) return { content: `Could not read ${target.href}: ${res.body}`, isError: true };
+  const cleaned = redactSecrets(res.body);
+  const clipped = cleaned.length > BODY_PEEK_LIMIT ? `${cleaned.slice(0, BODY_PEEK_LIMIT)}\n… (truncated at ${BODY_PEEK_LIMIT} chars)` : cleaned;
+  return { content: `GET ${res.status} ${res.type} ${target.href}\n\n${clipped}` };
 }

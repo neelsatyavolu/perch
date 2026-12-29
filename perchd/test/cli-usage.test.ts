@@ -44,7 +44,7 @@ test("an unknown command suggests the closest one, briefly, instead of printing 
 });
 
 test("an unknown option suggests the closest one the command takes", async () => {
-  expect((await perch("snapshot", "--sesion", "x")).err).toBe("perch: unknown option --sesion (did you mean --session?); this command takes --full, --session\n");
+  expect((await perch("snapshot", "--sesion", "x")).err).toBe("perch: unknown option --sesion (did you mean --session?); this command takes --full, --interactive, --diff, --session, --selector, --ref\n");
 });
 
 test("perch session --help prints every session command, not just the summary line", async () => {

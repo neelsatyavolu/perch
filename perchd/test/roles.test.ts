@@ -30,6 +30,12 @@ test("subscriptions come before API keys; image goes to a provider that makes im
   expect(roles.image).toMatchObject({ provider: "gemini", model: "gemini-nano-banana-2.1" });
 });
 
+test("Claude OAuth subscription is selected ahead of Claude Code CLI and API keys", () => {
+  const roles = resolveRoles(defaultSettings(), avail([["anthropic", ["claude-opus-5-6"]], ["claude", ["claude-opus-5-6", "claude-sonnet-5-6"]], ["claude-code", []]]));
+  expect(roles.default).toMatchObject({ provider: "claude", model: "claude-opus-5-6" });
+  expect(roles.visual).toMatchObject({ provider: "claude", model: "claude-sonnet-5-6" });
+});
+
 test("a local server alone uses its first suitable model; vision only for Visual", () => {
   const roles = resolveRoles(defaultSettings(), avail([["ollama", ["nomic-embed-text", "qwen3:8b", "llava:13b"]]]));
   expect(roles.default).toMatchObject({ provider: "ollama", model: "qwen3:8b" });

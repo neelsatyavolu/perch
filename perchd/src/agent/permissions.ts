@@ -53,7 +53,7 @@ export type PageContext = {
 
 // A batch or script is judged action by action as it runs (agent/session.ts callTool), so the batch itself is a read.
 // The REPL runs in a read-only sandbox (src/page/repl.ts); writes go through the other tools.
-const READ_TOOLS = new Set(["navigate", "snapshot", "find", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "downloads", "read_download", "batch", "script", "read_pages", "done", "read_document", "network", "repl"]);
+const READ_TOOLS = new Set(["navigate", "snapshot", "find", "screenshot", "scroll", "hover", "wait_for", "back", "tabs", "open_tab", "switch_tab", "close_tab", "sub_profile", "downloads", "read_download", "batch", "script", "read_pages", "done", "read_document", "network", "repl"]);
 /** Tools that load an address: a read only while the address carries no payload (carriesData). */
 const URL_TOOLS = new Set(["navigate", "open_tab", "read_document"]);
 /** Changes whatever they act on: a file in the chat's own folder touches nothing outside it (spec 7.4). */

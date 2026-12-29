@@ -17,8 +17,8 @@ export class CoveredError extends Error {
   }
 }
 
-const STABLE_TRIES = 8;
-const STABLE_MS = 40;
+const STABLE_TRIES = 12;
+const STABLE_MS = 16;
 /** Scrolls without animation, whatever the page's scroll-behavior says. */
 const SCROLL_TO_CENTRE = "function () { const el = this.nodeType === 1 ? this : this.parentElement; if (el) el.scrollIntoView({ block: 'center', inline: 'center', behavior: 'instant' }); }";
 const CLIPPED = "the element is hidden or clipped on screen; scroll its container or open the panel it is in";
@@ -50,14 +50,16 @@ async function boxCentre(tab: Tab, node: Node): Promise<Point | null> {
   return quad ? { x: (quad[0]! + quad[2]! + quad[4]! + quad[6]!) / 4, y: (quad[1]! + quad[3]! + quad[5]! + quad[7]!) / 4 } : null;
 }
 
-/** The element's centre in page coordinates, read until it stops moving (scroll animations). */
-async function settledCentre(tab: Tab, node: Node): Promise<Point | null> {
+/** The element's centre in page coordinates; polls until it stops moving when `wait` is set (after scrolling). */
+async function settledCentre(tab: Tab, node: Node, wait = false): Promise<Point | null> {
   let last = await boxCentre(tab, node);
-  for (let i = 0; i < STABLE_TRIES && last; i++) {
-    await Bun.sleep(STABLE_MS);
-    const next = await boxCentre(tab, node);
-    if (next && Math.abs(next.x - last.x) < 1 && Math.abs(next.y - last.y) < 1) break;
-    last = next;
+  if (wait) {
+    for (let i = 0; i < STABLE_TRIES && last; i++) {
+      await Bun.sleep(STABLE_MS);
+      const next = await boxCentre(tab, node);
+      if (next && Math.abs(next.x - last.x) < 1 && Math.abs(next.y - last.y) < 1) break;
+      last = next;
+    }
   }
   if (!last) return null;
   const offset = await frameOffset(tab, node.owner);
@@ -132,19 +134,30 @@ const DRAWN_OVER = `function (cover) {
   return area(box) <= 2 * area(this);
 }`;
 
+/**
+ * Combined hit-test + receives + drawn-over check in a single CDP round-trip.
+ * Returns "ok" when the click hits the target, "clipped" when off-screen/empty, or "covered"
+ * (only then do we fetch the covering element's objectId to describe it).
+ */
+const HIT_CHECK = `function (x, y) {
+  const elAt = ${ELEMENT_AT};
+  const receives = ${RECEIVES};
+  const drawnOver = ${DRAWN_OVER};
+  const hit = elAt.call(this, x, y);
+  if (!hit) return 'clipped';
+  if (receives.call(this, hit)) return 'ok';
+  try { if (drawnOver.call(this, hit)) return 'ok'; } catch {}
+  return 'covered';
+}`;
+
 /** The element that would get a click at the point instead of the node, or undefined if the node gets it. */
 async function coverAt(tab: Tab, node: { objectId: string; session?: string }, point: Point): Promise<string | undefined> {
+  const verdict = await call<string>(tab, node, HIT_CHECK, [point.x, point.y]);
+  if (verdict === "ok") return undefined;
+  if (verdict === "clipped") throw new Error(CLIPPED);
   const hit = await callForObject(tab, node, ELEMENT_AT, [point.x, point.y]);
   if (!hit) throw new Error(CLIPPED);
-  const { result } = await tab.sendIn<{ result: { value?: boolean } }>(node.session, "Runtime.callFunctionOn", {
-    objectId: node.objectId,
-    functionDeclaration: RECEIVES,
-    arguments: [{ objectId: hit }],
-    returnByValue: true,
-  });
-  if (result.value) return undefined;
-  const drawn = await askAbout(tab, node, DRAWN_OVER, hit).catch(() => false);
-  return drawn ? undefined : hit;
+  return hit;
 }
 
 /** Calls `fn` on the node with another live element as its argument, for a yes or no. */
@@ -181,15 +194,17 @@ async function assertHittable(tab: Tab, target: Node, point: Point): Promise<voi
  */
 export async function aim(tab: Tab, node: Node, opts: { hitTest?: boolean } = {}): Promise<Point> {
   const hitTest = opts.hitTest ?? true;
-  let point = await settledCentre(tab, node);
+  const [initial, viewport] = await Promise.all([settledCentre(tab, node, false), tab.evaluate<[number, number]>("[innerWidth, innerHeight]")]);
+  const fits = (p: Point | null) => Boolean(p && p.x >= 0 && p.y >= 0 && p.x < viewport[0] && p.y < viewport[1]);
+  let point = initial;
   let centred = false;
-  if (!point || !(await inViewport(tab, point))) {
+  if (!fits(point)) {
     await scrollToCentre(tab, node);
     centred = true;
-    point = await settledCentre(tab, node);
+    point = await settledCentre(tab, node, true);
   }
   if (!point) throw new Error("the element is not visible");
-  if (!(await inViewport(tab, point))) throw new Error(CLIPPED);
+  if (!fits(point)) throw new Error(CLIPPED);
   if (!hitTest) return point;
   try {
     await assertHittable(tab, node, point);
@@ -197,7 +212,7 @@ export async function aim(tab: Tab, node: Node, opts: { hitTest?: boolean } = {}
   } catch (error) {
     if (!centred) {
       await scrollToCentre(tab, node);
-      const again = await settledCentre(tab, node);
+      const again = await settledCentre(tab, node, true);
       if (!again) throw error;
       const hit = await assertHittable(tab, node, again).then(() => true, () => false);
       if (hit) return again;

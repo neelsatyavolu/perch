@@ -66,3 +66,38 @@ function rawAdded(before: string, after: string): string[] {
   const seen = new Set(withoutRef(before));
   return after.split("\n").map((l) => l.trim()).filter((l) => l && !seen.has(plain(l)));
 }
+
+/**
+ * Compact line-level diff between two snapshots (ignoring ref churn), prefixed with `+ ` / `- `.
+ * Preserves actual refs on added/changed lines so the model can act on newly appeared controls.
+ */
+export function snapshotDiff(before: string, after: string): string {
+  if (before === after) return "(no change)";
+  const beforeLines = before.split("\n").filter((l) => l.trim().length > 0);
+  const afterLines = after.split("\n").filter((l) => l.trim().length > 0);
+  const beforeCounts = new Map<string, number>();
+  for (const l of beforeLines) beforeCounts.set(plain(l), (beforeCounts.get(plain(l)) ?? 0) + 1);
+  const afterCounts = new Map<string, number>();
+  for (const l of afterLines) afterCounts.set(plain(l), (afterCounts.get(plain(l)) ?? 0) + 1);
+
+  const added: string[] = [];
+  const tempBefore = new Map(beforeCounts);
+  for (const l of afterLines) {
+    const key = plain(l);
+    const n = tempBefore.get(key) ?? 0;
+    if (n > 0) tempBefore.set(key, n - 1);
+    else added.push(`+ ${l}`);
+  }
+
+  const removed: string[] = [];
+  const tempAfter = new Map(afterCounts);
+  for (const l of beforeLines) {
+    const key = plain(l);
+    const n = tempAfter.get(key) ?? 0;
+    if (n > 0) tempAfter.set(key, n - 1);
+    else removed.push(`- ${l}`);
+  }
+
+  if (added.length === 0 && removed.length === 0) return "(no change)";
+  return [...added, ...removed].join("\n");
+}

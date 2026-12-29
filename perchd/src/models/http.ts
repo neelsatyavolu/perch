@@ -4,6 +4,7 @@ import { ModelError } from "./types";
 
 const MAX_ATTEMPTS = 4;
 const RETRY_MS = 800;
+const MAX_RETRY_MS = 15_000;
 /** Reasoning models can think silently for minutes before the first event. */
 export const IDLE_MS = 300_000;
 /** How long to wait for a response to start (its headers). The body that follows has no limit but IDLE_MS. */
@@ -11,7 +12,18 @@ export const HEADERS_MS = 120_000;
 
 export type Attempt = { url: string; init: RequestInit };
 
-/** Retries 429, 5xx and network failures; `adjust` may return a changed attempt for a 400. */
+function retryDelayMs(attempt: number, headers?: Headers): number {
+  const retryAfter = headers?.get("retry-after")?.trim();
+  if (retryAfter) {
+    const secs = Number(retryAfter);
+    if (Number.isFinite(secs) && secs >= 0) return Math.min(MAX_RETRY_MS, Math.round(secs * 1000));
+    const at = Date.parse(retryAfter);
+    if (Number.isFinite(at)) return Math.min(MAX_RETRY_MS, Math.max(200, at - Date.now()));
+  }
+  return Math.min(MAX_RETRY_MS, RETRY_MS * 2 ** attempt + Math.round(Math.random() * 250));
+}
+
+/** Retries 429, 5xx and network failures (respecting Retry-After); `adjust` may return a changed attempt for a 400. */
 export async function openStream(
   build: () => Attempt,
   opts: { fetch: typeof fetch; signal: AbortSignal; describe: (status: number, text: string) => string; adjust?: (text: string) => boolean; headersMs?: number },
@@ -29,7 +41,7 @@ export async function openStream(
     } catch {
       if (opts.signal.aborted) throw new ModelError("Cancelled.");
       failure = new ModelError(waiting.signal.aborted ? "The model did not respond. Check your connection." : "Could not reach the model. Check your connection.");
-      await Bun.sleep(RETRY_MS * (attempt + 1));
+      if (attempt < MAX_ATTEMPTS - 1) await Bun.sleep(retryDelayMs(attempt));
       continue;
     } finally {
       clearTimeout(timer);
@@ -39,7 +51,7 @@ export async function openStream(
     failure = new ModelError(opts.describe(res.status, text), res.status);
     if (res.status === 400 && opts.adjust?.(text)) continue;
     if (res.status === 429 || res.status >= 500) {
-      await Bun.sleep(RETRY_MS * (attempt + 1));
+      if (attempt < MAX_ATTEMPTS - 1) await Bun.sleep(retryDelayMs(attempt, res.headers));
       continue;
     }
     break;

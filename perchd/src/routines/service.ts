@@ -116,6 +116,7 @@ export async function openPerchData(opts: PerchDataOptions) {
             extractWith: chat.incognito ? undefined : await opts.models.fast().catch(() => undefined),
             draft: profileDraft,
             history: () => opts.setupInputs().history?.() ?? Promise.resolve([]),
+            bookmarks: () => opts.setupInputs().bookmarks?.() ?? Promise.resolve([]),
           }),
     start(): void {
       scheduler.start();

@@ -62,6 +62,8 @@ export function createServer(opts: ServerOptions) {
   async function handle(req: Request): Promise<object | null> {
     switch (req.method) {
       case "initialize":
+        // Pre-warm Chromium in parallel with the agent's initial planning turn (~1s faster first call).
+        void context().catch(() => undefined);
         return { protocolVersion: req.params?.protocolVersion ?? PROTOCOL, capabilities: { tools: {} }, serverInfo: SERVER };
       case "ping":
         return {};

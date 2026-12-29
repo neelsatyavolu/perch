@@ -112,6 +112,14 @@ export type ChatMemoryOptions = {
   draft?: DraftHolder;
   /** The browser's history, for browsing_history. */
   history?: () => Promise<HistoryRow[]>;
+  /** The browser's bookmarks, for searching saved links in normal chats. */
+  bookmarks?: () => Promise<{ title: string; url: string; folder?: string }[]>;
+};
+
+const BOOKMARKS_SPEC: ToolSpec = {
+  name: "bookmarks",
+  description: "Search the user's saved bookmarks by title, URL, or folder name. Leave query empty to list recent bookmarks.",
+  parameters: { type: "object", properties: { query: { type: "string" }, limit: { type: "number" } }, additionalProperties: false },
 };
 
 /** Build my memory's tools: research goes to a review draft, never straight into memory. */
@@ -157,10 +165,17 @@ export function chatMemory(store: MemoryStore, opts: ChatMemoryOptions = {}): Me
     return null;
   };
   return {
-    // Findings are saved as they're found (memory_save), so a chat isn't offered the review draft
-    // (memory_propose): what went there waited for a review that rarely came.
-    specs: [...memorySpecs(store.taxonomy()), ...(opts.draft && !opts.unattended && opts.history ? researchSpecs.filter((s) => s.name === "browsing_history") : [])],
-    handles: (name) => name === "memory_search" || name === "memory_save" || (Boolean(opts.draft) && !opts.unattended && name === "browsing_history" && Boolean(opts.history)),
+    // Expose memory tools plus read-only browsing_history & bookmarks in normal non-incognito chats (Aside parity).
+    specs: [
+      ...memorySpecs(store.taxonomy()),
+      ...(!opts.unattended && opts.history ? researchSpecs.filter((s) => s.name === "browsing_history") : []),
+      ...(!opts.unattended && opts.bookmarks ? [BOOKMARKS_SPEC] : []),
+    ],
+    handles: (name) =>
+      name === "memory_search" ||
+      name === "memory_save" ||
+      (!opts.unattended && name === "browsing_history" && Boolean(opts.history)) ||
+      (!opts.unattended && name === "bookmarks" && Boolean(opts.bookmarks)),
     async context(task, hints = {}) {
       const known = store.context();
       const shown = shownFor(hints.chatId);
@@ -185,6 +200,7 @@ export function chatMemory(store: MemoryStore, opts: ChatMemoryOptions = {}): Me
       if (call.name === "memory_search") return `Search memory for "${str(call.args.query)}"`;
       if (call.name === "memory_propose") return "Add findings to the memory draft";
       if (call.name === "browsing_history") return `Search browsing history${str(call.args.query) ? ` for "${str(call.args.query)}"` : ""}`;
+      if (call.name === "bookmarks") return `Search bookmarks${str(call.args.query) ? ` for "${str(call.args.query)}"` : ""}`;
       const where = pathFor(call) ?? `${str(call.args.category)}: ${str(call.args.title)}`;
       return `Save to memory (${where}): "${str(call.args.text)}"`;
     },
@@ -207,6 +223,14 @@ export function chatMemory(store: MemoryStore, opts: ChatMemoryOptions = {}): Me
         if (!rows.length) return { content: "Nothing in the browsing history matches.", label: "Searched browsing history" };
         const lines = [...rows].sort((a, b) => b.visits - a.visits).slice(0, limit).map((r) => `${r.title || "(untitled)"} | ${r.url} | ${r.visits} visits, last ${r.lastVisit.slice(0, 10)}`);
         return { content: lines.join("\n"), label: "Searched browsing history" };
+      }
+      if (call.name === "bookmarks" && opts.bookmarks) {
+        const words = str(call.args.query).toLowerCase().split(/\s+/).filter(Boolean);
+        const limit = Math.max(1, Math.min(200, Number(call.args.limit) || 50));
+        const rows = (await opts.bookmarks()).filter((r) => words.every((w) => `${r.title} ${r.url} ${r.folder ?? ""}`.toLowerCase().includes(w)));
+        if (!rows.length) return { content: "No saved bookmarks match.", label: "Searched bookmarks" };
+        const lines = rows.slice(0, limit).map((r) => `${r.title || "(untitled)"} | ${r.url}${r.folder ? ` [${r.folder}]` : ""}`);
+        return { content: lines.join("\n"), label: "Searched bookmarks" };
       }
       const problem = checkArgs(call);
       if (problem) return { content: problem, isError: true };

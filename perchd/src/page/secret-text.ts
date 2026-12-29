@@ -44,13 +44,41 @@ const FIELD_TEXT = `function () {
   };
 }`;
 
+/**
+ * Fast-path scan for marked secret fields inside a document and its open shadow roots.
+ * Uses querySelectorAll('input,textarea,select') + targeted shadow-root discovery instead of
+ * allocating querySelectorAll('*') across every DOM node, returning whether any marked secret exists.
+ */
+const HAS_SECRET_FIELDS = `function () {
+  const roots = [this];
+  for (let i = 0; i < roots.length; i++) {
+    const root = roots[i];
+    for (const el of root.querySelectorAll('input, textarea, select')) {
+      if ((${IS_SECRET_MARK_JS})(el)) return true;
+    }
+    const all = root.getElementsByTagName ? root.getElementsByTagName('*') : root.querySelectorAll('*');
+    for (let j = 0; j < all.length; j++) {
+      const sr = all[j].shadowRoot;
+      if (sr) roots.push(sr);
+    }
+  }
+  return false;
+}`;
+
 /** The fields marked secret in a document, its open shadow roots included. */
 const SECRET_FIELDS = `function () {
   const roots = [this];
   const out = [];
-  for (let i = 0; i < roots.length; i++) for (const el of roots[i].querySelectorAll('*')) {
-    if (el.shadowRoot) roots.push(el.shadowRoot);
-    if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && (${IS_SECRET_MARK_JS})(el)) out.push(el);
+  for (let i = 0; i < roots.length; i++) {
+    const root = roots[i];
+    for (const el of root.querySelectorAll('input, textarea, select')) {
+      if ((${IS_SECRET_MARK_JS})(el)) out.push(el);
+    }
+    const all = root.getElementsByTagName ? root.getElementsByTagName('*') : root.querySelectorAll('*');
+    for (let j = 0; j < all.length; j++) {
+      const sr = all[j].shadowRoot;
+      if (sr) roots.push(sr);
+    }
   }
   return out;
 }`;
@@ -73,18 +101,26 @@ let reads = 0;
 async function readSecrets(tab: Tab, documentId: number, session: string | undefined, objectGroup: string): Promise<string[]> {
   const send = <T>(method: string, params: object) => tab.sendIn<T>(session, method, { ...params, objectGroup });
   const remembered = rememberedSecrets(tab);
-  const document = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId: documentId });
-  const fields = await send<{ result: { objectId: string } }>("Runtime.callFunctionOn", { objectId: document.object.objectId, functionDeclaration: SECRET_FIELDS });
-  const { result } = await tab.sendIn<{ result: { name: string; value?: { objectId?: string } }[] }>(session, "Runtime.getProperties", { objectId: fields.result.objectId, ownProperties: true });
-  await Promise.all(
-    result.map(async ({ name, value }) => {
-      if (!/^\d+$/.test(name) || !value?.objectId) return;
-      const { node } = await tab.sendIn<{ node: { backendNodeId: number } }>(session, "DOM.describeNode", { objectId: value.objectId });
-      remembered.add(secretKey(node.backendNodeId, session));
-    }),
-  );
   const prefix = secretKey(0, session).slice(0, -1);
+  const document = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId: documentId });
+  const hasMarked = await send<{ result: { value?: boolean } }>("Runtime.callFunctionOn", {
+    objectId: document.object.objectId,
+    functionDeclaration: HAS_SECRET_FIELDS,
+    returnByValue: true,
+  });
+  if (hasMarked.result.value) {
+    const fields = await send<{ result: { objectId: string } }>("Runtime.callFunctionOn", { objectId: document.object.objectId, functionDeclaration: SECRET_FIELDS });
+    const { result } = await tab.sendIn<{ result: { name: string; value?: { objectId?: string } }[] }>(session, "Runtime.getProperties", { objectId: fields.result.objectId, ownProperties: true });
+    await Promise.all(
+      result.map(async ({ name, value }) => {
+        if (!/^\d+$/.test(name) || !value?.objectId) return;
+        const { node } = await tab.sendIn<{ node: { backendNodeId: number } }>(session, "DOM.describeNode", { objectId: value.objectId });
+        remembered.add(secretKey(node.backendNodeId, session));
+      }),
+    );
+  }
   const known = [...remembered].filter((key) => key.startsWith(prefix)).map((key) => Number(key.slice(prefix.length)));
+  if (known.length === 0) return [];
   const texts = await Promise.all(
     known.map(async (backendNodeId) => {
       const { object } = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId });

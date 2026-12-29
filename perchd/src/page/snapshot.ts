@@ -18,7 +18,7 @@ import { RefTable, refsFor } from "./refs";
 import { hider, secretTexts } from "./secret-text";
 import { hasSecretOptions, isSecretField, REDACTED, rememberedSecrets, secretKey } from "./secrets";
 
-export type Snapshot = { text: string; refs: RefTable; omitted: number };
+export type Snapshot = { text: string; refs: RefTable; omitted: number; title?: string; url?: string };
 export const DEFAULT_BUDGET = 12_000;
 /**
  * A full snapshot was asked for, so it gets more room. In benchmark runs, of the full snapshots the
@@ -65,6 +65,17 @@ export type FrameTree = { frame: { id: string }; childFrames?: FrameTree[] };
  */
 type Tree = { frameId: string; nodes: Map<string, AXNode>; root: AXNode | undefined; session?: string; owner?: number; attrs?: Map<number, Record<string, string>> };
 
+export type SnapshotOptions = {
+  budget?: number;
+  full?: boolean;
+  /** Keep only interactive controls, headings, alerts/status and their containers (~60-75% smaller). */
+  interactive?: boolean;
+  /** Scope the snapshot to the subtree of a CSS selector (e.g. '[role="dialog"]', 'main'). */
+  selector?: string;
+  /** Scope the snapshot to the subtree of an existing ref (e.g. 'e12'). */
+  ref?: string;
+};
+
 type Ctx = {
   trees: Map<string, Tree>;
   secrets: Set<string>;
@@ -72,26 +83,65 @@ type Ctx = {
   layout: Layout;
   refs: RefTable;
   full: boolean;
+  interactive: boolean;
   omitted: number;
 };
 
-export async function snapshot(tab: Tab, opts: { budget?: number; full?: boolean } = {}): Promise<Snapshot> {
+async function scopeBackendNodeId(tab: Tab, refs: RefTable, opts: SnapshotOptions): Promise<{ backendNodeId: number; session?: string } | null> {
+  if (opts.ref) {
+    try {
+      const target = refs.resolve(opts.ref);
+      return { backendNodeId: target.backendNodeId, session: target.session };
+    } catch {
+      return null;
+    }
+  }
+  if (!opts.selector) return null;
+  const { root } = await tab.send<{ root: { nodeId: number } }>("DOM.getDocument", { depth: 0 });
+  const { nodeId } = await tab.send<{ nodeId: number }>("DOM.querySelector", { nodeId: root.nodeId, selector: opts.selector }).catch(() => ({ nodeId: 0 }));
+  if (!nodeId) return null;
+  const { node } = await tab.send<{ node: { backendNodeId: number } }>("DOM.describeNode", { nodeId }).catch(() => ({ node: { backendNodeId: 0 } }));
+  return node.backendNodeId ? { backendNodeId: node.backendNodeId } : null;
+}
+
+export async function snapshot(tab: Tab, opts: SnapshotOptions = {}): Promise<Snapshot> {
   const budget = opts.budget ?? (opts.full ? FULL_BUDGET : DEFAULT_BUDGET);
-  await tab.send("DOM.getDocument", { depth: 0 });
-  const { frameTree } = await tab.send<{ frameTree: FrameTree }>("Page.getFrameTree");
+  const refs = refsFor(tab);
+  refs.syncGeneration(tab.documentLoads);
+  const scoped = opts.ref || opts.selector ? await scopeBackendNodeId(tab, refs, opts) : null;
+  if ((opts.ref || opts.selector) && !scoped) {
+    return { text: `- (no element matched ${opts.ref ? `ref ${opts.ref}` : `selector "${opts.selector}"`})`, refs, omitted: 0 };
+  }
+  const [, { frameTree }, , layout] = await Promise.all([
+    tab.send("DOM.getDocument", { depth: 0 }),
+    tab.send<{ frameTree: FrameTree }>("Page.getFrameTree"),
+    enableAccessibility(tab, undefined),
+    captureLayout(tab),
+  ]);
   const inProcess = flattenFrames(frameTree);
   const crossSite = [...tab.frameSessions.keys()].filter((id) => !inProcess.includes(id));
   const frames = [...inProcess, ...crossSite];
-  const full = opts.full ?? false;
-  await enableAccessibility(tab, undefined);
-  const [owners, layout] = await Promise.all([frameOwners(tab, frames.slice(1)), captureLayout(tab)]);
+  const full = opts.full ?? Boolean(scoped);
+  const owners = frames.length > 1 ? await frameOwners(tab, frames.slice(1)) : new Map<number, string>();
   const trees = await loadTrees(tab, frames, layout, full, owners);
   await fillMissingAttrs(tab, trees, layout);
-  const ctx: Ctx = { trees, secrets: rememberedSecrets(tab), frameOwners: owners, layout, refs: refsFor(tab), full, omitted: 0 };
+  const ctx: Ctx = { trees, secrets: rememberedSecrets(tab), frameOwners: owners, layout, refs, full, interactive: Boolean(opts.interactive), omitted: 0 };
   await hideSecretNames(ctx, tab);
+  if (scoped) {
+    for (const tree of trees.values()) {
+      if ((tree.session ?? undefined) !== (scoped.session ?? undefined)) continue;
+      for (const node of tree.nodes.values()) {
+        if (node.backendDOMNodeId === scoped.backendNodeId) {
+          const lines = renderNode(ctx, tree, node, 0);
+          return { ...fitBudget(lines, budget, ctx.omitted, ctx.refs, full), title: layout.title, url: layout.url };
+        }
+      }
+    }
+    return { text: `- (matched element has no accessible subtree)`, refs, omitted: 0, title: layout.title, url: layout.url };
+  }
   const main = trees.get(frames[0]!)!;
   const lines = main.root ? renderChildren(ctx, main, main.root, 0) : [];
-  return fitBudget(lines, budget, ctx.omitted, ctx.refs, full);
+  return { ...fitBudget(lines, budget, ctx.omitted, ctx.refs, full), title: layout.title, url: layout.url };
 }
 
 export function flattenFrames(tree: FrameTree): string[] {
@@ -268,6 +318,7 @@ function renderChildren(ctx: Ctx, tree: Tree, node: AXNode, depth: number): stri
 }
 
 function renderNode(ctx: Ctx, tree: Tree, node: AXNode, depth: number): string[] {
+  if (!tree.session && node.backendDOMNodeId !== undefined && ctx.layout.hidden.has(node.backendDOMNodeId)) return [];
   if (node.ignored) return renderChildren(ctx, tree, node, depth);
   const role = str(node.role);
   const name = clean(str(node.name));
@@ -286,9 +337,9 @@ function renderNode(ctx: Ctx, tree: Tree, node: AXNode, depth: number): string[]
     return NESTING.has(role) ? [line, ...interactiveInside(ctx, tree, node, depth + 1)] : [line];
   }
   if (role === "heading") return [`${pad}- heading "${name}" [level=${prop(node, "level") ?? 2}]`, ...interactiveInside(ctx, tree, node, depth + 1)];
-  if (role === "StaticText") return name ? [`${pad}- text "${clean(str(node.name), PARAGRAPH_LIMIT)}"`] : [];
-  if (role === "img") return name ? [`${pad}- img "${name}"`] : [];
-  if (role === "row") return renderRow(ctx, tree, node, depth);
+  if (role === "StaticText") return ctx.interactive || !name ? [] : [`${pad}- text "${clean(str(node.name), PARAGRAPH_LIMIT)}"`];
+  if (role === "img") return ctx.interactive || !name ? [] : [`${pad}- img "${name}"`];
+  if (role === "row") return ctx.interactive ? interactiveInside(ctx, tree, node, depth) : renderRow(ctx, tree, node, depth);
   if (CONTAINERS.has(role)) {
     const body = renderChildren(ctx, tree, node, depth + 1);
     if (body.length === 0) return [];

@@ -19,7 +19,15 @@ export type Message =
   | { role: "tool"; callId: string; name: string; content: string; image?: string };
 
 /** toolChoice "none" asks for an answer in text only, as in the final turn of a task. */
-export type TurnRequest = { system: string; messages: Message[]; tools: ToolSpec[]; effort?: Effort; toolChoice?: "auto" | "none" };
+export type TurnRequest = {
+  system: string;
+  messages: Message[];
+  tools: ToolSpec[];
+  effort?: Effort;
+  toolChoice?: "auto" | "none";
+  /** Allows the model to emit multiple independent read-only tool calls in one turn. */
+  parallelTools?: boolean;
+};
 
 export type TurnEvent =
   | { type: "text"; delta: string }

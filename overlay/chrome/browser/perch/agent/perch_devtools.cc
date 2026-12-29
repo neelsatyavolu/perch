@@ -290,11 +290,38 @@ Reply CreateAgentTab(const base::DictValue& params) {
       content::DevToolsAgentHost::GetOrCreateFor(contents)->GetId();
   base::DictValue claim;
   claim.Set("targetId", target_id);
+  if (std::optional<bool> render = params.FindBool("render")) {
+    claim.Set("render", *render);
+  }
   if (const base::DictValue* owner = params.FindDict("owner")) {
     claim.Set("owner", owner->Clone());
   }
   ClaimTab(claim);
   return Ok(base::DictValue().Set("targetId", target_id));
+}
+
+// Toggles the compositor rendering hold on a claimed tab without unclaiming it,
+// letting idle/frozen sessions release GPU/CPU resources immediately.
+Reply SetTabRendering(const base::DictValue& params) {
+  const std::string* id = params.FindString("targetId");
+  if (!id) {
+    return Fail(kInvalidParams, "targetId is required");
+  }
+  auto it = Claims().find(*id);
+  if (it == Claims().end()) {
+    return Ok();
+  }
+  const bool render = params.FindBool("render").value_or(true);
+  if (!render) {
+    it->second.hold.RunAndReset();
+  } else if (!it->second.hold) {
+    if (content::WebContents* contents = ContentsFor(*id)) {
+      it->second.hold = contents->IncrementCapturerCount(
+          gfx::Size(), /*stay_hidden=*/true,
+          /*stay_awake=*/true, /*is_activity=*/false);
+    }
+  }
+  return Ok();
 }
 
 // Moves a tab the agent opened from the user's tab into the agent window and
@@ -449,6 +476,9 @@ Reply Dispatch(std::string_view method, const base::DictValue& params) {
   }
   if (method == "releaseTab") {
     return ReleaseTab(params);
+  }
+  if (method == "setTabRendering") {
+    return SetTabRendering(params);
   }
   if (method == "getTabs") {
     return GetTabs();

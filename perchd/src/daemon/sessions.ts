@@ -60,9 +60,9 @@ export class SessionManager {
   private readonly idleTimer: ReturnType<typeof setInterval>;
 
   constructor(private readonly opts: ManagerOptions) {
-    const idle = opts.idleSleepMs ?? 30 * 60_000;
+    const idle = opts.idleSleepMs ?? 2 * 60_000;
     // A tab that fails to freeze must not take perchd down with an unhandled rejection.
-    this.idleTimer = setInterval(() => void this.sleepIdle(idle).catch(() => undefined), Math.min(idle, 60_000));
+    this.idleTimer = setInterval(() => void this.sleepIdle(idle).catch(() => undefined), Math.min(idle, 30_000));
     this.idleTimer.unref?.();
     // A file left by a perchd that crashed lists sessions that are gone; start from none.
     this.writeFile();
@@ -287,7 +287,18 @@ export class SessionManager {
 
   private async freeze(session: AgentSession, frozen: boolean): Promise<void> {
     const tabs = (session.ctx?.owned ?? []).filter((t) => !t.closed);
-    await Promise.all(tabs.map((t) => t.send("Page.setWebLifecycleState", { state: frozen ? "frozen" : "active" }).catch(() => undefined)));
+    const browser = session.ctx?.browser;
+    await Promise.all(
+      tabs.map(async (t) => {
+        if (frozen) {
+          await browser?.setRendering(t.id, false).catch(() => undefined);
+          await t.send("Page.setWebLifecycleState", { state: "frozen" }).catch(() => undefined);
+        } else {
+          await t.send("Page.setWebLifecycleState", { state: "active" }).catch(() => undefined);
+          await browser?.setRendering(t.id, true).catch(() => undefined);
+        }
+      }),
+    );
   }
 
   private async sleepIdle(idleMs: number): Promise<void> {

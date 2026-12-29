@@ -10,7 +10,7 @@ export type ProviderKind = "subscription" | "api" | "local";
 /** How a provider is connected: OAuth sign-in, the installed CLI, an API key, or a local server. */
 export type ProviderAuth = "oauth" | "cli" | "key" | "endpoint";
 /** Which adapter talks to the provider's chat API. */
-export type ChatApi = "anthropic" | "responses" | "chat-completions" | "runner";
+export type ChatApi = "anthropic" | "responses" | "gemini" | "chat-completions" | "runner";
 export type ImageApi = "openai" | "xai" | "gemini" | "codex";
 
 export type ProviderDef = {
@@ -40,7 +40,7 @@ export const PROVIDERS: Readonly<Record<ProviderId, ProviderDef>> = Object.freez
   openai: { id: "openai", label: "OpenAI", kind: "api", auth: "key", chat: "responses", images: "openai", baseUrl: "https://api.openai.com/v1", defaults: GPT },
   xai: { id: "xai", label: "xAI", kind: "api", auth: "key", chat: "responses", images: "xai", baseUrl: "https://api.x.ai/v1", defaults: GROK },
   gemini: {
-    id: "gemini", label: "Google Gemini", kind: "api", auth: "key", chat: "chat-completions", images: "gemini",
+    id: "gemini", label: "Google Gemini", kind: "api", auth: "key", chat: "gemini", images: "gemini",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta",
     defaults: { default: "gemini-3.1-pro-preview", deep: "gemini-3.1-pro-preview", standard: "gemini-3.8-flash", fast: "gemini-3.5-flash-lite", visual: "gemini-3.8-flash", image: "gemini-nano-banana-2.1" },
   },

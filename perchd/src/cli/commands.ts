@@ -28,10 +28,14 @@ async function withDaemon<T>(io: CliIO, session: string | undefined, run: (c: Da
   }
 }
 
+function hasAgentEnv(env: Record<string, string | undefined>): boolean {
+  return Boolean(env.PERCH_CLIENT || env.CLAUDE_CODE_SESSION_ID || env.CLAUDE_PID || env.CLAUDECODE || env.CODEX_THREAD_ID || env.CODEX_SANDBOX);
+}
+
 /** Runs one tool in the terminal's session and prints its text; 1 when the tool failed. */
 async function tool(io: CliIO, session: string | undefined, name: string, args: Record<string, unknown>): Promise<number> {
-  // An agent running `perch` in its shell: what its user asked it, for its chat in Perch.
-  const prompt = agentPrompt({ env: io.env, cwd: io.cwd, parent: process.ppid, agent: io.env.PERCH_CLIENT });
+  // Only scan Claude/Codex transcripts when invoked by an outside agent; human terminal runs skip disk I/O.
+  const prompt = hasAgentEnv(io.env) ? agentPrompt({ env: io.env, cwd: io.cwd, parent: process.ppid, agent: io.env.PERCH_CLIENT }) : undefined;
   const result = await withDaemon(io, session, (c) => c.request<ToolResult>("call", { name, args, ...(prompt ? { prompt } : {}) }));
   (result.isError ? io.stderr : io.stdout)(`${result.content}\n`);
   return result.isError ? 1 : 0;
@@ -46,13 +50,27 @@ function one(positionals: string[], usage: string, count = 1, max = Infinity): s
 
 export const browserCommands: Record<string, (argv: string[], io: CliIO) => Promise<number>> = {
   async open(argv, io) {
+    const a = parseArgs(argv, { options: [...SESSION, "--sub-profile"] });
+    const [url] = one(a.positionals, "perch open <url> [--sub-profile <name>] [--session <name>]", 1, 1);
+    const sp = a.options.get("--sub-profile");
+    return tool(io, a.options.get("--session"), "open_tab", { url, ...(sp ? { sub_profile: sp } : {}) });
+  },
+  async close(argv, io) {
     const a = parseArgs(argv, { options: SESSION });
-    const [url] = one(a.positionals, "perch open <url> [--session <name>]", 1, 1);
-    return tool(io, a.options.get("--session"), "open_tab", { url });
+    const id = a.positionals[0];
+    return tool(io, a.options.get("--session"), "close_tab", id ? { id } : {});
   },
   async snapshot(argv, io) {
-    const a = parseArgs(argv, { flags: ["--full"], options: SESSION });
-    return tool(io, a.options.get("--session"), "snapshot", { full: a.flags.has("--full") });
+    const a = parseArgs(argv, { flags: ["--full", "--interactive", "--diff"], options: [...SESSION, "--selector", "--ref"] });
+    const selector = a.options.get("--selector");
+    const ref = a.options.get("--ref");
+    return tool(io, a.options.get("--session"), "snapshot", {
+      full: a.flags.has("--full"),
+      ...(a.flags.has("--interactive") ? { interactive: true } : {}),
+      ...(a.flags.has("--diff") ? { diff: true } : {}),
+      ...(selector ? { selector } : {}),
+      ...(ref ? { ref } : {}),
+    });
   },
   async click(argv, io) {
     const a = parseArgs(argv, { options: SESSION });
@@ -116,11 +134,13 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     return replLoop(io, session);
   },
   async screenshot(argv, io) {
-    const a = parseArgs(argv, { options: [...SESSION, "-o", "--output"] });
+    const a = parseArgs(argv, { flags: ["--annotated"], options: [...SESSION, "-o", "--output", "--selector"] });
     const named = a.options.get("-o") ?? a.options.get("--output");
     // Screenshots are JPEG: a .png name would hold JPEG data. Checked before taking one.
     if (named && !/\.jpe?g$/i.test(named)) throw new UsageError(`perch: screenshots are JPEG; name the file .jpg (got "${named.slice(-40)}")`);
-    const result = await withDaemon(io, a.options.get("--session"), (c) => c.request<ToolResult>("call", { name: "screenshot", args: {} }));
+    const selector = a.options.get("--selector");
+    const args = { ...(a.flags.has("--annotated") ? { annotated: true } : {}), ...(selector ? { selector } : {}) };
+    const result = await withDaemon(io, a.options.get("--session"), (c) => c.request<ToolResult>("call", { name: "screenshot", args }));
     if (result.isError || !result.image) {
       io.stderr(`${result.content}\n`);
       return 1;

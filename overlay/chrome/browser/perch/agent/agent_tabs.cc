@@ -36,8 +36,8 @@ namespace perch {
 
 namespace {
 
-// A desktop-sized page, so sites lay out as they would for the user.
-constexpr gfx::Rect kAgentWindowBounds(0, 0, 1280, 900);
+// 1440x900 desktop viewport (matches CUA training distribution & Aside parity).
+constexpr gfx::Rect kAgentWindowBounds(0, 0, 1440, 900);
 
 bool g_creating = false;
 

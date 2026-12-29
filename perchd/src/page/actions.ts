@@ -38,9 +38,11 @@ export async function describeRef(tab: Tab, refs: RefTable, ref: string): Promis
 export function click(tab: Tab, refs: RefTable, ref: string): Promise<ActionResult> {
   return attempt(async () => {
     const node = await liveNode(tab, refs, ref);
-    const label = await describe(tab, node);
-    const refusal = await clickRefusal(tab, node, label);
-    if (refusal) return fail(refusal);
+    const info = await call<{ label: { role: string; name: string }; disabled?: true; options?: string[]; picker?: boolean }>(tab, node, CLICK_INFO);
+    const label = info.label.name ? `${info.label.role} "${info.label.name}"` : info.label.role;
+    if (info.disabled) return fail(disabled(label));
+    if (info.options) return fail(`${label} is a dropdown; use select with one of its options: ${await optionList(tab, node, info.options)}`);
+    if (!info.picker) return clickNode(tab, node, label);
     const { result, picker } = await keepingFilePickerClosed(tab, () => clickNode(tab, node, label));
     if (!picker || !result.ok) return result;
     return ok(`${result.note}; it opened a file picker, which Perch kept closed: to attach files, use upload with ${ref}`);
@@ -61,8 +63,8 @@ async function clickNode(tab: Tab, node: Node, label: string): Promise<ActionRes
   return ok(`clicked ${label}`);
 }
 
-/** How long after a click a page's script may still open a file picker. */
-const PICKER_GRACE_MS = 100;
+/** How long after a click a page's script may still open a file picker (exits early as soon as one opens). */
+const PICKER_GRACE_MS = 25;
 
 /**
  * Runs a click with the browser's file picker held back. The picker is a window of its own that
@@ -71,13 +73,18 @@ const PICKER_GRACE_MS = 100;
  */
 async function keepingFilePickerClosed(tab: Tab, work: () => Promise<ActionResult>): Promise<{ result: ActionResult; picker: boolean }> {
   let picker = false;
+  let opened!: () => void;
+  const fired = new Promise<void>((r) => (opened = r));
   const off = tab.conn.on("Page.fileChooserOpened", (_p, sid) => {
-    if (sid === tab.session) picker = true;
+    if (sid === tab.session) {
+      picker = true;
+      opened();
+    }
   });
   const intercepting = await tab.send("Page.setInterceptFileChooserDialog", { enabled: true }).then(() => true, () => false);
   try {
     const result = await work();
-    if (intercepting) await Bun.sleep(PICKER_GRACE_MS);
+    if (intercepting && !picker) await Promise.race([fired, Bun.sleep(PICKER_GRACE_MS)]);
     return { result, picker };
   } finally {
     off();
@@ -88,15 +95,28 @@ async function keepingFilePickerClosed(tab: Tab, work: () => Promise<ActionResul
 const disabled = (label: string) => `${label} is disabled; the page enables it once it has what it needs (fill the required fields or make the choices before it)`;
 
 /**
- * What a click would not do: a disabled control ignores it, and a native dropdown opens a menu
- * drawn outside the page, which the snapshot and screenshots never show.
+ * Element label, click refusals, and whether the control could plausibly open a file picker — all
+ * in one CDP call. Plain links, checkboxes, radios, text inputs, tabs and options never open a
+ * file picker, so clicking them skips the interceptor round-trips and grace wait.
  */
-const CLICK_BLOCKED = `function () {
+const CLICK_INFO = `function () {
+  const describe = ${DESCRIBE};
+  const label = describe.call(this);
   const el = this.nodeType === 1 ? this : this.parentElement;
-  if (!el) return null;
-  if (el.matches(':disabled')) return { disabled: true };
-  if (el.tagName === 'SELECT' && !el.multiple && el.size <= 1) return { options: [...el.options].map((o) => o.label.trim() + (o.disabled ? ' (disabled)' : '')) };
-  return null;
+  if (!el) return { label, picker: false };
+  if (el.matches(':disabled')) return { label, disabled: true };
+  if (el.tagName === 'SELECT' && !el.multiple && el.size <= 1) {
+    return { label, options: [...el.options].map((o) => o.label.trim() + (o.disabled ? ' (disabled)' : '')) };
+  }
+  const tag = el.tagName;
+  const type = (el.getAttribute('type') || '').toLowerCase();
+  const role = (el.getAttribute('role') || '').toLowerCase();
+  const href = tag === 'A' ? (el.getAttribute('href') || '').trim() : '';
+  const navLink = tag === 'A' && href !== '' && href !== '#' && !/^javascript:/i.test(href);
+  const nonPickerInput = tag === 'INPUT' && type !== 'file' && type !== 'button' && type !== 'submit' && type !== 'image';
+  const nonPickerRole = /^(checkbox|radio|switch|tab|option|textbox|searchbox|spinbutton|slider|menuitemcheckbox|menuitemradio)$/.test(role);
+  const picker = !navLink && !nonPickerInput && !nonPickerRole && tag !== 'TEXTAREA' && tag !== 'OPTION' && tag !== 'SUMMARY';
+  return { label, picker };
 }`;
 
 /** Whether a dropdown's choices are secret themselves (saved cards), now or when it was last seen. */
@@ -108,13 +128,6 @@ async function hidesOptions(tab: Tab, node: Node): Promise<boolean> {
 /** A dropdown's choices for an error message, unless they are secret. */
 async function optionList(tab: Tab, node: Node, options: string[] = []): Promise<string> {
   return (await hidesOptions(tab, node)) ? "(hidden: they hold card or password details)" : options.join(", ");
-}
-
-async function clickRefusal(tab: Tab, node: Node, label: string): Promise<string | null> {
-  const blocked = await call<{ disabled?: true; options?: string[] } | null>(tab, node, CLICK_BLOCKED);
-  if (!blocked) return null;
-  if (blocked.disabled) return disabled(label);
-  return `${label} is a dropdown; use select with one of its options: ${await optionList(tab, node, blocked.options)}`;
 }
 
 async function checkedState(tab: Tab, node: Node): Promise<string> {
@@ -136,46 +149,72 @@ export function hover(tab: Tab, refs: RefTable, ref: string): Promise<ActionResu
 }
 
 /** Replaces the field's contents with text, as a person selecting all and typing would. */
-export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: { submit?: boolean } = {}): Promise<ActionResult> {
+export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: { submit?: boolean; skipSuggestions?: boolean } = {}): Promise<ActionResult> {
   return attempt(async () => {
     const chosen = await liveNode(tab, refs, ref);
-    const slider = await setSlider(tab, chosen, text);
-    if (slider) return slider;
-    const node = await innerField(tab, chosen);
-    const special = await setSpecialInput(tab, node, text);
-    if (special) return special;
+    let node = chosen;
+    let info = await call<{ state: "text" | "readonly" | "disabled" | "none"; direct: boolean; rich: boolean; watch: boolean; announced: boolean; slider: boolean; special: boolean }>(tab, chosen, FIELD_INFO);
+    if (info.slider) {
+      const slider = await setSlider(tab, chosen, text);
+      if (slider) return slider;
+    }
+    if (!info.direct && !info.special) {
+      node = await innerField(tab, chosen);
+      if (node !== chosen) info = await call(tab, node, FIELD_INFO);
+    }
+    if (info.special) {
+      const special = await setSpecialInput(tab, node, text);
+      if (special) return special;
+    }
     // Typing at a link or a button would send the keys to whatever has focus, where a page's own
     // keyboard shortcuts could act; only something that takes text gets them.
-    const state = await call<"text" | "readonly" | "disabled" | "none">(tab, node, FIELD_STATE);
-    if (state === "readonly") return openPickerOf(tab, node, await describe(tab, chosen));
-    if (state !== "text") return fail(notTypable(await describe(tab, chosen), state));
+    if (info.state === "readonly") return openPickerOf(tab, node, await describe(tab, chosen));
+    if (info.state !== "text") return fail(notTypable(await describe(tab, chosen), info.state));
     if (node.owner !== undefined) await tab.send("DOM.scrollIntoViewIfNeeded", { backendNodeId: node.owner }).catch(() => undefined);
-    await tab.sendIn(node.session, "DOM.scrollIntoViewIfNeeded", { objectId: node.objectId }).catch(() => undefined);
-    await tab.sendIn(node.session, "DOM.focus", { objectId: node.objectId });
-    await call(tab, node, "function () { if (typeof this.select === 'function') this.select(); else if (this.isContentEditable) document.execCommand('selectAll'); }");
-    // Number boxes, passwords and plain text areas never suggest, so they skip the wait for a list.
-    const watch = !opts.submit && text !== "" && !(await call<boolean>(tab, node, "function () { return this.type === 'password' || this.type === 'number' || (this.tagName === 'TEXTAREA' && !this.getAttribute('role') && !this.getAttribute('aria-autocomplete')); }"));
+    // Fuse scroll + focus + select into one CDP roundtrip for direct inputs; fall back to DOM.focus for custom roles.
+    const focused = await call<boolean>(
+      tab,
+      node,
+      "function () { if (typeof this.scrollIntoViewIfNeeded === 'function') this.scrollIntoViewIfNeeded(true); else this.scrollIntoView({ block: 'center', inline: 'nearest' }); if (typeof this.focus === 'function') this.focus(); if (typeof this.select === 'function') this.select(); else if (this.isContentEditable) document.execCommand('selectAll'); return document.activeElement === this || (this.getRootNode && this.getRootNode().activeElement === this); }",
+    ).catch(() => false);
+    if (!focused) {
+      await tab.sendIn(node.session, "DOM.scrollIntoViewIfNeeded", { objectId: node.objectId }).catch(() => undefined);
+      await tab.sendIn(node.session, "DOM.focus", { objectId: node.objectId });
+      await call(tab, node, "function () { if (typeof this.select === 'function') this.select(); else if (this.isContentEditable) document.execCommand('selectAll'); }");
+    }
+    const watch = !opts.submit && text !== "" && info.watch && !(opts.skipSuggestions && !info.announced);
     const suggestions = () => call<string[]>(tab, node, VISIBLE_SUGGESTIONS);
     const before = watch ? await suggestions() : [];
-    const rich = await call<boolean>(tab, node, "function () { return this.isContentEditable; }");
-    if (text) await typeKeys(tab, text, { rich });
+    const typedAt = Date.now();
+    // Plain fields without suggestion widgets insert the prefix in one CDP call + dispatch the final key,
+    // firing full input/change/key events while cutting 15-character typing from 30 CDP roundtrips to 3.
+    if (text) await typeKeys(tab, text, { rich: info.rich, fast: Boolean(opts.skipSuggestions) && !info.rich && !info.announced });
     else await press(tab, "Delete");
     if (opts.submit) await press(tab, "Enter");
     // What the field shows is checked before suggestions are waited for, which can take a second.
     const shown = opts.submit || !text ? "" : await shownNote(tab, node, text);
-    const note = watch ? await suggestionNote(suggestions, before, await call<boolean>(tab, node, ANNOUNCES_SUGGESTIONS)) : "";
+    const note = watch ? await suggestionNote(suggestions, before, info.announced, () => tab.loadingSince(typedAt)) : "";
     return ok(`typed ${text.length} characters${opts.submit ? " and pressed Enter" : ""}${shown}${note}`);
   });
 }
 
 const NOT_TEXT_INPUTS = "['button', 'submit', 'reset', 'checkbox', 'radio', 'image', 'hidden', 'file', 'color', 'range']";
+const SPECIAL_INPUTS = "['date', 'time', 'datetime-local', 'month', 'week', 'color']";
 
-/** Whether the element takes typed text ("text"), and if not, why: a field that is read-only or disabled, or no field at all. */
-const FIELD_STATE = `function () {
-  const field = this.isContentEditable || this.tagName === 'TEXTAREA' || (this.tagName === 'INPUT' && !${NOT_TEXT_INPUTS}.includes(this.type));
-  if (!field) return ['textbox', 'searchbox', 'combobox', 'spinbutton'].includes(this.getAttribute('role') || '') ? 'text' : 'none';
-  if (this.isContentEditable) return 'text';
-  return this.disabled ? 'disabled' : this.readOnly ? 'readonly' : 'text';
+/** Field state, editor kind, slider/special checks, and suggestion hints in a single CDP call. */
+const FIELD_INFO = `function () {
+  const t = this.tagName === 'INPUT' ? (this.type || 'text').toLowerCase() : '';
+  const role = this.getAttribute ? (this.getAttribute('role') || '') : '';
+  const slider = (this.tagName === 'INPUT' && t === 'range') || role === 'slider';
+  const special = this.tagName === 'INPUT' && ${SPECIAL_INPUTS}.includes(t);
+  const field = this.isContentEditable || this.tagName === 'TEXTAREA' || (this.tagName === 'INPUT' && !${NOT_TEXT_INPUTS}.includes(t));
+  const state = !field
+    ? (['textbox', 'searchbox', 'combobox', 'spinbutton'].includes(role) ? 'text' : 'none')
+    : this.isContentEditable ? 'text' : this.disabled ? 'disabled' : this.readOnly ? 'readonly' : 'text';
+  const rich = Boolean(this.isContentEditable);
+  const watch = !(t === 'password' || t === 'number' || (this.tagName === 'TEXTAREA' && !role && !this.getAttribute('aria-autocomplete')));
+  const announced = (${ANNOUNCES_SUGGESTIONS}).call(this);
+  return { state, direct: field, rich, watch, announced, slider, special };
 }`;
 
 /** Custom date pickers and dropdowns often draw a read-only field that opens a panel when clicked: a person would click it, so Perch does. */

@@ -2,6 +2,7 @@
 
 import { anthropicModel } from "./anthropic";
 import { chatCompletionsModel } from "./chat-completions";
+import { geminiModel } from "./gemini";
 import type { ProviderId, RoleEffort } from "./ids";
 import type { ImageGeneratorOptions } from "./images";
 import { PROVIDERS, ProviderError } from "./providers";
@@ -56,10 +57,10 @@ export function buildChatModel(provider: ProviderId, model: string, deps: Adapte
     case "xai": {
       const key = requireKey(deps, def.label);
       const getToken = async () => ({ accessToken: await key() });
-      return responsesModel({ provider: provider === "openai" ? "openai" : "grok", model, getToken, url: `${base}/responses`, label: def.label }, deps.fetch);
+      return responsesModel({ provider: provider === "openai" ? "openai" : "grok", model, getToken, url: `${base}/responses`, label: def.label, ...(extra.fast && provider === "openai" ? { fast: true } : {}) }, deps.fetch);
     }
     case "gemini":
-      return chatCompletionsModel({ provider, model, baseUrl: `${base}/openai`, apiKey: deps.apiKey, effortParam: "reasoning_effort" }, deps.fetch);
+      return geminiModel({ model, baseUrl: base, apiKey: requireKey(deps, def.label) }, deps.fetch);
     case "openrouter":
       return chatCompletionsModel(
         { provider, model, baseUrl: base, apiKey: deps.apiKey, effortParam: "reasoning", headers: { "HTTP-Referer": "https://perchbrowser.com", "X-Title": "Perch" } },

@@ -147,10 +147,11 @@ export function anthropicModel(
   };
 }
 
-/** One action at a time, as with the Responses adapter: each result is checked before the next. */
+/** Allows parallel tool calls when the caller opts in (loop.ts runs read-only calls concurrently). */
 function toolChoice(req: TurnRequest): object {
   if (!req.tools.length) return {};
-  return req.toolChoice === "none" ? { tool_choice: { type: "none" } } : { tool_choice: { type: "auto", disable_parallel_tool_use: true } };
+  if (req.toolChoice === "none") return { tool_choice: { type: "none" } };
+  return req.parallelTools ? { tool_choice: { type: "auto" } } : { tool_choice: { type: "auto", disable_parallel_tool_use: true } };
 }
 
 /** A block with one more piece of it. */

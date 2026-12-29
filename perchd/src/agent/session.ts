@@ -91,7 +91,7 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   if (decision === "ask" && ref && ctx.tab && !(await liveTarget(ctx, call))) {
     return { kind: "answer", result: { content: `${ref} is no longer on this page. Take a new snapshot for the current refs.`, isError: true } };
   }
-  const alone = decision === "ask" && ref && target?.name && ctx.tab ? (await lookalikes(ctx, target)).length === 1 : false;
+  const alone = decision === "ask" && ref && target?.name && ctx.tab ? (await lookalikes(ctx, target, { cached: true })).length === 1 : false;
   const seenOn: PageStamp = alone ? { ...judgedOn, aloneAt: await ctx.tab!.url().catch(() => undefined) } : judgedOn;
   const what = [target ? `${target.role} "${target.name}"` : summarizeArgs(call), drop ? `onto ${drop.role} "${drop.name}"` : ""].filter(Boolean).join(" ");
   const detail = kind === "read" ? what : [what, await approvalDetail(ctx, call)].filter(Boolean).join(" ");
@@ -204,7 +204,14 @@ async function callBatch(ctx: ToolContext, opts: CallPolicy, call: ToolCall): Pr
   for (const [i, a] of list.entries()) {
     const { name, args } = a as { name: string; args?: unknown };
     const step: ToolCall = { id: `${call.id}.${i + 1}`, name, args: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {} };
-    last = await callTool(ctx, opts, step);
+    const intermediate = i < list.length - 1 && !BATCH_READS.has(name);
+    const prevBatching = ctx.batching;
+    if (intermediate) ctx.batching = true;
+    try {
+      last = await callTool(ctx, opts, step);
+    } finally {
+      ctx.batching = prevBatching;
+    }
     if (last.isError) {
       const before = done.length ? `Ran ${done.join(", ")}; then ` : "";
       return { ...last, content: [...read, `${before}action ${i + 1} (${name}) stopped the batch:\n${last.content}`].join("\n\n") };

@@ -13,10 +13,64 @@ export type SearchHit = { id: string; path: string; title: string; category: Cat
 export type FactHit = { pageId: string; path: string; title: string; category: Category; text: string; added: string; history: boolean; rank: number };
 export type SearchOptions = { limit?: number; categories?: readonly Category[] };
 
-/** A local text embedding model. None ships yet; see the plan's deferral note. */
+/** A local text embedding model for semantic vector recall fused with FTS5 BM25 via RRF. */
 export interface Embedder {
   readonly id: string;
   embed(texts: string[]): Promise<Float32Array[]>;
+}
+
+const LOCAL_DIM = 256;
+
+function fnv1a(str: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/**
+ * Zero-dependency local hybrid semantic embedder: hashes character trigrams, word stems, and word
+ * bigrams into an L2-normalized 256-dim Float32Array. Runs in <1ms with zero external models and
+ * catches typos, morphology, compound names, and near-paraphrases that keyword FTS5 alone misses.
+ */
+export class LocalSemanticEmbedder implements Embedder {
+  readonly id = "local-trigram-v1";
+
+  async embed(texts: string[]): Promise<Float32Array[]> {
+    return texts.map((text) => this.embedOne(text));
+  }
+
+  embedOne(text: string): Float32Array {
+    const vec = new Float32Array(LOCAL_DIM);
+    const words = text
+      .toLowerCase()
+      .split(/[^\p{L}\p{N}]+/u)
+      .filter((w) => w.length > 1 && !STOP.has(w))
+      .slice(0, 200);
+    const add = (feature: string, weight: number) => {
+      const h = fnv1a(feature);
+      const idx = h & (LOCAL_DIM - 1);
+      const sign = (h & 256) === 0 ? 1 : -1;
+      vec[idx] = vec[idx]! + sign * weight;
+    };
+    for (let i = 0; i < words.length; i++) {
+      const w = words[i]!;
+      add(`w:${w}`, 2.0);
+      if (w.length >= 4) add(`p:${w.slice(0, 4)}`, 1.1);
+      const padded = `^${w}$`;
+      for (let j = 0; j + 3 <= padded.length; j++) add(`t:${padded.slice(j, j + 3)}`, 0.65);
+      if (i + 1 < words.length) add(`b:${w}_${words[i + 1]!}`, 1.4);
+    }
+    let norm = 0;
+    for (let i = 0; i < LOCAL_DIM; i++) norm += vec[i]! * vec[i]!;
+    if (norm > 0) {
+      const inv = 1 / Math.sqrt(norm);
+      for (let i = 0; i < LOCAL_DIM; i++) vec[i] = vec[i]! * inv;
+    }
+    return vec;
+  }
 }
 
 const STOP = new Set(

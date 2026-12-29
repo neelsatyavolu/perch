@@ -35,8 +35,8 @@ export class BrowserLink {
   constructor(private readonly opts: BrowserLinkOptions) {}
 
   /** RunManager's `onStatus` (AppOptions.onStatus). */
-  readonly onStatus = (chatId: string, status: ChatStatus, card: ApprovalCard | null): void => {
-    this.reporter?.update(chatId, status, card);
+  readonly onStatus = (chatId: string, status: ChatStatus, card: ApprovalCard | null, outside: boolean): void => {
+    this.reporter?.update(chatId, status, card, outside);
   };
 
   /** DaemonOptions.browser. */

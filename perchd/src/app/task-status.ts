@@ -4,6 +4,9 @@
  * paints the breathing dot on running tabs, a still dot on the profile button while a chat waits,
  * and one notice per waiting chat when Perch is in the background, titled with the card's title.
  *
+ * Work an outside agent does through `perch mcp` or the perch command is sent as `quiet`, so the
+ * browser doesn't play the finish chime when it ends.
+ *
  * Agent tabs come and go while a task runs, so a busy chat's tabs are looked at again every
  * `refreshMs`. Only changes go to the browser.
  */
@@ -18,7 +21,7 @@ export type TaskStatusOptions = {
   refreshMs?: number;
 };
 
-type Sent = { status: TaskStatus; targetIds: string[]; title?: string };
+type Sent = { status: TaskStatus; targetIds: string[]; title?: string; quiet?: true };
 
 export class TaskStatusReporter {
   private readonly sent = new Map<string, Sent>();
@@ -28,16 +31,16 @@ export class TaskStatusReporter {
   constructor(private readonly opts: TaskStatusOptions) {}
 
   /** RunManager's `onStatus`. */
-  readonly update = (chatId: string, status: ChatStatus, card: ApprovalCard | null): void => {
+  readonly update = (chatId: string, status: ChatStatus, card: ApprovalCard | null, outside = false): void => {
     this.cards.set(chatId, card);
-    this.push(chatId, status);
+    this.push(chatId, status, outside);
     if (status === "idle") this.cards.delete(chatId);
     this.schedule();
   };
 
   /** Looks again at the tabs of every busy chat. */
   refresh(): void {
-    for (const [chatId, sent] of this.sent) if (sent.status !== "idle") this.push(chatId, sent.status);
+    for (const [chatId, sent] of this.sent) if (sent.status !== "idle") this.push(chatId, sent.status, Boolean(sent.quiet));
   }
 
   stop(): void {
@@ -45,13 +48,15 @@ export class TaskStatusReporter {
     this.timer = null;
   }
 
-  private push(chatId: string, status: TaskStatus): void {
+  private push(chatId: string, status: TaskStatus, outside: boolean): void {
     const before = this.sent.get(chatId);
     if (status === "idle" && !before) return;
     // Idle names the tabs that had the dot, so the browser clears exactly those.
     const targetIds = status === "idle" ? before?.targetIds ?? [] : [...new Set(this.safeTargets(chatId))].sort();
     const title = status === "waiting" ? this.cards.get(chatId)?.title : undefined;
-    const next: Sent = { status, targetIds, ...(title ? { title } : {}) };
+    // An idle chat no longer has a run to say whose work it was: what it was doing before decides.
+    const quiet = status === "idle" ? before?.quiet : outside;
+    const next: Sent = { status, targetIds, ...(title ? { title } : {}), ...(quiet ? { quiet: true } : {}) };
     if (before && same(before, next)) return;
     if (status === "idle") this.sent.delete(chatId);
     else this.sent.set(chatId, next);
@@ -76,5 +81,5 @@ export class TaskStatusReporter {
 }
 
 function same(a: Sent, b: Sent): boolean {
-  return a.status === b.status && a.title === b.title && a.targetIds.join(",") === b.targetIds.join(",");
+  return a.status === b.status && a.title === b.title && a.quiet === b.quiet && a.targetIds.join(",") === b.targetIds.join(",");
 }

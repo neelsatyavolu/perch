@@ -178,7 +178,8 @@ void Notify(const std::string& chat_id,
 void SetTaskStatus(const std::string& chat_id,
                    TaskState state,
                    const std::vector<std::string>& target_ids,
-                   const std::string& title) {
+                   const std::string& title,
+                   bool quiet) {
   const bool waiting_before = AnyWaiting();
   ChatStatus& chat = Chats()[chat_id];
   std::vector<std::string> changed = chat.targets;
@@ -198,7 +199,7 @@ void SetTaskStatus(const std::string& chat_id,
   if (state == TaskState::kIdle) {
     Chats().erase(chat_id);
   }
-  if (finished) {
+  if (finished && !quiet) {
     PlayFinishSound();
   }
   Redraw(changed);

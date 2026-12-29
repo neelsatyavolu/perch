@@ -385,7 +385,8 @@ Reply SetTaskStatusCommand(const base::DictValue& params) {
     }
   }
   const std::string* title = params.FindString("title");
-  SetTaskStatus(*chat, state, targets, title ? *title : std::string());
+  SetTaskStatus(*chat, state, targets, title ? *title : std::string(),
+                params.FindBool("quiet").value_or(false));
   return Ok();
 }
 

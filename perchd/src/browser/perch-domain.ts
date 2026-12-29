@@ -30,7 +30,8 @@ export type AskRequest = { text: string; tabId?: string; profile?: string };
 
 /** The domain's calls. Each returns null when this browser lacks the method. */
 export type PerchDomainApi = {
-  setTaskStatus(p: { chatId: string; status: TaskStatus; targetIds: string[]; title?: string }): Promise<{} | null>;
+  /** `quiet`: no finish chime when it goes idle. */
+  setTaskStatus(p: { chatId: string; status: TaskStatus; targetIds: string[]; title?: string; quiet?: boolean }): Promise<{} | null>;
   revealChat(p: { chatId: string; tabId?: string; mode: "side" | "full" }): Promise<{} | null>;
   getBookmarks(): Promise<{ roots: BookmarkNode[] } | null>;
   applyBookmarkChanges(p: { changes: BookmarkChange[] }): Promise<{ applied: number; idMap?: Record<number, string> } | null>;
@@ -67,7 +68,7 @@ export class PerchDomain implements PerchDomainApi {
     }
   }
 
-  setTaskStatus(p: { chatId: string; status: TaskStatus; targetIds: string[]; title?: string }) {
+  setTaskStatus(p: { chatId: string; status: TaskStatus; targetIds: string[]; title?: string; quiet?: boolean }) {
     return this.call<{}>("setTaskStatus", p);
   }
 

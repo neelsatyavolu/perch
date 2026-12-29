@@ -51,8 +51,8 @@ export type RunDeps = {
   artifactUrl: (id: string, version: number) => string;
   /** The tabs the browser reported, for the "all tabs" scope. */
   tabs: () => TabInfo[];
-  /** Every status change of a chat, with its card while one waits: the browser's perch dot and notices. */
-  onStatus?: (chatId: string, status: ChatStatus, card: ApprovalCard | null) => void;
+  /** Every status change of a chat, with its card while one waits: the browser's perch dot and notices. `outside`: an outside agent's work, which ends without the finish chime. */
+  onStatus?: (chatId: string, status: ChatStatus, card: ApprovalCard | null, outside: boolean) => void;
   /** The readable text of the user's tab (page-text.ts), sent with the message; null when it can't be read. */
   pageText?: (targetId: string) => Promise<string | null>;
   /** Names a chat from its first message and reply (chat-title.ts); null or a throw keeps the first-message title. */
@@ -68,8 +68,8 @@ export type RunDeps = {
 };
 
 /** What a message brings beyond its text: attached files (resolved to paths) and @ tabs. */
-/** `mode` runs this message under another mode (a scheduled message the user pre-approved); `scheduled` marks it. */
-export type SendExtras = { files?: { id: string; name: string; path: string }[]; mentions?: TabInfo[]; mode?: Mode; scheduled?: boolean };
+/** `mode` runs this message under another mode (a scheduled message the user pre-approved); `scheduled` marks it; `outside`: an outside client sent it (`perch exec`), not the user in Perch. */
+export type SendExtras = { files?: { id: string; name: string; path: string }[]; mentions?: TabInfo[]; mode?: Mode; scheduled?: boolean; outside?: boolean };
 
 /** A message needs words or at least one attached file. */
 function checkNotEmpty(text: string, extras: SendExtras): void {
@@ -94,6 +94,8 @@ type Run = {
   /** An outside agent's work, listed as it reports it (observeStep); `quiet` ends it after a pause, and `ended` settles `done`. `intro` is its first message. */
   observed?: true; quiet?: ReturnType<typeof setTimeout>; ended?: () => void; intro?: string;
   transcript?: TranscriptWriter;
+  /** An outside client's task (`perch exec`): it ends without the finish chime, as observed work does. */
+  outside?: boolean;
 };
 
 /** "without submitting", "don't send it", "do not turn it in": the user wants the last step left to them. */
@@ -219,7 +221,7 @@ export class RunManager {
       void this.deps.chats.update(chatId, (c) => ({ ...c, messages: [...c.messages, message] })).then((updated) => {
         this.deps.emit({ type: "run.started", chatId, runId: started.runId, message });
         this.deps.emit({ type: "chat.updated", chat: this.summary(updated) });
-        this.deps.onStatus?.(chatId, "running", null);
+        this.deps.onStatus?.(chatId, "running", null, true);
       });
     }
     if (run.steps.length < MAX_OBSERVED_STEPS) {
@@ -302,7 +304,7 @@ export class RunManager {
     // queued behind it rather than started beside it. `done` stays open until the run ends:
     // waiting on a settled promise in a loop (idleFor) would spin forever.
     let started!: (done?: Promise<void>) => void;
-    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(replyTo ? { replyTo } : {}), ...(holdBack ? { holdBack } : {}) };
+    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(replyTo ? { replyTo } : {}), ...(holdBack ? { holdBack } : {}), ...(extras.outside ? { outside: true } : {}) };
     this.runs.set(chatId, run);
     let task: string;
     try {
@@ -317,7 +319,7 @@ export class RunManager {
       }));
       this.deps.emit({ type: "run.started", chatId, runId: run.runId, message });
       this.deps.emit({ type: "chat.updated", chat: this.summary(updated) });
-      this.deps.onStatus?.(chatId, "running", null);
+      this.deps.onStatus?.(chatId, "running", null, Boolean(extras.outside));
     } catch (error) {
       this.runs.delete(chatId);
       started();
@@ -712,8 +714,11 @@ export class RunManager {
 
   /** Tells every page a chat's title, status or binding changed. */
   announce(chatId: string): void {
-    const card = this.runs.get(chatId)?.pending?.card ?? this.held.get(chatId)?.card ?? null;
-    this.deps.onStatus?.(chatId, this.status(chatId), card);
+    const run = this.runs.get(chatId);
+    const card = run?.pending?.card ?? this.held.get(chatId)?.card ?? null;
+    // A card held with no run of the chat's own is always an outside agent's.
+    const outside = run ? Boolean(run.observed || run.outside) : this.held.has(chatId);
+    this.deps.onStatus?.(chatId, this.status(chatId), card, outside);
     const chat = this.deps.chats.get(chatId);
     if (chat) this.deps.emit({ type: "chat.updated", chat: this.summary(chat) });
   }

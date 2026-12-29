@@ -22,10 +22,13 @@ enum class TaskState { kIdle, kRunning, kWaiting };
 // Records a chat's state and the tabs (DevTools target ids) it drives, and
 // redraws those tabs. A chat that starts waiting while no Perch window is
 // active shows one notification titled `title`; clicking it reveals the chat.
+// A chat that goes idle plays the finish chime unless `quiet` (an outside
+// agent's work, which the person didn't start in Perch).
 void SetTaskStatus(const std::string& chat_id,
                    TaskState state,
                    const std::vector<std::string>& target_ids,
-                   const std::string& title);
+                   const std::string& title,
+                   bool quiet = false);
 
 // Whether a running chat drives this tab: the tab shows the perch dot.
 bool IsTaskRunningIn(content::WebContents* contents);

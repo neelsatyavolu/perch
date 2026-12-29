@@ -47,3 +47,16 @@ test("idle for a chat that never ran sends nothing", () => {
   reporter.update("c9", "idle", null);
   expect(calls).toEqual([]);
 });
+
+test("an outside agent's work is quiet to the end, also when it waited; the user's own task in the same chat is not", () => {
+  const { calls, reporter } = setup({ c1: ["t1"] });
+  reporter.update("c1", "running", null, true);
+  reporter.update("c1", "waiting", card, true);
+  reporter.update("c1", "idle", null);
+  reporter.update("c1", "running", null, false);
+  reporter.update("c1", "idle", null);
+  reporter.stop();
+  expect((calls as { status: string; quiet?: true }[]).map((c) => [c.status, c.quiet ?? false])).toEqual([
+    ["running", true], ["waiting", true], ["idle", true], ["running", false], ["idle", false],
+  ]);
+});

@@ -34,6 +34,9 @@ export type TaskView = {
 export type StartTask = { client: string; clientMode: Mode; task: string; model?: string; effort?: string; mode?: string };
 
 const MODES: readonly Mode[] = ["ask", "guard", "skip"];
+/** Sent by a client, not by the user in Perch: no finish chime. */
+const OUTSIDE = { outside: true } as const;
+
 export class Tasks {
   constructor(private readonly app: Pick<App, "chats" | "runs" | "info">) {}
 
@@ -53,7 +56,7 @@ export class Tasks {
     };
     const chat = await this.app.chats.create({ settings, origin: input.client });
     try {
-      await this.app.runs.send(chat.id, input.task);
+      await this.app.runs.send(chat.id, input.task, undefined, OUTSIDE);
     } catch (error) {
       // A task that could not start (an empty or too long message) leaves no empty chat behind.
       await this.app.chats.remove(chat.id);
@@ -78,21 +81,21 @@ export class Tasks {
   async send(client: string, id: string, text: string): Promise<TaskView> {
     const chat = this.own(client, id);
     if (this.app.runs.status(chat.id) !== "idle") throw new AppError("The task is still running. Use steer to interrupt it or queue to run this after it", 409);
-    await this.app.runs.send(chat.id, text);
+    await this.app.runs.send(chat.id, text, undefined, OUTSIDE);
     return this.view(this.app.chats.get(chat.id)!);
   }
 
   /** Steer: stop the current step and continue with this message. */
   async steer(client: string, id: string, text: string): Promise<TaskView> {
     const chat = this.own(client, id);
-    await this.app.runs.steer(chat.id, text);
+    await this.app.runs.steer(chat.id, text, undefined, OUTSIDE);
     return this.view(this.app.chats.get(chat.id)!);
   }
 
   /** Queue: send this once the current run, and anything queued before it, has finished. */
   async queue(client: string, id: string, text: string): Promise<{ queued: number }> {
     const chat = this.own(client, id);
-    await this.app.runs.enqueue(chat.id, text);
+    await this.app.runs.enqueue(chat.id, text, undefined, OUTSIDE);
     return { queued: Math.max(1, this.app.runs.queued(chat.id).length) };
   }
 

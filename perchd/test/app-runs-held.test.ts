@@ -16,6 +16,7 @@ let chats: ChatStore;
 let artifacts: ArtifactStore;
 let events: AppEvent[];
 let statuses: [ChatStatus, string | null][];
+let outsides: boolean[];
 beforeEach(async () => {
   dir = mkdtempSync(join(tmpdir(), "perch-held-"));
   const vault = await Vault.open(memoryKeychain(), "Default");
@@ -23,6 +24,7 @@ beforeEach(async () => {
   artifacts = await ArtifactStore.load(join(dir, "artifacts"), vault);
   events = [];
   statuses = [];
+  outsides = [];
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
@@ -32,7 +34,10 @@ const settings = { mode: "guard", model: "fake", effort: "high" } as const;
 function manager(runner: Runner) {
   return new RunManager({
     chats, artifacts, runner, emit: (e) => events.push(e), artifactUrl: (id, v) => `http://art/${id}/${v}`, tabs: () => [],
-    onStatus: (_, status, card) => statuses.push([status, card?.title ?? null]),
+    onStatus: (_, status, card, outside) => {
+      statuses.push([status, card?.title ?? null]);
+      if (status !== "idle") outsides.push(outside);
+    },
   });
 }
 
@@ -102,4 +107,27 @@ test("a held card is declined when its signal aborts", async () => {
   stop.abort();
   expect(await answer).toBe(false);
   expect(of("run.approval.resolved")[0]?.approved).toBe(false);
+});
+
+test("only an outside agent's work is reported as outside: its steps, its held cards and perch exec, not the user's messages", async () => {
+  const runs = manager(async function* (): AsyncIterable<StepEvent> {
+    yield { type: "final", text: "done" };
+  });
+  const chat = await chats.create({ settings });
+  await runs.send(chat.id, "mine");
+  await runs.idle();
+  expect(outsides.length).toBeGreaterThan(0);
+  expect(outsides).not.toContain(true);
+
+  outsides = [];
+  await runs.send(chat.id, "from perch exec", undefined, { outside: true });
+  await runs.idle();
+  const answer = runs.hold(chat.id, { title: "Allow Codex", site: "", kind: "change", confirm: "Allow", danger: false });
+  runs.decide((await waitFor(() => of("run.approval")[0]?.card)).id, true);
+  await answer;
+  runs.observeStep(chat.id, "Codex is working in Perch", { label: "Clicked" });
+  await waitFor(() => (outsides.length >= 3 ? true : undefined));
+  runs.cancel(chat.id);
+  await runs.idleFor(chat.id);
+  expect(outsides).not.toContain(false);
 });

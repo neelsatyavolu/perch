@@ -65,6 +65,51 @@
         "value": "geist sans",
         "createdAt": "2026-11-13T08:41:40.775Z",
         "reason": "Perch DESIGN.md names Geist as the UI typeface; the user's design system"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "site/public/404.html"
+        ],
+        "createdAt": "2026-11-14T07:20:41.397Z",
+        "reason": "DESIGN.md (Ledger) sets Paper #F7F5EF as the light theme canvas; project design system, predates this session"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "site/public/index.html"
+        ],
+        "createdAt": "2026-11-14T07:20:41.420Z",
+        "reason": "DESIGN.md (Ledger) sets Paper #F7F5EF as the light theme canvas; project design system, predates this session"
+      },
+      {
+        "rule": "cream-palette",
+        "value": "*",
+        "files": [
+          "site/public/privacy.html"
+        ],
+        "createdAt": "2026-11-14T07:20:41.445Z",
+        "reason": "DESIGN.md (Ledger) sets Paper #F7F5EF as the light theme canvas; project design system, predates this session"
+      },
+      {
+        "rule": "pulsing-dot",
+        "value": "*",
+        "files": [
+          "ui-pages/dist-fake/tour.html"
+        ],
+        "createdAt": "2026-11-14T07:20:41.470Z",
+        "reason": "DESIGN.md: the perch dot breathes only while an agent task is really running; build output of a fake-data fixture"
+      },
+      {
+        "rule": "cramped-padding",
+        "value": "*",
+        "files": [
+          "perchd/test/fixtures/pages/acting.html"
+        ],
+        "createdAt": "2026-11-16T08:43:14.261Z",
+        "reason": "Claude: test fixture page for agent action tests, not user-facing UI"
       }
     ]
   }

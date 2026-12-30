@@ -1,0 +1,154 @@
+{
+  "at": "2026-12-30T06:32:44.873Z",
+  "hardware": "Apple M5 Max, 64 GB, AC Power",
+  "perchVersion": "0.4.5 (Chromium 158.0.8127.18)",
+  "chromeVersion": "159.0.8154.113",
+  "startAndIdle": {
+    "perchWithAgent": {
+      "label": "Perch 0.4.5 (with agent)",
+      "startMs": 871,
+      "startRuns": [
+        3320,
+        964,
+        734,
+        812,
+        871
+      ],
+      "idleTotalMb": 249,
+      "idleBrowserMb": 201,
+      "idlePerchdMb": 48,
+      "idleProcesses": 8
+    },
+    "perchNoAgent": {
+      "label": "Perch 0.4.5 (no agent)",
+      "startMs": 730,
+      "startRuns": [
+        730,
+        980,
+        597,
+        914,
+        318
+      ],
+      "idleTotalMb": 200,
+      "idleBrowserMb": 200,
+      "idlePerchdMb": 0,
+      "idleProcesses": 7
+    },
+    "chromeStart": {
+      "label": "Chrome 159",
+      "startMs": 438,
+      "startRuns": [
+        847,
+        438,
+        308,
+        447,
+        418
+      ],
+      "idleTotalMb": 173,
+      "idleBrowserMb": 173,
+      "idlePerchdMb": 0,
+      "idleProcesses": 8
+    }
+  },
+  "tabs100": {
+    "chrome100NoSaver": {
+      "label": "Chrome 159 (no saver)",
+      "loadedMb": 4252,
+      "loadedRenderers": 108,
+      "settledMb": 4051,
+      "settledRenderers": 103,
+      "settledProcs": 109,
+      "waitSec": 15
+    },
+    "perch100Default": {
+      "label": "Perch 0.4.5 (sleeping tabs, 1m)",
+      "loadedMb": 4890,
+      "loadedRenderers": 106,
+      "settledMb": 4988,
+      "settledRenderers": 103,
+      "settledProcs": 108,
+      "waitSec": 80
+    }
+  },
+  "interleavedColdStart": {
+    "perchWithAgentMs": 340,
+    "perchWithAgentRuns": [
+      2230,
+      338,
+      274,
+      548,
+      340
+    ],
+    "perchNoAgentMs": 390,
+    "perchNoAgentRuns": [
+      390,
+      384,
+      361,
+      512,
+      489
+    ],
+    "chromeMs": 269,
+    "chromeRuns": [
+      552,
+      269,
+      185,
+      610,
+      229
+    ]
+  },
+  "tabs100Foreground": {
+    "chrome100": {
+      "label": "Chrome 159 (no saver)",
+      "loadedMb": 4424,
+      "loadedRenderers": 106,
+      "settledMb": 4153,
+      "browserMb": 4153,
+      "perchdMb": 0,
+      "settledRenderers": 105,
+      "settledProcs": 110,
+      "waitSec": 10
+    },
+    "perch100": {
+      "label": "Perch 0.4.5 (sleeping tabs, 1m)",
+      "loadedMb": 4915,
+      "loadedRenderers": 106,
+      "settledMb": 4993,
+      "browserMb": 4944,
+      "perchdMb": 49,
+      "settledRenderers": 103,
+      "settledProcs": 108,
+      "waitSec": 80
+    }
+  },
+  "tabs100Sleeping": {
+    "perchAwake": {
+      "totalMb": 4859,
+      "browserMb": 4809,
+      "perchdMb": 50,
+      "processes": 110,
+      "renderers": 105
+    },
+    "sleepResult": {
+      "total": 100,
+      "slept": 99,
+      "failed": 0,
+      "asleepCount": 99,
+      "awakeCount": 1
+    },
+    "perchAsleep": {
+      "totalMb": 565,
+      "browserMb": 515,
+      "perchdMb": 50,
+      "processes": 12,
+      "renderers": 7
+    },
+    "chromeNoSaver": {
+      "totalMb": 4256,
+      "browserMb": 4256,
+      "perchdMb": 0,
+      "processes": 111,
+      "renderers": 107
+    },
+    "reductionPct": 86.7
+  }
+}

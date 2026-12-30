@@ -558,20 +558,39 @@
 <section class="sec sec-join" id="speed" aria-labelledby="speed-h">
   <div class="wrap duo">
     <div class="duo-text">
-      <h2 id="speed-h">The speed bar for 1.0</h2>
-      <p class="lede">Perch keeps Chromium's engine as it is and adds as little as it can on top. Version 1.0 ships only when it clears this bar against Chrome built from the same Chromium version.</p>
+      <h2 id="speed-h">Speed: 1.0 bar and 0.4.5 results</h2>
+      <p class="lede">Perch keeps Chromium's engine as it is and adds as little as it can on top. Version 1.0 ships only when it clears every target against Chrome; here is where Beta 0.4.5 stands today.</p>
     </div>
     <div>
       <table class="targets">
-        <caption class="sr">Targets for Perch 1.0, measured against Chrome</caption>
+        <caption class="sr">Targets for Perch 1.0 alongside measured Beta 0.4.5 results against Chrome</caption>
+        <thead>
+          <tr><th scope="col">Metric</th><th scope="col">1.0 target</th><th scope="col">Beta 0.4.5</th></tr>
+        </thead>
         <tbody>
-          <tr><th scope="row">Speedometer 3 and JetStream</th><td>within 2%</td></tr>
-          <tr><th scope="row">Cold start to a usable window</th><td>no slower</td></tr>
-          <tr><th scope="row">Perch's own additions, idle</th><td>under 60 MB</td></tr>
-          <tr><th scope="row">Memory with 100 tabs open</th><td>half or less</td></tr>
+          <tr>
+            <th scope="row">Speedometer 3 and JetStream</th>
+            <td class="t-goal">within 2%</td>
+            <td class="t-val">Not run yet<span>headed suite pending</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Cold start to a usable window</th>
+            <td class="t-goal">no slower</td>
+            <td class="t-val">340 ms<span>Chrome 269 ms</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Perch's own additions, idle</th>
+            <td class="t-goal">under 60 MB</td>
+            <td class="t-val">48 MB<span>clears target</span></td>
+          </tr>
+          <tr>
+            <th scope="row">Memory with 100 tabs open</th>
+            <td class="t-goal">half or less</td>
+            <td class="t-val">565 MB<span>87% less than Chrome</span></td>
+          </tr>
         </tbody>
       </table>
-      <p class="fine">These are targets for 1.0, not results. The beta doesn't claim to meet them.</p>
+      <p class="fine">Measured headless on an M5 Max (64 GB, AC power), Perch 0.4.5 (Chromium 158) against Chrome 159: median of 5 interleaved launches for cold start; <code>perchd</code> footprint after 45 s idle (249 MB with agent vs 200 MB without); 100 tabs across 25 origins with 99 asleep vs Chrome with Memory Saver off (4,256 MB). <a href="https://github.com/neelsatyavolu/perch/tree/feat/perchd/tools/perf/results/2026-12-29-perch-0.4.5">Full data</a>.</p>
     </div>
   </div>
 </section>

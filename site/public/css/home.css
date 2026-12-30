@@ -160,11 +160,15 @@ span.ico { background: currentColor; -webkit-mask: var(--m) center / contain no-
 /* Terminal, targets, index */
 .term pre { padding: 24px 28px; overflow-x: auto; border-radius: 16px; color: var(--ink); font: 14px/26px var(--mono); white-space: pre-wrap; }
 .term code { font: inherit; } .term .c, .term .p { color: var(--mute); } .term .p { user-select: none; }
-.targets { width: 100%; border-collapse: collapse; font-size: 17px; line-height: 26px; }
-.targets th, .targets td { padding: 17px 0; border-bottom: 1px solid var(--hair); font-weight: 400; text-align: left; }
-.targets tr:first-child > * { border-top: 1px solid var(--hair); }
-.targets td { padding-left: 16px; text-align: right; color: var(--ink); font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.targets th { color: var(--body); }
+.targets { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 24px; }
+.targets th, .targets td { padding: 15px 0; border-bottom: 1px solid var(--hair); font-weight: 400; text-align: left; vertical-align: middle; }
+.targets thead th { padding: 0 0 10px; border-bottom: 1px solid var(--hair-strong); color: var(--mute); font-size: 13px; line-height: 18px; }
+.targets thead th:not(:first-child) { padding-left: 18px; text-align: right; white-space: nowrap; }
+.targets tbody th { color: var(--body); padding-right: 12px; }
+.targets td { padding-left: 18px; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.targets .t-goal { color: var(--mute); font-size: 14px; }
+.targets .t-val { color: var(--ink); font-weight: 500; }
+.targets .t-val span { display: block; color: var(--mute); font-size: 12px; line-height: 16px; font-weight: 400; margin-top: 1px; }
 .index { display: grid; grid-template-columns: repeat(4, 1fr); gap: 48px 24px; }
 .index h3 { font-size: 16px; line-height: 24px; padding-bottom: 10px; margin-bottom: 10px; border-bottom: 1px solid var(--hair-strong); }
 .index li { padding: 4px 0; font-size: 15px; line-height: 22px; text-wrap: pretty; }
@@ -211,7 +215,9 @@ span.ico { background: currentColor; -webkit-mask: var(--m) center / contain no-
   .cmp { min-width: 660px; } .cmp thead td { width: 150px; } .cmp th, .cmp td { padding-inline: 10px; } .cmp .us { padding-inline: 12px; } .cmp-hint { display: block; margin-top: 32px; color: var(--mute); font-size: 14px; } .cmp-wrap { margin-top: 12px; } .cmp caption { padding-left: 16px; }
   .themes-text { padding: 20px 16px; } .pick-a { grid-template-columns: repeat(3, 1fr); } .pick button { min-height: 44px; } .match { min-height: 44px; }
   .term pre { padding: 20px; font-size: 13px; }
-  .targets { font-size: 15px; }
+  .targets { font-size: 14px; line-height: 20px; }
+  .targets td, .targets thead th:not(:first-child) { padding-left: 10px; }
+  .targets .t-goal { font-size: 13px; }
   .close { padding: 96px 0 104px; }
 }
 /* Narrow windows list fewer orders, so the command bar never covers half a line. */

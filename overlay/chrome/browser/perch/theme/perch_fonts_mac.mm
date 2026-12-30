@@ -10,6 +10,7 @@
 #import <Foundation/Foundation.h>
 
 #include "base/apple/bundle_locations.h"
+#include "base/command_line.h"
 #include "base/apple/foundation_util.h"
 #include "base/no_destructor.h"
 #include "base/files/file_enumerator.h"
@@ -64,6 +65,11 @@ base::FilePath FontsDir() {
 }  // namespace
 
 void RegisterPerchFonts() {
+  // Headless sessions draw no native chrome; skip CoreText font registration
+  // and ResourceBundle::ReloadFonts() to cut cold-start latency.
+  if (base::CommandLine::ForCurrentProcess()->HasSwitch("headless")) {
+    return;
+  }
   const base::FilePath dir = FontsDir();
   if (dir.empty() || !base::DirectoryExists(dir)) {
     return;

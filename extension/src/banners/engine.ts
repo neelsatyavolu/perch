@@ -13,10 +13,14 @@ export type EngineOptions = {
 
 type Root = Document | ShadowRoot;
 
-/** Wait this long for the page to go quiet before looking... */
+/** Wait this long for top-level child insertions to settle before checking. */
 const QUIET_MS = 100;
-/** ...but look at least this often while it keeps changing (animations, tickers, players). */
+/** ...but check at least this often if top-level overlays keep mounting. */
 const MAX_GAP_MS = 250;
+/** Combined single-pass selector: 99.9% of pages have no CMP and bail out in one native query. */
+const FAST_DETECT = CMP_RULES.map((r) => r.shadowHost ?? r.detect).join(", ");
+/** Quiet fallback checks for CMPs that mount inside a nested wrapper or toggle visibility after load. */
+const FALLBACK_DELAYS_MS = [250, 800, 2_000, 5_000];
 
 export function watchForBanners(doc: Document, onDone: (cmp: string) => void, opts: EngineOptions = {}): () => void {
   const windowMs = opts.windowMs ?? 10_000;
@@ -26,12 +30,15 @@ export function watchForBanners(doc: Document, onDone: (cmp: string) => void, op
   let finished = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let lastCheck = 0;
+  const fallbacks: ReturnType<typeof setTimeout>[] = [];
 
   const stop = () => {
     finished = true;
     observer.disconnect();
     clearTimeout(deadline);
     clearTimeout(timer);
+    for (const id of fallbacks) clearTimeout(id);
+    fallbacks.length = 0;
   };
 
   const check = async () => {
@@ -47,18 +54,24 @@ export function watchForBanners(doc: Document, onDone: (cmp: string) => void, op
     if (ok) onDone(match.rule.name);
   };
 
+  // Watch only direct child insertions on <html> and <body> (zero subtree/attribute overhead on busy apps).
   const observer = new MutationObserver(() => {
     clearTimeout(timer);
     if (Date.now() - lastCheck >= MAX_GAP_MS) void check();
     else timer = setTimeout(check, QUIET_MS);
   });
-  observer.observe(doc.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ["class", "style", "hidden"] });
+  observer.observe(doc.documentElement, { childList: true });
+  if (doc.body) observer.observe(doc.body, { childList: true });
+  for (const delay of FALLBACK_DELAYS_MS) {
+    if (delay < windowMs) fallbacks.push(setTimeout(check, delay));
+  }
   const deadline = setTimeout(stop, windowMs);
   void check();
   return stop;
 }
 
 function findShowing(doc: Document, shadowRootOf: (host: Element) => ShadowRoot | null): { rule: CmpRule; root: Root } | null {
+  if (!doc.querySelector(FAST_DETECT)) return null;
   for (const rule of CMP_RULES) {
     const root = rootFor(doc, rule, shadowRootOf);
     if (!root) continue;

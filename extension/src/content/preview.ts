@@ -50,14 +50,25 @@ function schedule(): void {
   timer = setTimeout(() => void show(link), DELAY_MS);
 }
 
+function hoveredLink(): HTMLAnchorElement | null {
+  const matches = document.querySelectorAll("a[href]:hover");
+  for (let i = matches.length - 1; i >= 0; i--) {
+    const node = matches[i];
+    if (node instanceof HTMLAnchorElement && /^https?:/.test(node.href)) return node;
+  }
+  return null;
+}
+
 document.addEventListener(
   "mouseover",
   (event) => {
+    const mouse = event as MouseEvent;
+    if (!mouse.shiftKey && !card && !hovered) return;
     const link = linkFrom(event);
     if (link) clearTimeout(closeTimer);
     if (link === hovered) return;
     hovered = link;
-    shiftDown = (event as MouseEvent).shiftKey;
+    shiftDown = mouse.shiftKey;
     schedule();
   },
   true,
@@ -81,6 +92,7 @@ window.addEventListener(
     if (event.key === "Escape" && card) return close();
     if (event.key === "Shift" && !event.repeat) {
       shiftDown = true;
+      hovered ??= hoveredLink();
       schedule();
     }
   },

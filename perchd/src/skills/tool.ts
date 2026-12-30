@@ -55,7 +55,7 @@ export function skillExtraTools(catalog: SkillCatalog, loaded?: Set<string>): Ex
       const skills = catalog.list();
       if (skills.length === 0) return "";
       const lines = skills.slice(0, PROMPT_SKILLS).map((s) => `- ${s.name}: ${s.description.replace(/\s+/g, " ").slice(0, DESCRIPTION_IN_PROMPT)}`);
-      const list = [`Skills hold tested ways to work on particular sites and tasks. Before a task one covers, call ${LOAD_SKILL} with its name and follow it:`, ...lines].join("\n");
+      const list = [`Skills hold tested shortcuts for operating complex app UIs (editors, compose flows, spreadsheets). Call ${LOAD_SKILL} when operating one of those sites (call it in parallel with navigate or read_pages instead of spending a solo turn, and skip it when just reading public pages):`, ...lines].join("\n");
       const read = loaded ? loadedText(catalog, loaded) : "";
       return read ? `${list}\n\n${read}` : list;
     },

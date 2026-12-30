@@ -74,7 +74,7 @@ const MANY = new Map([[BATCH, "Run several actions"], [SCRIPT, "Run a script"], 
 const CHECK_AFTER = 3;
 const CHECK_ALWAYS_AFTER = 8;
 /** Read-only independent tools that are safe to run concurrently when a model emits multiple in one turn. */
-const PARALLEL_SAFE = new Set(["memory_search", "browsing_history", "bookmarks", "downloads", "read_document", "read_download", "tabs", "network", "find"]);
+const PARALLEL_SAFE = new Set(["load_skill", "memory_search", "browsing_history", "bookmarks", "downloads", "read_document", "read_download", "tabs", "network", "find", "read_pages"]);
 
 /** Sent once, in place of the first done after the agent has used the browser. */
 export const CHECK_BEFORE_DONE = [
@@ -151,7 +151,7 @@ export async function* runTask(opts: TaskOptions): AsyncIterable<StepEvent> {
         calls.length > 1 &&
         !progress.timeUp() &&
         (!opts.policy || agentAllowed(opts.policy.current())) &&
-        calls.every((c) => PARALLEL_SAFE.has(c.name) && !opts.extraTools?.handles(c.name));
+        calls.every((c) => PARALLEL_SAFE.has(c.name) && (c.name === "load_skill" || !opts.extraTools?.handles(c.name)));
 
       if (runParallel) {
         const startedAt = Date.now();

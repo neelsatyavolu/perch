@@ -93,13 +93,13 @@ export async function captureLayout(tab: Tab): Promise<Layout> {
   return layout;
 }
 
-/** Above, on, or below the window of one screen above to two screens below the scroll position. */
+/** Above, on, or below the window of one screen above to three screens below the scroll position. */
 export function placement(layout: Layout, backendNodeId: number | undefined): "above" | "near" | "below" {
   if (backendNodeId === undefined || !layout.mainNodes.has(backendNodeId) || layout.roots.has(backendNodeId) || layout.pinned.has(backendNodeId)) return "near";
   const rect = layout.rects.get(backendNodeId);
   if (!rect) return "near";
   if (rect.y + rect.h < layout.scrollY - layout.viewHeight) return "above";
-  if (rect.y > layout.scrollY + 2 * layout.viewHeight) return "below";
+  if (rect.y > layout.scrollY + 3 * layout.viewHeight) return "below";
   return "near";
 }
 

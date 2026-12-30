@@ -199,6 +199,26 @@ std::optional<Prepared> Prepare(base::FilePath bundled,
                << ": " << error;
     return std::nullopt;
   }
+  // When Perch hides an embedded blocker's cosmetics (Perch already handles
+  // EasyList generic + site CSS hiding without per-frame MutationObservers),
+  // neutralize its adblock.js content script while preserving network blocking,
+  // YouTube/site scriptlets, and ToS grading.
+  if (refresh) {
+    if (const base::ListValue* hidden =
+            manifest->FindListByDottedPath("caveatly_embed.hide")) {
+      for (const base::Value& entry : *hidden) {
+        if (entry.is_string() && entry.GetString() == "cosmetics") {
+          const base::FilePath adblock_js =
+              run_dir.Append(FILE_PATH_LITERAL("adblock.js"));
+          if (base::PathExists(adblock_js)) {
+            base::WriteFile(adblock_js,
+                            "// Cosmetic hiding handled natively by Perch.\n");
+          }
+          break;
+        }
+      }
+    }
+  }
   // Every profile records the checksums, so they are kept beside the copy.
   const base::FilePath checksum_file =
       run_dir.AddExtension(FILE_PATH_LITERAL("checksums"));

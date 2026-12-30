@@ -388,15 +388,28 @@ function interactiveInside(ctx: Ctx, tree: Tree, node: AXNode, depth: number): s
  * empty slot), and interactive cells' elements as their own lines below. Trailing empty or
  * interactive cells are left off the line: nothing after them needs lining up.
  */
+/** Plain StaticText inside a table cell outside interactive descendants (e.g. HN "482 points by" beside user/comment links). */
+function nonInteractiveText(tree: Tree, node: AXNode): string[] {
+  const role = str(node.role);
+  if (INTERACTIVE.has(role)) return [];
+  if (role === "StaticText") {
+    const t = str(node.name).replace(/\s+/g, " ").trim();
+    return t && t !== "|" ? [t] : [];
+  }
+  return children(tree, node).flatMap((child) => nonInteractiveText(tree, child));
+}
+
 function renderRow(ctx: Ctx, tree: Tree, row: AXNode, depth: number): string[] {
-  const slots: { text: string; interactive: boolean }[] = [];
+  const slots: { text: string; interactive: boolean; hasOwnText: boolean }[] = [];
   const actionable: string[] = [];
   for (const cell of children(tree, row)) {
     const inner = renderChildren(ctx, tree, cell, depth + 1).filter((line) => line.includes("[ref="));
     actionable.push(...inner);
-    slots.push({ text: clean(str(cell.name), 60), interactive: inner.length > 0 });
+    const cellName = clean(str(cell.name), 80);
+    const own = inner.length > 0 ? clean(nonInteractiveText(tree, cell).join(" "), 80) : "";
+    slots.push({ text: cellName || own, interactive: inner.length > 0, hasOwnText: Boolean(own) });
   }
-  while (slots.length && (!slots.at(-1)!.text || slots.at(-1)!.interactive)) slots.pop();
+  while (slots.length && (!slots.at(-1)!.text || (slots.at(-1)!.interactive && !slots.at(-1)!.hasOwnText))) slots.pop();
   return [`${"  ".repeat(depth)}- row "${slots.map((s) => s.text).join(" | ")}"`, ...actionable];
 }
 

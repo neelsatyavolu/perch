@@ -35,7 +35,7 @@ export function normalizeChat(chat: Chat): Chat {
 }
 
 /** `incognito`: a private chat, kept in memory only (spec 5.8). */
-export type NewChat = { title?: string; tab?: TabRef | null; settings?: Partial<ChatSettings>; incognito?: boolean; origin?: string };
+export type NewChat = { title?: string; tab?: TabRef | null; settings?: Partial<ChatSettings>; incognito?: boolean; origin?: string; outside?: boolean };
 
 export class ChatStore {
   private chats = new Map<string, Chat>();
@@ -92,6 +92,7 @@ export class ChatStore {
       scrollTop: 0,
       ...(init.incognito ? { incognito: true as const } : {}),
       ...(init.origin ? { origin: init.origin } : {}),
+      ...(init.outside ? { outside: true as const } : {}),
     };
     await this.save(chat);
     return init.tab ? this.attach(chat.id, init.tab) : chat;

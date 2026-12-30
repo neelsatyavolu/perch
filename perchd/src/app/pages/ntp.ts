@@ -98,7 +98,21 @@ export function ntpPages(deps: PagesDeps): Methods<
     },
     async listChats([limit]) {
       const n = v.integer(limit, "limit", 0, MAX_CHATS);
-      return deps.chats.list().slice(0, n).map((c) => summary(deps, c));
+      return deps.chats
+        .list()
+        .map((c) => deps.runs.summary(c))
+        .filter((s) => !s.outside || s.status !== "idle")
+        .slice(0, n)
+        .map((s) => ({
+          id: s.id,
+          title: s.title,
+          snippet: s.preview,
+          updatedAt: s.updatedAt,
+          status: s.status,
+          ...(s.pinned ? { pinned: true } : {}),
+          ...(s.unread ? { unread: true } : {}),
+          ...(s.failed ? { failed: true } : {}),
+        }));
     },
     async searchChats([query]) {
       const q = v.text(query, "text", 500).trim().toLowerCase();

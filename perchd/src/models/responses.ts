@@ -67,7 +67,20 @@ function tools(specs: ToolSpec[]): object[] {
   return specs.map((s) => ({ type: "function", name: s.name, description: s.description, parameters: s.parameters, strict: false }));
 }
 
-function build(opts: ResponsesOptions, cacheKey: string, tokens: ResponsesTokens, req: TurnRequest, effort: Effort | undefined, fast: boolean, from?: string): Attempt {
+const CODEX_TURN_STATE_HEADER = "x-codex-turn-state";
+
+function build(
+  opts: ResponsesOptions,
+  cacheKey: string,
+  tokens: ResponsesTokens,
+  req: TurnRequest,
+  effort: Effort | undefined,
+  fast: boolean,
+  lowVerbosity: boolean,
+  cacheRetention: boolean,
+  turnState: string | undefined,
+  from?: string,
+): Attempt {
   // "none" is the final turn of a task: an answer in text, no more tool calls.
   const base = {
     model: opts.model,
@@ -89,6 +102,7 @@ function build(opts: ResponsesOptions, cacheKey: string, tokens: ResponsesTokens
       headers.originator = "codex_cli_rs";
       headers["OpenAI-Beta"] = "responses=v1";
       if (tokens.accountId) headers["chatgpt-account-id"] = tokens.accountId;
+      if (turnState) headers[CODEX_TURN_STATE_HEADER] = turnState;
     }
     const openaiEffort = effort === "max" ? "xhigh" : effort;
     // From GPT-6.2 on, `instructions` is read after the input and never cached, so Perch's go first in
@@ -97,7 +111,10 @@ function build(opts: ResponsesOptions, cacheKey: string, tokens: ResponsesTokens
     const body = {
       ...base,
       ...(opts.provider === "codex" ? { instructions: CODEX_INSTRUCTIONS } : {}),
+      ...(opts.provider === "codex" && turnState ? { client_metadata: { [CODEX_TURN_STATE_HEADER]: turnState } } : {}),
       ...(fast && opts.provider === "openai" ? { service_tier: "priority" } : {}),
+      ...(cacheRetention && opts.provider === "openai" ? { prompt_cache_retention: "24h" } : {}),
+      ...(lowVerbosity ? { text: { verbosity: "low" } } : {}),
       input,
       ...(openaiEffort ? { reasoning: { effort: openaiEffort } } : {}),
     };
@@ -118,11 +135,16 @@ export function responsesModel(opts: ResponsesOptions, fetchImpl: typeof fetch =
       : opts.provider === "codex"
         ? "Sign in to ChatGPT again in Perch's settings."
         : "Sign in to Grok again in Perch's settings.";
-  // Once the provider rejects reasoning effort or priority tier for this model, stop sending it.
+  // Once the provider rejects an optional parameter for this model, stop sending it.
   let effortRejected = false;
   let reasoningRejected = false;
   let fastRejected = false;
-  const cacheKey = opts.cacheKey ?? `perch-${crypto.randomUUID()}`;
+  let verbosityRejected = false;
+  let retentionRejected = false;
+  // Sticky routing token returned by the Codex backend so follow-up turns hit the same warm KV cache replica.
+  let turnState: string | undefined;
+  // Shared per-(provider, model) prefix key lets Turn 1 of fresh chats hit the cached static system+tools prefix.
+  const cacheKey = opts.cacheKey ?? `perch-${opts.provider}-${opts.model}`.slice(0, 64);
   const id = `${opts.provider}:${opts.model}`;
   return {
     id,
@@ -130,27 +152,46 @@ export function responsesModel(opts: ResponsesOptions, fetchImpl: typeof fetch =
       const tokens = await opts.getToken();
       let effort = effortRejected ? undefined : req.effort;
       let fast = Boolean(opts.fast) && !fastRejected;
-      const body = await openStream(() => build(opts, cacheKey, tokens, req, effort, fast, reasoningRejected ? undefined : id), {
-        fetch: fetchImpl,
-        signal,
-        describe: (status, text) => upstreamMessage(status, text, signIn),
-        adjust: (text) => {
-          if (fast && /service_tier|priority/i.test(text)) {
-            fast = false;
-            fastRejected = true;
+      let lowVerbosity = !verbosityRejected;
+      let cacheRetention = opts.provider === "openai" && !retentionRejected;
+      const body = await openStream(
+        () => build(opts, cacheKey, tokens, req, effort, fast, lowVerbosity, cacheRetention, turnState, reasoningRejected ? undefined : id),
+        {
+          fetch: fetchImpl,
+          signal,
+          describe: (status, text) => upstreamMessage(status, text, signIn),
+          onResponse: (headers) => {
+            const state = headers.get(CODEX_TURN_STATE_HEADER);
+            if (state && !turnState) turnState = state;
+          },
+          adjust: (text) => {
+            if (lowVerbosity && /verbosity|\btext\b/i.test(text)) {
+              lowVerbosity = false;
+              verbosityRejected = true;
+              return true;
+            }
+            if (cacheRetention && /prompt_cache_retention/i.test(text)) {
+              cacheRetention = false;
+              retentionRejected = true;
+              return true;
+            }
+            if (fast && /service_tier|priority/i.test(text)) {
+              fast = false;
+              fastRejected = true;
+              return true;
+            }
+            // Reasoning it will not give or take back: the task goes on without it.
+            if (!reasoningRejected && /encrypted|\binclude\b|reasoning'? item|item .*not found/i.test(text)) {
+              reasoningRejected = true;
+              return true;
+            }
+            if (!effort || !/effort|reasoning/i.test(text)) return false;
+            effort = undefined;
+            effortRejected = true;
             return true;
-          }
-          // Reasoning it will not give or take back: the task goes on without it.
-          if (!reasoningRejected && /encrypted|\binclude\b|reasoning'? item|item .*not found/i.test(text)) {
-            reasoningRejected = true;
-            return true;
-          }
-          if (!effort || !/effort|reasoning/i.test(text)) return false;
-          effort = undefined;
-          effortRejected = true;
-          return true;
+          },
         },
-      });
+      );
       const items: Record<string, unknown>[] = [];
       for await (const event of sseJson(body, signal)) {
         switch (event.type) {

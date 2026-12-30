@@ -549,7 +549,7 @@ index 169aee34fb..929e03a117 100644
    }
  
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index 179f197a18..8c539bed2c 100644
+index 179f197a18..6218e7d68e 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -61,6 +61,7 @@
@@ -573,12 +573,33 @@ index 179f197a18..8c539bed2c 100644
 +      normal = SK_ColorTRANSPARENT;
 +      hovered =
 +          SkColorSetA(is_dark ? SK_ColorWHITE : SK_ColorBLACK,
-+                      is_dark ? 0x16 : 0x10);
++                      is_dark ? 0x12 : 0x0C);
 +    }
 +  }
  
    background_color_ = gfx::Tween::ColorValueBetween(opacity, normal, hovered);
    if (is_caret_visible) {
+@@ -1515,12 +1528,17 @@ void LocationBarView::RefreshBackground() {
+   }
+ 
+   // Keep the views::Textfield in sync. It needs an opaque background to
+-  // correctly enable subpixel AA.
+-  omnibox_view_->SetBackgroundColor(background_color_);
++  // correctly enable subpixel AA, but when the bar's background is translucent
++  // (glass rest/hover), painting it a second time inside the textfield creates
++  // a nested pill over the text region.
++  const SkColor child_bg = SkColorGetA(background_color_) == SK_AlphaOPAQUE
++                               ? background_color_
++                               : SK_ColorTRANSPARENT;
++  omnibox_view_->SetBackgroundColor(child_bg);
+ 
+   // The divider between indicators and request chips should have the same color
+   // as the omnibox.
+-  permission_dashboard_view_->SetDividerBackgroundColor(background_color_);
++  permission_dashboard_view_->SetDividerBackgroundColor(child_bg);
+ 
+   SchedulePaint();
+ }
 diff --git a/chrome/browser/ui/views/side_panel/side_panel.cc b/chrome/browser/ui/views/side_panel/side_panel.cc
 index 98f4c8b879..4301a702a3 100644
 --- a/chrome/browser/ui/views/side_panel/side_panel.cc

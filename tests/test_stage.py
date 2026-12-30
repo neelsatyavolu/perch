@@ -272,9 +272,9 @@ def test_the_real_config_loads_and_caveatly_updates_from_signed_releases():
     assert load_update_key(repo / "build" / "bundled-extensions.json")
     caveatly = bundled["caveatly"]
     # Caveatly's blocker runs alongside Perch's, controlled by Perch's settings; its telemetry and
-    # the parts Perch already does (GPC, cookie-banner clicking) stay off.
+    # the parts Perch already does (GPC, cookie-banner clicking, CSS element hiding) stay off.
     assert caveatly.release and not caveatly.disable_rulesets
     assert caveatly.manifest["caveatly_embed"] == {
-        "telemetry": False, "hide": ["gpc", "cookieGuard"], "controller": "ocjanjehckpdbcjamffmbeemoooamjpo",
+        "telemetry": False, "hide": ["gpc", "cookieGuard", "cosmetics"], "controller": "ocjanjehckpdbcjamffmbeemoooamjpo",
     }
     assert caveatly.updates and caveatly.updates["repo"] == "neelsatyavolu/caveatly"

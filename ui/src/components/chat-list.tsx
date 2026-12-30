@@ -41,8 +41,45 @@ export function orderChats(chats: readonly ChatSummary[], query = ""): ChatSumma
 
 export function ChatList({ chats, selected, onSelect, onNew, onSettings, now = Date.now() }: Props) {
   const [query, setQuery] = useState("");
+  const [showExternal, setShowExternal] = useState(false);
   const [hover, setHover] = useState<{ chat: ChatSummary; top: number; left: number } | null>(null);
-  const shown = orderChats(chats, query);
+  const ordered = orderChats(chats, query);
+  const searching = query.trim().length > 0;
+  const primary = searching ? ordered : ordered.filter((c) => !c.outside || c.status !== "idle" || c.id === selected);
+  const external = searching ? [] : ordered.filter((c) => c.outside && c.status === "idle" && c.id !== selected);
+
+  const renderRow = (c: ChatSummary) => (
+    <button
+      type="button"
+      key={c.id}
+      class={c.id === selected ? "row sel" : "row"}
+      aria-current={c.id === selected ? "page" : undefined}
+      aria-label={[c.title, c.pinned && "Pinned", STATUS_WORDS[c.status], c.unread && "New reply", c.failed && "Failed"].filter(Boolean).join(", ")}
+      onClick={() => onSelect(c.id)}
+      onMouseEnter={(e) => {
+        const r = e.currentTarget.getBoundingClientRect();
+        setHover({ chat: c, top: r.top, left: r.right + 12 });
+      }}
+      onMouseLeave={() => setHover(null)}
+    >
+      <span class="row-t">{c.title}</span>
+      {c.pinned && <Icon name="pin" />}
+      {c.status !== "idle" ? (
+        <span class="row-s" aria-hidden="true">
+          {ROW_WORDS[c.status]}
+        </span>
+      ) : c.failed ? (
+        <span class="row-s err" aria-hidden="true">
+          Failed
+        </span>
+      ) : c.unread ? (
+        <span class="row-s" aria-hidden="true">
+          New
+        </span>
+      ) : null}
+    </button>
+  );
+
   return (
     <nav class="chats" aria-label="Chats" onMouseLeave={() => setHover(null)}>
       <label class="chats-search">
@@ -59,38 +96,23 @@ export function ChatList({ chats, selected, onSelect, onNew, onSettings, now = D
           Settings
         </button>
       )}
-      {shown.length === 0 && <p class="empty-note">{query.trim() ? "No chats match" : "No chats yet"}</p>}
-      {shown.map((c) => (
-        <button
-          type="button"
-          key={c.id}
-          class={c.id === selected ? "row sel" : "row"}
-          aria-current={c.id === selected ? "page" : undefined}
-          aria-label={[c.title, c.pinned && "Pinned", STATUS_WORDS[c.status], c.unread && "New reply", c.failed && "Failed"].filter(Boolean).join(", ")}
-          onClick={() => onSelect(c.id)}
-          onMouseEnter={(e) => {
-            const r = e.currentTarget.getBoundingClientRect();
-            setHover({ chat: c, top: r.top, left: r.right + 12 });
-          }}
-          onMouseLeave={() => setHover(null)}
-        >
-          <span class="row-t">{c.title}</span>
-          {c.pinned && <Icon name="pin" />}
-          {c.status !== "idle" ? (
-            <span class="row-s" aria-hidden="true">
-              {ROW_WORDS[c.status]}
-            </span>
-          ) : c.failed ? (
-            <span class="row-s err" aria-hidden="true">
-              Failed
-            </span>
-          ) : c.unread ? (
-            <span class="row-s" aria-hidden="true">
-              New
-            </span>
-          ) : null}
-        </button>
-      ))}
+      {primary.length === 0 && external.length === 0 && <p class="empty-note">{searching ? "No chats match" : "No chats yet"}</p>}
+      {primary.map(renderRow)}
+      {external.length > 0 && (
+        <>
+          <button
+            type="button"
+            class="row chats-ext"
+            aria-expanded={showExternal}
+            onClick={() => setShowExternal((v) => !v)}
+          >
+            <Icon name="chevron" />
+            <span class="row-t">External agents</span>
+            <span class="row-s">{external.length}</span>
+          </button>
+          {showExternal && external.map(renderRow)}
+        </>
+      )}
       {hover && (
         <div class="chat-tip" role="tooltip" style={{ top: `${hover.top}px`, left: `${hover.left}px` }}>
           <strong>{hover.chat.title}</strong>

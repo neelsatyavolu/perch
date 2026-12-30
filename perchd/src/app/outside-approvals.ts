@@ -109,7 +109,7 @@ export class OutsideApprovals {
   private async chatFor(label: string): Promise<string> {
     const known = this.chatOf.get(label);
     if (known && this.deps.chats.get(known)) return known;
-    const chat = await this.deps.chats.create({ title: label, settings: this.deps.defaults() });
+    const chat = await this.deps.chats.create({ title: label, settings: this.deps.defaults(), outside: true });
     this.chatOf.set(label, chat.id);
     return chat.id;
   }

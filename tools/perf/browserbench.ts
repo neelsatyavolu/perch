@@ -79,13 +79,14 @@ const SUITES: Record<string, Suite> = {
  * Gives up on the CPU after thirty minutes (work outside this Mac's lock can keep it busy); each run
  * records the load it started under.
  */
+const MAX_QUIET_LOAD = Number(opt("max-load", String(cpus().length * 0.25)));
 async function waitUntilQuiet(): Promise<void> {
   for (let waited = 0; ; waited++) {
     const batt = Bun.spawnSync(["pmset", "-g", "batt"]).stdout.toString();
     const therm = Bun.spawnSync(["pmset", "-g", "therm"]).stdout.toString();
     const onAC = batt.includes("AC Power");
     const hot = /(thermal|performance) warning level[^0-9]*[1-9]/i.test(therm) || /CPU_Speed_Limit\s*=\s*([0-7]?\d)\b/.test(therm);
-    const busy = loadavg()[0]! > cpus().length * 0.25;
+    const busy = loadavg()[0]! > MAX_QUIET_LOAD;
     if (onAC && !hot && (!busy || waited >= 120)) return;
     if (waited % 4 === 0) console.error(`waiting: ${!onAC ? "on battery " : ""}${hot ? "heat warning " : ""}${busy ? `load ${loadavg()[0]!.toFixed(1)}` : ""}`);
     await Bun.sleep(15_000);

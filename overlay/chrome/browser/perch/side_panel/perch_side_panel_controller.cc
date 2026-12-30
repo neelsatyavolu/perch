@@ -60,6 +60,7 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/views/controls/webview/web_contents_set_background_color.h"
 #include "url/gurl.h"
 
 using SidePanelWebUIViewT_PerchSideShellUI =
@@ -89,8 +90,18 @@ class CloseWatcher : public content::WebContentsObserver {
 
   void RenderViewReady() override { KeepTransparent(); }
 
+  void RenderFrameCreated(content::RenderFrameHost* host) override {
+    if (host && host->GetView()) {
+      host->GetView()->SetBackgroundColor(SK_ColorTRANSPARENT);
+    }
+    KeepTransparent();
+  }
+
   void RenderFrameHostChanged(content::RenderFrameHost* old_host,
                               content::RenderFrameHost* new_host) override {
+    if (new_host && new_host->GetView()) {
+      new_host->GetView()->SetBackgroundColor(SK_ColorTRANSPARENT);
+    }
     KeepTransparent();
   }
 
@@ -431,6 +442,8 @@ std::unique_ptr<views::View> PerchSidePanelController::CreateView(
   view->SetBackground(nullptr);
   if (content::WebContents* contents =
           view->contents_wrapper()->web_contents()) {
+    views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(
+        contents, SK_ColorTRANSPARENT);
     contents->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
     if (content::RenderWidgetHostView* rwhv =
             contents->GetRenderWidgetHostView()) {

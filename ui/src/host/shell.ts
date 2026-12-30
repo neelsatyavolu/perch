@@ -99,9 +99,20 @@ export function startShell(win: ShellWindow, page: "chat.html" | "sidebar.html")
     },
   });
   win.addEventListener("message", (e) => relay.onMessage(e.source, e.origin, e.data));
-  // The shell paints the chosen theme's canvas, so no other colour shows around or before the frame.
+  // The shell paints the chosen theme's canvas for full-tab chat; the side
+  // panel stays transparent so the window's native macOS glass shows through
+  // seamlessly with no colour step or hard corner against the toolbar.
   const paint = (a: unknown) => {
-    if (isAppearance(a)) win.document.documentElement.style.background = shellCanvas(a, (q) => win.matchMedia(q).matches);
+    if (!isAppearance(a)) return;
+    if (page === "sidebar.html") {
+      const opaque =
+        a.theme === "contrast" ||
+        win.matchMedia("(prefers-contrast: more)").matches ||
+        win.matchMedia("(prefers-reduced-transparency: reduce)").matches;
+      win.document.documentElement.style.background = opaque ? shellCanvas(a, (q) => win.matchMedia(q).matches) : "transparent";
+      return;
+    }
+    win.document.documentElement.style.background = shellCanvas(a, (q) => win.matchMedia(q).matches);
   };
   win.cr = {
     ...win.cr,

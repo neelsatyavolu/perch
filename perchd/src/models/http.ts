@@ -26,7 +26,14 @@ function retryDelayMs(attempt: number, headers?: Headers): number {
 /** Retries 429, 5xx and network failures (respecting Retry-After); `adjust` may return a changed attempt for a 400. */
 export async function openStream(
   build: () => Attempt,
-  opts: { fetch: typeof fetch; signal: AbortSignal; describe: (status: number, text: string) => string; adjust?: (text: string) => boolean; headersMs?: number },
+  opts: {
+    fetch: typeof fetch;
+    signal: AbortSignal;
+    describe: (status: number, text: string) => string;
+    adjust?: (text: string) => boolean;
+    onResponse?: (headers: Headers) => void;
+    headersMs?: number;
+  },
 ): Promise<ReadableStream<Uint8Array>> {
   let failure = new ModelError("The model request failed.");
   for (let attempt = 0; attempt < MAX_ATTEMPTS; attempt++) {
@@ -46,7 +53,10 @@ export async function openStream(
     } finally {
       clearTimeout(timer);
     }
-    if (res.ok && res.body) return res.body;
+    if (res.ok && res.body) {
+      opts.onResponse?.(res.headers);
+      return res.body;
+    }
     const text = await res.text().catch(() => "");
     failure = new ModelError(opts.describe(res.status, text), res.status);
     if (res.status === 400 && opts.adjust?.(text)) continue;

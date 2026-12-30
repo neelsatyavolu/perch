@@ -25,9 +25,9 @@ export function chatGroup(chat: Pick<ChatSummary, "updatedAt" | "pinned">, now: 
   return at.toLocaleDateString(undefined, { month: "long", ...(sameYear ? {} : { year: "numeric" }) });
 }
 
-/** The menu's rows: pinned first, then newest first, each under its group. */
+/** The menu's rows: pinned first, then newest first, each under its group (idle outside agent logs stay out of the switcher). */
 export function chatChoices(chats: readonly ChatSummary[], now: number): Choice<string>[] {
-  return orderChats(chats).map((c) => ({
+  return orderChats(chats.filter((c) => !c.outside || c.status !== "idle")).map((c) => ({
     value: c.id,
     label: c.title,
     group: chatGroup(c, now),

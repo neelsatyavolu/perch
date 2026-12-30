@@ -110,6 +110,17 @@ const HOLD_BACK_NOTE =
   "The user wants this done without the final submit or send: do everything up to that point, leave the submit, send or publish step for them, and say it is ready.";
 
 const MAX_MESSAGE = 50_000;
+/** True for chats auto-created to log/approve an outside MCP or CLI agent (including legacy ones saved before `outside` existed). */
+export function isOutsideChat(chat: Pick<Chat, "outside" | "title" | "messages">): boolean {
+  if (chat.outside) return true;
+  if (/^New agent · /.test(chat.title)) return true;
+  return chat.messages.some(
+    (m) =>
+      (m.role === "user" && / is working in Perch$/.test(m.text)) ||
+      (m.role === "assistant" && /^Finished \d+ steps? in Perch\.$/.test(m.text)),
+  );
+}
+
 /** An outside agent's run ends this long after its last step. */
 const OBSERVED_QUIET_MS = 2 * 60_000;
 const MAX_OBSERVED_STEPS = 500;
@@ -238,6 +249,7 @@ export class RunManager {
     const n = run.steps.length;
     try {
       await this.finish(run, `Finished ${n} ${n === 1 ? "step" : "steps"} in Perch.`, undefined);
+      await this.deps.chats.update(run.chatId, (c) => ({ ...c, readAt: new Date().toISOString() }), { touch: false }).catch(() => undefined);
     } finally {
       // A list started meanwhile for a new prompt stays.
       if (this.runs.get(run.chatId) === run) this.runs.delete(run.chatId);
@@ -250,6 +262,7 @@ export class RunManager {
     const last = chat.messages.at(-1);
     const status = this.status(chat.id);
     const reply = last?.role === "assistant" ? last : undefined;
+    const outside = isOutsideChat(chat);
     return {
       id: chat.id,
       title: chat.title,
@@ -258,7 +271,8 @@ export class RunManager {
       status,
       preview: (last?.text ?? "").replace(/\[\[artifact:[^\]]+\]\]/g, "").replace(/\s+/g, " ").trim().slice(0, 140),
       ...(chat.pinned ? { pinned: true as const } : {}),
-      ...(reply && status === "idle" && (!chat.readAt || reply.time > chat.readAt) ? { unread: true as const } : {}),
+      ...(outside ? { outside: true as const } : {}),
+      ...(!outside && reply && status === "idle" && (!chat.readAt || reply.time > chat.readAt) ? { unread: true as const } : {}),
       ...(reply?.error ? { failed: true as const } : {}),
     };
   }

@@ -16,12 +16,26 @@ const MAX_CONCURRENT = 4;
 /** Text for all the pages together, shared evenly. */
 const TOTAL_CHARS = 48_000;
 
-/** A page's own text: its main part when that holds most of it, so menus and footers don't use up the room. */
+/** A page's own text: its main part when that holds most of it, plus ISO dates from <relative-time>/<time> elements whose shadow text innerText drops. */
 const PAGE_TEXT = `(() => {
   const body = document.body?.innerText ?? '';
-  const mains = [...document.querySelectorAll('main, [role=main], article')].map((el) => el.innerText).sort((a, b) => b.length - a.length);
-  const text = mains[0] && mains[0].length > body.length * 0.4 ? mains[0] : body;
-  return { title: document.title, url: location.href, host: location.hostname, text: text.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim() };
+  const mainEls = [...document.querySelectorAll('main, [role=main], article')].map((el) => ({ el, text: el.innerText })).sort((a, b) => b.text.length - a.text.length);
+  const chosen = mainEls[0] && mainEls[0].text.length > body.length * 0.4 ? mainEls[0] : { el: document.body, text: body };
+  let text = chosen.text.replace(/[ \\t]+\\n/g, '\\n').replace(/\\n{3,}/g, '\\n\\n').trim();
+  const root = chosen.el || document;
+  const times = [...root.querySelectorAll('relative-time[datetime], time[datetime]')].slice(0, 20).map((t) => {
+    const dt = (t.getAttribute('datetime') || '').trim();
+    if (!dt) return '';
+    const box = t.closest('section, article, li, tr, [class*="release"], [class*="Box"], div');
+    const heading = box?.querySelector('h1, h2, h3, a[href*="/tag/"], a[href*="/releases/"]')?.textContent?.replace(/\\s+/g, ' ').trim()?.slice(0, 60) || '';
+    const shown = (t.textContent || t.getAttribute('title') || '').replace(/\\s+/g, ' ').trim();
+    return heading ? heading + ': ' + dt + (shown && shown !== dt ? ' (' + shown + ')' : '') : dt;
+  }).filter(Boolean);
+  if (times.length) {
+    const unique = [...new Set(times)];
+    text = '[Page timestamps]\\n' + unique.join('\\n') + '\\n\\n' + text;
+  }
+  return { title: document.title, url: location.href, host: location.hostname, text };
 })()`;
 
 type PageText = { title: string; url: string; host: string; text: string };

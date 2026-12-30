@@ -12,6 +12,7 @@ import type { ToolCall } from "../models/types";
 import type { AuditWriter } from "./audit";
 import { FILL_TOOLS, fillKind, fillSummary, needsTypedLogin } from "./fill-tools";
 import { enterField } from "./enter-field";
+import { recentLayout } from "../page/layout";
 import { linkedAddress, pageContext, uploadKind } from "./page-facts";
 import { carriesData, isLocalHost, judge, needsApproval, OFF_PAGE, type Effect, type Judgement, type Kind, type Mode, type PageContext, type SiteRule, type Target } from "./permissions";
 import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, lookalikes, runTool, sameTarget, type ToolContext, type ToolResult } from "./tools";
@@ -73,11 +74,13 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   }
   const app = appTool(call.name);
   const fill = FILL_TOOLS.has(call.name);
-  const field = await enterField(ctx, call);
-  const page = await factsFor(ctx, call, field);
-  const drop = await dropTarget(ctx, call);
   const destination = ADDRESSES.has(call.name) ? String(call.args.url) : undefined;
-  const site = app ? app.site : destination ? hostOf(destination) : await currentHost(ctx);
+  const [field, drop, site] = await Promise.all([
+    enterField(ctx, call),
+    dropTarget(ctx, call),
+    app ? Promise.resolve(app.site) : destination ? Promise.resolve(hostOf(destination)) : currentHost(ctx),
+  ]);
+  const page = await factsFor(ctx, call, field);
   const judged: Judgement = fill ? { kind: fillKind(call.name, site, ctx) } : judge(call, target, page, drop);
   const kind = judged.kind === "risky" && isLocalHost(site) ? "change" : judged.kind;
   const siteRule = OFF_PAGE.has(call.name) ? undefined : opts.siteRule?.(site);
@@ -238,7 +241,8 @@ function hostOf(url: string): string {
 }
 
 export async function currentHost(ctx: ToolContext): Promise<string> {
-  const url = ctx.tab ? await ctx.tab.url().catch(() => "") : "";
+  const cached = ctx.tab ? recentLayout(ctx.tab)?.url : undefined;
+  const url = cached || (ctx.tab ? await ctx.tab.url().catch(() => "") : "");
   try {
     return new URL(url).hostname || "a new tab";
   } catch {

@@ -74,6 +74,8 @@ export type Chat = {
   incognito?: true;
   /** The outside client (`perch exec`) that started this chat; only that client can see or steer it. */
   origin?: string;
+  /** Activity/approval log recorded for an outside MCP or CLI agent (Claude Code, Codex, Terminal). */
+  outside?: true;
   /** Messages the chat sends itself later (scheduled.ts). */
   scheduled?: ScheduledMessage[];
   /** Kept at the top of the chat lists. */
@@ -97,6 +99,8 @@ export type ChatSummary = {
   unread?: true;
   /** The last reply was an error. */
   failed?: true;
+  /** Activity/approval log from an outside MCP/CLI agent session (Claude Code, Codex, Terminal). */
+  outside?: true;
 };
 
 export type ArtifactKind = "html" | "markdown" | "code" | "svg" | "csv" | "json" | "image" | "file";

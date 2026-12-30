@@ -1,6 +1,8 @@
 /* Memory page and "Set up your memory" (matches docs/design/perch-preview.html). */
 
-.mem-page { min-height: 100vh; background: var(--card); padding: 0 32px; display: grid; justify-items: center; align-content: start; }
+.mem-page { --mute: var(--mute-glass); min-height: 100vh; background: transparent; padding: 0 32px; display: grid; justify-items: center; align-content: start; }
+:root[data-theme="contrast"] .mem-page { background: var(--card); }
+@media (prefers-reduced-transparency: reduce) { .mem-page { background: var(--card); } }
 .mem-back { width: 920px; max-width: 100%; margin-top: 16px; }
 .mem-back .back { margin-left: -12px; }
 
@@ -42,7 +44,7 @@
 .rail-empty { color: var(--mute); padding: 4px 10px; font-size: 12px; }
 .mem-doc { border: 0; box-shadow: var(--glass-specular); border-radius: 12px; background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); padding: 16px; display: grid; gap: 12px; }
 /* The empty reader fills the column beside the list, so the page has no dead band under a short box. */
-.mem-pick { min-height: calc(100vh - 140px); place-content: center; text-align: center; }
+.mem-pick { min-height: calc(100vh - 140px); place-content: center; text-align: center; background: color-mix(in srgb, var(--glass-card) 64%, transparent); }
 .doc-h { display: flex; align-items: flex-start; gap: 8px; flex-wrap: wrap; }
 .doc-h h2 { font-size: 15px; }
 /* On Graphite's fill the plain danger red is under 4.5:1; a touch of ink lifts it on every theme. */

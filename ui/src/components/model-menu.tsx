@@ -43,6 +43,7 @@ export function ModelMenu({ models, selected, onPick, onSettings, align = "end",
   const id = useId();
   const [open, setOpen] = useState(false);
   const [view, setView] = useState<string | null>(null);
+  const [dir, setDir] = useState<"fwd" | "back" | null>(null);
   const [query, setQuery] = useState("");
   const [active, setActive] = useState(0);
   const root = useRef<HTMLDivElement>(null);
@@ -67,6 +68,7 @@ export function ModelMenu({ models, selected, onPick, onSettings, align = "end",
   }, [open]);
 
   const show = (next: string | null) => {
+    setDir(next ? "fwd" : "back");
     setView(next);
     setQuery("");
     // In a provider's list, start on the chosen model (or the first model under the header).
@@ -76,6 +78,7 @@ export function ModelMenu({ models, selected, onPick, onSettings, align = "end",
   };
   const toggle = () => {
     if (!open) {
+      setDir(null);
       setView(null);
       setQuery("");
       setActive(0);
@@ -143,7 +146,7 @@ export function ModelMenu({ models, selected, onPick, onSettings, align = "end",
               onKeyDown={onKey}
             />
           </label>
-          <ul id={`${id}-list`} role="listbox" aria-label={view ?? "Providers"}>
+          <ul id={`${id}-list`} key={query.trim() ? "search" : (view ?? "root")} class={!query.trim() && dir ? `mm-${dir}` : undefined} role="listbox" aria-label={view ?? "Providers"}>
             {rows.length === 0 && (
               <li class="menu-empty" role="option" aria-disabled="true" aria-selected="false">
                 No model matches

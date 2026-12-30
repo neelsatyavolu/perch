@@ -38,6 +38,8 @@ export type Notice = { type: "notice"; text: string };
 
 export const SESSION_ID = /^[A-Za-z0-9._:-]{1,80}$/;
 const TITLE_LIMIT = 80;
+/** What a command that needs the app answers without it; the CLI exits 3 (Perch not running) on it. */
+export const APP_NEEDED = "Tasks, memory and skills need the Perch app. Open Perch and try again.";
 
 /** Known agents by client name or MCP clientInfo name, for tab group labels. */
 const AGENTS: Record<string, string> = {

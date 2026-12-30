@@ -27,15 +27,29 @@ export async function loadApi(win: Window): Promise<PerchApi | null> {
   if (import.meta.env?.MODE === "fake") {
     const { createFakeApi } = await import("./fake");
     const params = new URLSearchParams(win.location.search);
-    return createFakeApi({
+    const queryAppearance = appearanceFromQuery(win.location.search);
+    const fake = createFakeApi({
       // Follows the browser's light or dark theme unless the URL picks one.
       appearance: {
         ...(win.matchMedia?.("(prefers-color-scheme: light)").matches ? { theme: "paper" as ThemeName } : {}),
-        ...appearanceFromQuery(win.location.search),
+        ...queryAppearance,
       },
       onboarding: params.has("welcome") ? { finished: false, done: [] } : undefined,
       signedOut: params.has("welcome"),
     });
+    // When a fake build runs inside real Perch (screenshots / live UI checks)
+    // without an explicit URL ?theme= override, read and mirror the browser's
+    // live Appearance so switching themes (Ink, Paper, Yozakura, etc.) updates
+    // the page immediately alongside native chrome.
+    if (isBridge(bridge) && !queryAppearance.theme && !queryAppearance.accent) {
+      const rpc = createRpcApi(bridge);
+      return {
+        ...fake,
+        getAppearance: () => rpc.getAppearance().catch(() => fake.getAppearance()),
+        setAppearance: (patch) => rpc.setAppearance(patch).catch(() => fake.setAppearance(patch)),
+      };
+    }
+    return fake;
   }
   return null;
 }

@@ -29,7 +29,7 @@ export function Recent({ chats, routines, tab, onTab, onHide }: Props) {
         )}
         <button type="button" class="btn quiet sm hide-btn" aria-label="Hide recent" onClick={onHide}>Hide</button>
       </div>
-      <div role="tabpanel" id={`recent-panel-${tab}`} aria-labelledby={`recent-tab-${tab}`} class="cards">
+      <div key={tab} role="tabpanel" id={`recent-panel-${tab}`} aria-labelledby={`recent-tab-${tab}`} class="cards">
         {tab === "chats" &&
           (chats.length ? chats.slice(0, 3).map((c) => (
             <button type="button" key={c.id} class="ccard" onClick={() => act(() => api.openChat(c.id))}>

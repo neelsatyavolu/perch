@@ -21,8 +21,25 @@ export function resolveTheme(appearance: Appearance, prefs: SystemPrefs): ThemeN
   return appearance.theme;
 }
 
+let themeTimer: ReturnType<typeof setTimeout> | null = null;
+const paintedRoots = new WeakSet<HTMLElement>();
+
 export function applyAppearance(root: HTMLElement, appearance: Appearance, prefs: SystemPrefs): ThemeName {
   const theme = resolveTheme(appearance, prefs);
+  const prevTheme = root.dataset.theme;
+  const prevAccent = root.dataset.accent;
+  const hadPaint = paintedRoots.has(root);
+  paintedRoots.add(root);
+  const switching = Boolean(hadPaint && prevTheme && (prevTheme !== theme || prevAccent !== appearance.accent));
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (switching && !reduced) {
+    root.dataset.themeTransition = "";
+    if (themeTimer) clearTimeout(themeTimer);
+    themeTimer = setTimeout(() => {
+      delete root.dataset.themeTransition;
+      themeTimer = null;
+    }, 240);
+  }
   for (const [name, value] of Object.entries(tokenVars(theme, appearance.accent))) root.style.setProperty(name, value);
   root.style.colorScheme = THEMES[theme].dark ? "dark" : "light";
   root.dataset.theme = theme;

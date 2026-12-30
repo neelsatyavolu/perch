@@ -5,6 +5,7 @@
 
 #import <AppKit/AppKit.h>
 #include <Carbon/Carbon.h>
+#import <QuartzCore/QuartzCore.h>
 
 #include "base/memory/raw_ptr.h"
 #include "base/timer/timer.h"
@@ -134,10 +135,45 @@ class MonitorMac : public HideChromeMonitor {
 
 void SetTrafficLightsHidden(BrowserWindowInterface* browser, bool hidden) {
   NSWindow* window = WindowFor(browser);
-  for (NSWindowButton kind :
-       {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
-    [window standardWindowButton:kind].hidden = hidden;
+  if (!window) {
+    return;
   }
+  if (NSWorkspace.sharedWorkspace.accessibilityDisplayShouldReduceMotion) {
+    for (NSWindowButton kind :
+         {NSWindowCloseButton, NSWindowMiniaturizeButton, NSWindowZoomButton}) {
+      NSButton* btn = [window standardWindowButton:kind];
+      btn.alphaValue = hidden ? 0.0 : 1.0;
+      btn.hidden = hidden;
+    }
+    return;
+  }
+  [NSAnimationContext
+      runAnimationGroup:^(NSAnimationContext* ctx) {
+        ctx.duration = 0.18;
+        ctx.timingFunction =
+            [CAMediaTimingFunction functionWithName:kCAMediaTimingFunctionEaseOut];
+        for (NSWindowButton kind : {NSWindowCloseButton,
+                                    NSWindowMiniaturizeButton,
+                                    NSWindowZoomButton}) {
+          NSButton* btn = [window standardWindowButton:kind];
+          if (!hidden) {
+            btn.hidden = NO;
+          }
+          btn.animator.alphaValue = hidden ? 0.0 : 1.0;
+        }
+      }
+      completionHandler:^{
+        if (hidden) {
+          for (NSWindowButton kind : {NSWindowCloseButton,
+                                      NSWindowMiniaturizeButton,
+                                      NSWindowZoomButton}) {
+            NSButton* btn = [window standardWindowButton:kind];
+            if (btn.alphaValue < 0.05) {
+              btn.hidden = YES;
+            }
+          }
+        }
+      }];
 }
 
 std::unique_ptr<HideChromeMonitor> CreateHideChromeMonitor(

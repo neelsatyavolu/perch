@@ -31,5 +31,21 @@ test("batch runs known actions in a row, each approved on its own, and stops at 
   // A click at a screenshot point is one of them (a spreadsheet's grid has no refs).
   expect((await callTool(ctx, policy, { id: "z", name: "batch", args: { actions: [{ name: "click_at", args: { x: 5, y: 5 } }] } })).content).not.toContain("batch can run");
   expect((await callTool(ctx, policy, { id: "y", name: "batch", args: { actions: Array.from({ length: 26 }, () => ({ name: "scroll", args: { dy: 10 } })) } })).content).toContain("at most 25");
+
+  // Tab management actions (open_tab, switch_tab, close_tab) are supported inside batch.
+  const tabBatch = await callTool(ctx, policy, {
+    id: "tb",
+    name: "batch",
+    args: {
+      actions: [
+        { name: "open_tab", args: { url: env.site.url("/shop.html") } },
+        { name: "open_tab", args: { url: env.site.url("/mail.html") } },
+        { name: "switch_tab", args: { id: "northwind" } },
+        { name: "close_tab", args: {} },
+      ],
+    },
+  });
+  expect(tabBatch.isError).toBeFalsy();
+  expect(tabBatch.content).toContain("Ran 4 actions (open_tab, open_tab, switch_tab, close_tab)");
   await ctx.close();
 });

@@ -80,6 +80,24 @@ const DOM_QUIET = (idleQuiet: number, activeQuiet: number, limit: number) => `ne
   const cap = setTimeout(end, ${limit});
 })`;
 
+/** Lightweight probe for delayed DOM/URL changes after an apparently unchanged action. */
+const LATE_MUTATION_JS = (windowMs: number) => `new Promise((done) => {
+  const startUrl = location.href;
+  let settled = false;
+  const finish = (changed) => {
+    if (settled) return;
+    settled = true;
+    observer.disconnect();
+    clearTimeout(timer);
+    done(changed);
+  };
+  const observer = new MutationObserver((records) => {
+    if (records.length > 0) finish(true);
+  });
+  observer.observe(document, { subtree: true, childList: true, characterData: true, attributes: true });
+  const timer = setTimeout(() => finish(location.href !== startUrl), ${windowMs});
+})`;
+
 export class TabClosedError extends Error {
   constructor() {
     super("tab closed");
@@ -102,6 +120,8 @@ export class Tab {
   private closedReject: ((error: Error) => void)[] = [];
   private isClosed = false;
   private readonly lifecycle: { loaderId: string; name: string }[] = [];
+  private readonly lifecycleWaiters = new Set<{ loaderId: string; name: string; resolve: () => void }>();
+  private readonly loadWaiters = new Set<() => void>();
   private dialogNotes: string[] = [];
   /** The confirm dialog a click with `confirm` may say OK to: its text, null for any, undefined for none. */
   private okConfirm: string | null | undefined = undefined;
@@ -113,6 +133,7 @@ export class Tab {
   private navigationPending = false;
   private readonly unsubscribe: (() => void)[] = [];
   private loading = false;
+  private documentReady = false;
   /** How many documents the main frame has committed, to tell a reload from a page that stayed (a download or a 204 commits none). */
   documentLoads = 0;
   /** The page's data requests still open: request id → when it started, and for a frame's document, the frame. */
@@ -134,6 +155,12 @@ export class Tab {
       this.lifecycle.push({ loaderId: p.loaderId, name: p.name });
       // Only recent loads are waited for; a long-lived tab would otherwise keep every event.
       if (this.lifecycle.length > MAX_LIFECYCLE) this.lifecycle.splice(0, this.lifecycle.length - MAX_LIFECYCLE);
+      for (const waiter of this.lifecycleWaiters) {
+        if (waiter.loaderId === p.loaderId && waiter.name === p.name) {
+          this.lifecycleWaiters.delete(waiter);
+          waiter.resolve();
+        }
+      }
     });
     // Dialogs block the page until answered, so answer at once and tell the model what happened.
     listen("Page.javascriptDialogOpening", (p: { type: string; message: string }, sid) => {
@@ -189,19 +216,33 @@ export class Tab {
     });
     const main = (frameId: string) => frameId === this.mainFrameId;
     listen("Page.frameRequestedNavigation", (p: { frameId: string }, sid) => {
-      if (sid === session && main(p.frameId)) this.navigationPending = true;
+      if (sid === session && main(p.frameId)) {
+        this.navigationPending = true;
+        this.documentReady = false;
+      }
     });
     listen("Page.frameStartedLoading", (p: { frameId: string }, sid) => {
-      if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [true, false];
+      if (sid === session && main(p.frameId)) {
+        this.loading = true;
+        this.navigationPending = false;
+        this.documentReady = false;
+      }
     });
     listen("Page.frameNavigated", (p: { frame: { id: string; parentId?: string } }, sid) => {
       if (sid === session && !p.frame.parentId && main(p.frame.id)) {
         this.documentLoads++;
+        this.documentReady = false;
         this.consoleEntries.length = 0;
       }
     });
     listen("Page.frameStoppedLoading", (p: { frameId: string }, sid) => {
-      if (sid === session && main(p.frameId)) [this.loading, this.navigationPending] = [false, false];
+      if (sid === session && main(p.frameId)) {
+        this.loading = false;
+        this.navigationPending = false;
+        this.documentReady = true;
+        for (const wake of this.loadWaiters) wake();
+        this.loadWaiters.clear();
+      }
     });
     // Single-page apps fetch and draw after a click without loading a new document; settle waits for that.
     listen("Network.requestWillBeSent", (p: { requestId: string; type?: string; frameId?: string }, sid) => {
@@ -213,6 +254,9 @@ export class Tab {
     const markClosed = () => {
       if (this.isClosed) return;
       this.isClosed = true;
+      for (const wake of this.loadWaiters) wake();
+      this.loadWaiters.clear();
+      this.lifecycleWaiters.clear();
       for (const reject of this.closedReject) reject(new TabClosedError());
       // A closed tab hears nothing more; its listeners would otherwise keep it, and run, for good.
       for (const off of this.unsubscribe.splice(0)) off();
@@ -342,16 +386,76 @@ export class Tab {
     const started = Date.now();
     const within = () => Date.now() - started < SETTLE_LIMIT_MS && !this.isClosed;
     for (;;) {
-      while ((this.navigationPending || this.loading) && within()) await Bun.sleep(50);
-      while (within()) {
-        const state = await this.evaluate<string>("document.readyState").catch(() => "loading");
-        if (state === "complete" || this.isClosed) break;
-        await Bun.sleep(100);
+      while ((this.navigationPending || this.loading) && within()) {
+        await this.waitForLoadEnd(Math.max(10, SETTLE_LIMIT_MS - (Date.now() - started)));
+      }
+      if (!this.documentReady) {
+        while (within()) {
+          const state = await this.evaluate<string>("document.readyState").catch(() => "loading");
+          if (state === "complete" || this.isClosed) {
+            if (state === "complete") this.documentReady = true;
+            break;
+          }
+          await Bun.sleep(100);
+        }
       }
       await this.drawn();
       // A page that set off a navigation while it was being watched (a click handler that waits
       // before it moves on) is waited for too, or the agent sees it half loaded.
       if (!(this.navigationPending || this.loading) || !within()) break;
+    }
+  }
+
+  private waitForLoadEnd(maxMs: number): Promise<void> {
+    if ((!this.navigationPending && !this.loading) || this.isClosed) return Promise.resolve();
+    return new Promise<void>((resolve) => {
+      const done = () => {
+        clearTimeout(timer);
+        this.loadWaiters.delete(done);
+        resolve();
+      };
+      const timer = setTimeout(done, Math.min(maxMs, 250));
+      this.loadWaiters.add(done);
+    });
+  }
+
+  /**
+   * Watches briefly for delayed navigation, data fetches, or DOM/URL mutations after an action
+   * whose first snapshot looked unchanged. Resolves `true` immediately when activity begins, or
+   * `false` if the page remained completely quiet for `windowMs`.
+   */
+  async waitForLateActivity(windowMs: number, loadsBefore: number, sinceMs: number): Promise<boolean> {
+    if (this.isClosed) return false;
+    if (this.navigationPending || this.loading || this.documentLoads > loadsBefore || this.loadingSince(sinceMs)) return true;
+    let settled = false;
+    let wake!: (active: boolean) => void;
+    const done = new Promise<boolean>((resolve) => (wake = resolve));
+    const finish = (active: boolean) => {
+      if (settled) return;
+      settled = true;
+      wake(active);
+    };
+    const offs: (() => void)[] = [];
+    const watch = (event: string, listener: Parameters<CdpConnection["on"]>[1]) => offs.push(this.conn.on(event, listener));
+    watch("Page.frameRequestedNavigation", (p: { frameId: string }, sid) => {
+      if (sid === this.session && p.frameId === this.mainFrameId) finish(true);
+    });
+    watch("Page.frameStartedLoading", (p: { frameId: string }, sid) => {
+      if (sid === this.session && p.frameId === this.mainFrameId) finish(true);
+    });
+    watch("Page.frameNavigated", (p: { frame: { id: string; parentId?: string } }, sid) => {
+      if (sid === this.session && !p.frame.parentId && p.frame.id === this.mainFrameId) finish(true);
+    });
+    watch("Network.requestWillBeSent", (p: { type?: string }, sid) => {
+      if (sid === this.session && DATA_REQUESTS.has(p.type ?? "")) finish(true);
+    });
+    void this.evaluate<boolean>(LATE_MUTATION_JS(windowMs))
+      .then((changed) => finish(Boolean(changed)))
+      .catch(() => finish(!this.isClosed));
+    try {
+      return await this.whileOpen(done).catch(() => false);
+    } finally {
+      for (const off of offs) off();
     }
   }
 
@@ -377,14 +481,15 @@ export class Tab {
   }
 
   /**
-   * Lightweight settle for intermediate actions inside a batch: waits if a navigation actually
-   * started, otherwise yields one frame so synchronous/microtask handlers finish before the next action.
+   * Lightweight settle for intermediate batch actions, scroll, and hover: waits if a navigation or
+   * data request actually started, otherwise yields one frame so synchronous/microtask handlers finish.
    */
   async settleLight(): Promise<void> {
     if (this.isClosed) return;
+    const started = Date.now();
     if (this.navigationPending || this.loading) return this.settle(true);
     await Bun.sleep(12);
-    if (this.navigationPending || this.loading) return this.settle(true);
+    if (this.navigationPending || this.loading || this.loadingSince(started)) return this.settle(true);
   }
 
   /**
@@ -433,14 +538,20 @@ export class Tab {
       return open;
     };
     let hadRequests = false;
-    while (busy() && Date.now() - started < BUSY_LIMIT_MS && !this.isClosed) {
+    for (;;) {
+      while (busy() && Date.now() - started < BUSY_LIMIT_MS && !this.isClosed) {
+        hadRequests = true;
+        await Bun.sleep(40);
+      }
+      const left = BUSY_LIMIT_MS - (Date.now() - started);
+      if (this.isClosed || left <= 0) return;
+      const initial = hadRequests ? QUIET_MS : IDLE_QUIET_MS;
+      await this.evaluate(DOM_QUIET(initial, QUIET_MS, Math.max(QUIET_MS, left))).catch(() => undefined);
+      // A click handler can start a fetch right after drawn() enters DOM_QUIET; if a data request
+      // is now in flight, wait for it and the DOM update it draws before returning.
+      if (!busy() || Date.now() - started >= BUSY_LIMIT_MS || this.isClosed) break;
       hadRequests = true;
-      await Bun.sleep(40);
     }
-    const left = BUSY_LIMIT_MS - (Date.now() - started);
-    if (this.isClosed || left <= 0) return;
-    const initial = hadRequests ? QUIET_MS : IDLE_QUIET_MS;
-    await this.evaluate(DOM_QUIET(initial, QUIET_MS, Math.max(QUIET_MS, left))).catch(() => undefined);
   }
 
   /** Races a promise against this tab closing. */
@@ -464,19 +575,21 @@ export class Tab {
   }
 
   private waitForLifecycle(loaderId: string, name: string, timeoutMs: number): Promise<void> {
-    const seen = () => this.lifecycle.some((e) => e.loaderId === loaderId && e.name === name);
-    return this.whileOpen(
-      new Promise<void>((resolve, reject) => {
-        const started = Date.now();
-        const tick = () => {
-          if (seen()) return resolve();
-          if (this.isClosed) return reject(new TabClosedError());
-          if (Date.now() - started > timeoutMs) return reject(new Error(`page did not finish loading in ${timeoutMs / 1000}s`));
-          setTimeout(tick, 25);
-        };
-        tick();
-      }),
-    );
+    if (this.lifecycle.some((e) => e.loaderId === loaderId && e.name === name)) return Promise.resolve();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let waiter!: { loaderId: string; name: string; resolve: () => void };
+    const wait = new Promise<void>((resolve, reject) => {
+      waiter = { loaderId, name, resolve };
+      timer = setTimeout(() => {
+        this.lifecycleWaiters.delete(waiter);
+        reject(new Error(`page did not finish loading in ${timeoutMs / 1000}s`));
+      }, timeoutMs);
+      this.lifecycleWaiters.add(waiter);
+    });
+    return this.whileOpen(wait).finally(() => {
+      clearTimeout(timer);
+      this.lifecycleWaiters.delete(waiter);
+    });
   }
 
   async evaluate<T = unknown>(expression: string): Promise<T> {

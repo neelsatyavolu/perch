@@ -28,8 +28,23 @@ export function shownTheme(a: { theme: string; matchSystem: boolean; darkTheme: 
   return matches("(prefers-color-scheme: dark)") ? a.darkTheme : lightPartner(a.darkTheme);
 }
 
+let themeTimer: ReturnType<typeof setTimeout> | null = null;
+const paintedRoots = new WeakSet<HTMLElement>();
+
 /** Sets data-theme, plus data-tone (light or dark) and data-sakura for Sakura mode (DESIGN.md). */
 function setTheme(root: HTMLElement, id: string): void {
+  const prev = root.dataset.theme;
+  const hadPaint = paintedRoots.has(root);
+  paintedRoots.add(root);
+  const reduced = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (hadPaint && prev && prev !== id && !reduced) {
+    root.dataset.themeTransition = "";
+    if (themeTimer) clearTimeout(themeTimer);
+    themeTimer = setTimeout(() => {
+      delete root.dataset.themeTransition;
+      themeTimer = null;
+    }, 240);
+  }
   root.dataset.theme = id;
   root.dataset.tone = THEMES.find((t) => t.id === id)?.dark === false ? "light" : "dark";
   if (id === "sakura" || id === "yozakura") root.dataset.sakura = "";

@@ -55,15 +55,28 @@ test("perch session --help prints every session command, not just the summary li
 });
 
 test("the new browser commands have help and check their arguments before reaching Perch", async () => {
-  for (const name of ["find", "hover", "wait", "switch", "downloads", "network", "read"]) {
+  for (const name of ["find", "hover", "wait", "switch", "downloads", "network", "read", "close"]) {
     const help = await perch(name, "--help");
     expect(help.code).toBe(0);
-    expect(help.out).toContain(`perch ${name}`);
+    expect(help.out).toContain(name);
   }
+  expect((await perch("snapshot", "--help")).out).toContain("--interactive");
+  expect((await perch("snapshot", "--help")).out).toContain("--diff");
+  expect((await perch("snapshot", "--help")).out).toContain("--selector");
+  expect((await perch("snapshot", "--help")).out).toContain("--ref");
+  expect((await perch("screenshot", "--help")).out).toContain("--annotated");
+  expect((await perch("screenshot", "--help")).out).toContain("--selector");
+  expect((await perch("click", "--help")).out).toContain("--confirm");
+  expect((await perch("wait", "--help")).out).toContain("--gone");
+  expect((await perch("network", "--help")).out).toContain("--console");
+  expect((await perch("network", "--help")).out).toContain("--body-url");
+  expect((await perch("mcp", "--help")).out).toContain("--memory");
+
   expect((await perch("find")).err).toContain("usage: perch find");
   expect((await perch("hover")).err).toContain("usage: perch hover <ref>");
   expect((await perch("wait")).err).toContain("usage: perch wait");
   expect((await perch("wait", "--seconds", "soon")).code).toBe(64);
+  expect((await perch("wait", "--seconds", "1", "--gone")).code).toBe(64);
   expect((await perch("wait", "Done", "--timeout", "2x")).code).toBe(64);
   expect((await perch("switch")).err).toContain("usage: perch switch <tab id>");
   expect((await perch("read")).err).toContain("usage: perch read");

@@ -160,10 +160,12 @@ export function NewTab() {
   const toggleRail = () => (narrow ? setDrawer(!drawer) : update((l) => ({ railOpen: !l.railOpen })));
 
   return (
-    <div class="ntp-wrap">
+    <div class="ntp-wrap" data-rail={railOpen ? "open" : "closed"}>
       <Petals />
-      {railOpen && narrow && <div class="rail-scrim" aria-hidden="true" onClick={() => setDrawer(false)} />}
-      {railOpen && <ChatRail chats={data?.chats ?? null} drawer={narrow} />}
+      {narrow && <div class="rail-scrim" data-open={railOpen ? "true" : "false"} aria-hidden="true" onClick={() => setDrawer(false)} />}
+      <div class="rail-slot" data-open={railOpen ? "true" : "false"}>
+        <ChatRail chats={data?.chats ?? null} drawer={narrow} open={railOpen} />
+      </div>
       <main class="ntp-main">
         <Branch />
         <div class="ntp-bar">
@@ -181,7 +183,7 @@ export function NewTab() {
         </div>
         <div class="ntp">
           <h1 class="sr-only">New tab</h1>
-          <PerchMark />
+          <PerchMark size={44} tile={false} />
           <AddressBox onSubmit={(q) => act(() => api.submitQuery(q))} />
           {data && !layout.hidden.includes("recent") && (
             <Recent chats={data.chats} routines={data.routines} tab={layout.recentTab} onTab={(recentTab) => update(() => ({ recentTab }))} onHide={() => hide("recent")} />

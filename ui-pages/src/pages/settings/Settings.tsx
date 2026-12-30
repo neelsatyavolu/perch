@@ -129,7 +129,7 @@ export function Settings() {
         ))}
       </nav>
       <main class="spage-panel">
-        <div class="spage">
+        <div class="spage" key={query.trim() ? "search" : section}>
           {query.trim() ? (
             <>
               <h1 tabIndex={-1}>Search results</h1>

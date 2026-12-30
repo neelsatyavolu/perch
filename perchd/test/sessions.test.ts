@@ -58,6 +58,12 @@ test("each session works in its own tabs, labelled by agent and title", async ()
   );
   expect(JSON.stringify(file)).not.toContain("mail.html");
   expect(statSync(sessionsFile).mode & 0o777).toBe(0o600);
+
+  // Unchanged tool calls (like snapshot or tabs) do not rewrite sessions.json.
+  const beforeRaw = readFileSync(sessionsFile, "utf8");
+  await Bun.sleep(15);
+  await manager.call(claude, { id: "4b", name: "snapshot", args: {} }, policy("claude-code/s1"));
+  expect(readFileSync(sessionsFile, "utf8")).toBe(beforeRaw);
 }, 30_000);
 
 test("a user's tab is borrowed by one session at a time and released at the end", async () => {

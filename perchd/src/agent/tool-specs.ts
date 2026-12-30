@@ -17,7 +17,7 @@ const from: Prop = { type: "number", description: "Character to start at, from t
 const page: Prop = { type: "number", description: "A PDF page number (1 is the first) to see as an image" };
 
 export const TOOL_SPECS: ToolSpec[] = [
-  spec("navigate", "Open a URL in the current agent tab. Returns the page snapshot.", { url: { type: "string" } }, ["url"]),
+  spec("navigate", "Open a URL in the current agent tab. Returns the page snapshot (set interactive for controls/headings only).", { url: { type: "string" }, interactive: { type: "boolean", description: "Return only interactive controls and headings" } }, ["url"]),
   spec(
     "snapshot",
     "Read the page as text; interactive elements have refs like e12. Options: full (far content), interactive (controls/headings only), selector/ref (scope subtree), diff (changes only).",
@@ -68,7 +68,7 @@ export const TOOL_SPECS: ToolSpec[] = [
   spec(
     "batch",
     "Run actions you already know in a row (fill a form: type, type, select, click). Each is approved as usual; stops at the first that fails or needs a change of plan. Returns the page after the last.",
-    { actions: { type: "array", description: "Up to 25 of: click, click_at, type, select, press, scroll, hover, drag, type_text, wait_for, navigate, back, find, snapshot", items: { type: "object", properties: { name: { type: "string" }, args: { type: "object" } }, required: ["name"] } }, title },
+    { actions: { type: "array", description: "Up to 25 of: click, click_at, type, select, press, scroll, hover, drag, type_text, wait_for, navigate, back, open_tab, switch_tab, close_tab, find, snapshot", items: { type: "object", properties: { name: { type: "string" }, args: { type: "object" } }, required: ["name"] } }, title },
     ["actions"],
   ),
   spec(
@@ -78,7 +78,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       code: {
         type: "string",
         description:
-          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url), snapshot({full}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref), type(ref, text, {submit}), select(ref, value), press(key), scroll(dy), hover(ref), wait_for({text, seconds}), back(), tabs(), open_tab(url), read_pages([urls]) (their text, loaded at the same time), switch_tab(id), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed}) (the page's requests, like the network tool), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
+          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url, {interactive}), snapshot({full, interactive, selector, ref, diff}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref, {confirm}), type(ref, text, {submit}), type_text(text), select(ref, value), press(key), scroll(dy), hover(ref), drag(ref, to), wait_for({text, gone, seconds}), back(), tabs(), open_tab(url, {sub_profile, interactive}), close_tab(id), switch_tab(id), sub_profile({op, name, note}), read_pages([urls]) (their text, loaded at the same time), screenshot({annotated, selector}), save_pdf(name), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed, console, body_url}) (the page's requests, console logs, or same-origin body), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
       },
       title,
     },
@@ -91,8 +91,8 @@ export const TOOL_SPECS: ToolSpec[] = [
     ["urls"],
   ),
   spec("tabs", "List open tabs with their ids. The current agent tab is marked with *.", {}),
-  spec("open_tab", "Open a URL in a new agent tab and make it current. Optional sub_profile isolates cookies/storage for multi-account work.", { url: { type: "string" }, sub_profile: { type: "string" } }, ["url"]),
-  spec("switch_tab", "Make another tab current, by id from tabs.", { id: { type: "string" } }, ["id"]),
+  spec("open_tab", "Open a URL in a new agent tab and make it current. Optional sub_profile isolates cookies/storage; interactive returns controls/headings only.", { url: { type: "string" }, sub_profile: { type: "string" }, interactive: { type: "boolean", description: "Return only interactive controls and headings" } }, ["url"]),
+  spec("switch_tab", "Make another tab current, by id from tabs or a unique keyword from its title or URL.", { id: { type: "string", description: "Tab id from tabs, or a unique title/URL keyword" } }, ["id"]),
   spec("close_tab", "Close an agent-opened tab by id (defaults to the current tab).", { id: { type: "string" } }),
   spec("sub_profile", "Manage isolated multi-account cookie jars: op is create, list, note, or close.", { op: { type: "string" }, name: { type: "string" }, note: { type: "string" } }, ["op"]),
   spec("done", "Finish the task with a short answer for the user.", { answer: { type: "string" } }, ["answer"]),

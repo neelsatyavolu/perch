@@ -58,6 +58,7 @@ const NOT_YOURS = (label: string) => `That tab belongs to "${label}". Open your 
 export class SessionManager {
   private sessions = new Map<string, AgentSession>();
   private readonly idleTimer: ReturnType<typeof setInterval>;
+  private lastWrittenSessionsJson: string | null = null;
 
   constructor(private readonly opts: ManagerOptions) {
     const idle = opts.idleSleepMs ?? 2 * 60_000;
@@ -65,7 +66,7 @@ export class SessionManager {
     this.idleTimer = setInterval(() => void this.sleepIdle(idle).catch(() => undefined), Math.min(idle, 30_000));
     this.idleTimer.unref?.();
     // A file left by a perchd that crashed lists sessions that are gone; start from none.
-    this.writeFile();
+    this.writeFile(true);
   }
 
   /** Gets or starts a session; reopening one cancels a pending end and keeps its tabs. */
@@ -117,24 +118,15 @@ export class SessionManager {
     session.lastUsed = Date.now();
     const ctx = await this.context(session);
     if (session.asleep) await this.wake(session);
-    let borrowing: string | null = null;
     if (call.name === "switch_tab" && typeof call.args.id === "string") {
       const owner = this.owner(call.args.id);
       if (owner && owner !== session) return { content: NOT_YOURS(owner.label), isError: true };
-      if (!owner && !ctx.owned.some((t) => t.id === call.args.id)) {
-        // Claimed before the await, so a second session sees it as taken.
-        borrowing = call.args.id;
-        session.borrowed.add(borrowing);
-      }
     }
     const before = new Set(session.tabIds());
     const result = await callTool(ctx, policy, call);
-    if (borrowing && result.isError) session.borrowed.delete(borrowing);
-    else if (borrowing) await ctx.browser.claim(borrowing);
     const added = session.tabIds().filter((id) => !before.has(id));
     if (added.length) await this.group(session, added);
     this.writeFile();
-    if (call.name === "tabs" && !result.isError) return { content: await this.tabs(session) };
     return result;
   }
 
@@ -268,7 +260,27 @@ export class SessionManager {
     if (session.ctx) return session.ctx;
     let making = this.making.get(session);
     if (!making) {
-      making = this.opts.browser().then(newToolContext).finally(() => this.making.delete(session));
+      making = this.opts
+        .browser()
+        .then(newToolContext)
+        .then((ctx) => {
+          // Format tab lists with ownership in one CDP call (no second `browser.tabs()` pass).
+          ctx.listTabs = () => this.tabs(session);
+          // Enforce tab ownership and track borrowed tabs even when `switch_tab` runs inside `batch` or `script`.
+          ctx.claimTab = async (id: string) => {
+            const owner = this.owner(id);
+            if (owner && owner !== session) return { error: NOT_YOURS(owner.label) };
+            if (owner === session || ctx.owned.some((t) => t.id === id && !t.closed)) return null;
+            // Reserved before any await so another session sees it as taken.
+            session.borrowed.add(id);
+            return {
+              commit: () => ctx.browser.claim(id),
+              rollback: () => void session.borrowed.delete(id),
+            };
+          };
+          return ctx;
+        })
+        .finally(() => this.making.delete(session));
       this.making.set(session, making);
     }
     session.ctx ??= await making;
@@ -312,15 +324,18 @@ export class SessionManager {
    * What agterm and agmux read for their browser marks: counts only, no pages. `pid` is this
    * perchd, so a reader can ignore a file whose perchd is no longer running.
    */
-  private writeFile(): void {
+  private writeFile(force = false): void {
     const file = this.opts.sessionsFile;
     try {
+      const sessions = this.list().map(({ lastUsed: _, ...s }) => s);
+      const encoded = JSON.stringify(sessions);
+      if (!force && encoded === this.lastWrittenSessionsJson) return;
       mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
       const tmp = `${file}.tmp-${process.pid}`;
-      const sessions = this.list().map(({ lastUsed: _, ...s }) => s);
       writeFileSync(tmp, `${JSON.stringify({ version: 1, pid: process.pid, updated: new Date().toISOString(), sessions }, null, 2)}\n`, { mode: 0o600 });
       chmodSync(tmp, 0o600);
       renameSync(tmp, file);
+      this.lastWrittenSessionsJson = encoded;
     } catch {
       // The indicator file is a convenience; a failed write never fails a tool call.
     }

@@ -104,6 +104,23 @@ test("find, hover, wait, switch, downloads and read work from the terminal", asy
   const relative = await perch("read", ...s, "./report.pdf");
   expect(relative.code).toBe(1);
   expect(relative.err).toContain("downloads tool lists");
+
+  // --gone on wait, --console and --body-url on network, --confirm on click, and close.
+  expect((await perch("navigate", ...s, site.url("/acting.html"))).code).toBe(0);
+  expect((await perch("wait", ...s, "Loading results", "--gone", "--timeout", "3s")).code).toBe(0);
+  const cons = await perch("network", ...s, "--console");
+  expect(cons.code).toBe(0);
+  const body = await perch("network", ...s, "--body-url", "/api/group/1");
+  expect(body.code).toBe(0);
+  expect(body.out).toContain("GET 200");
+  expect((await perch("navigate", ...s, site.url("/confirm.html"))).code).toBe(0);
+  const snapConfirm = await perch("snapshot", ...s);
+  const checkoutRef = snapConfirm.out.match(/button "Check Out" \[ref=(e\d+)\]/)![1]!;
+  expect((await perch("click", ...s, checkoutRef)).code).toBe(0);
+  const confirmed = await perch("click", ...s, checkoutRef, "--confirm");
+  expect(confirmed.code).toBe(0);
+  expect(confirmed.out).toContain("checked out");
+  expect((await perch("close", ...s)).code).toBe(0);
   await perch("session", "end", ...s);
 }, 60_000);
 

@@ -73,9 +73,9 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     });
   },
   async click(argv, io) {
-    const a = parseArgs(argv, { options: SESSION });
-    const [ref] = one(a.positionals, "perch click <ref>", 1, 1);
-    return tool(io, a.options.get("--session"), "click", { ref });
+    const a = parseArgs(argv, { flags: ["--confirm"], options: SESSION });
+    const [ref] = one(a.positionals, "perch click <ref> [--confirm]", 1, 1);
+    return tool(io, a.options.get("--session"), "click", { ref, ...(a.flags.has("--confirm") ? { confirm: true } : {}) });
   },
   async type(argv, io) {
     const a = parseArgs(argv, { flags: ["--submit"], options: SESSION });
@@ -166,11 +166,12 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     const [ref] = one(a.positionals, "perch hover <ref>", 1, 1);
     return tool(io, a.options.get("--session"), "hover", { ref });
   },
-  /** Waits for text on the page (up to --timeout, 10s by default), or for --seconds. */
+  /** Waits for text on the page (up to --timeout, 10s by default), or with --gone for it to disappear, or for --seconds. */
   async wait(argv, io) {
-    const a = parseArgs(argv, { options: [...SESSION, "--timeout", "--seconds"] });
-    const usage = 'perch wait "<text>" [--timeout 10s] | perch wait --seconds <n>';
+    const a = parseArgs(argv, { flags: ["--gone"], options: [...SESSION, "--timeout", "--seconds"] });
+    const usage = 'perch wait "<text>" [--gone] [--timeout 10s] | perch wait --seconds <n>';
     if (a.options.has("--seconds")) {
+      if (a.flags.has("--gone")) throw new UsageError(`perch: --gone is used with text, not --seconds\nusage: ${usage}`);
       one(a.positionals, usage, 0, 0);
       const seconds = Number(a.options.get("--seconds"));
       if (!Number.isFinite(seconds) || seconds < 0) throw new UsageError(`perch: --seconds takes a number of seconds, like 3\nusage: ${usage}`);
@@ -178,7 +179,11 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     }
     const text = one(a.positionals, usage).join(" ");
     const timeout = a.options.get("--timeout");
-    return tool(io, a.options.get("--session"), "wait_for", { text, ...(timeout ? { timeout_s: parseDuration(timeout) / 1000 } : {}) });
+    return tool(io, a.options.get("--session"), "wait_for", {
+      text,
+      ...(a.flags.has("--gone") ? { gone: true } : {}),
+      ...(timeout ? { timeout_s: parseDuration(timeout) / 1000 } : {}),
+    });
   },
   async switch(argv, io) {
     const a = parseArgs(argv, { options: SESSION });
@@ -191,10 +196,17 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     return tool(io, a.options.get("--session"), "downloads", {});
   },
   async network(argv, io) {
-    const a = parseArgs(argv, { flags: ["--failed"], options: [...SESSION, "--type"] });
-    const [filter] = one(a.positionals, "perch network [<url text>] [--type Fetch] [--failed]", 0, 1);
+    const a = parseArgs(argv, { flags: ["--failed", "--console"], options: [...SESSION, "--type", "--body-url"] });
+    const [filter] = one(a.positionals, "perch network [<url text>] [--type Fetch] [--failed] [--console] [--body-url <url>]", 0, 1);
     const type = a.options.get("--type");
-    return tool(io, a.options.get("--session"), "network", { ...(filter ? { filter } : {}), ...(type ? { type } : {}), failed: a.flags.has("--failed") });
+    const bodyUrl = a.options.get("--body-url");
+    return tool(io, a.options.get("--session"), "network", {
+      ...(filter ? { filter } : {}),
+      ...(type ? { type } : {}),
+      failed: a.flags.has("--failed"),
+      ...(a.flags.has("--console") ? { console: true } : {}),
+      ...(bodyUrl ? { body_url: bodyUrl } : {}),
+    });
   },
   /** A link's document (read_document), or a file from perch downloads when given a path (read_download). */
   async read(argv, io) {

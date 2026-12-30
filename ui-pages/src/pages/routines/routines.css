@@ -1,6 +1,8 @@
 /* Routines page. */
 
-.rt-page { min-height: 100vh; background: var(--card); padding: 0 32px; display: grid; justify-items: center; align-content: start; }
+.rt-page { --mute: var(--mute-glass); min-height: 100vh; background: transparent; padding: 0 32px; display: grid; justify-items: center; align-content: start; }
+:root[data-theme="contrast"] .rt-page { background: var(--card); }
+@media (prefers-reduced-transparency: reduce) { .rt-page { background: var(--card); } }
 .rt-wrap { width: 760px; max-width: 100%; padding: 40px 0; display: grid; gap: 20px; align-content: start; }
 .rt-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .rt-top h1 { font-size: 22px; letter-spacing: -0.01em; }
@@ -26,7 +28,7 @@
 .sched { display: grid; grid-template-columns: 1fr auto; gap: 16px; align-items: start; }
 .days { display: flex; gap: 4px; }
 .day {
-  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--hair-strong); background: var(--card); color: var(--mute);
+  width: 32px; height: 32px; border-radius: 8px; border: 1px solid var(--hair-strong); background: color-mix(in srgb, var(--ink) 5%, transparent); color: var(--mute);
   font-weight: 500; cursor: default; transition: background 120ms var(--ease), color 120ms var(--ease);
 }
 .day:hover { background: var(--hover); color: var(--body); }

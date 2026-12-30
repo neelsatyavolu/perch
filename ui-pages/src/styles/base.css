@@ -9,13 +9,16 @@
   --hair: rgba(242,240,234,0.08); --hair-strong: rgba(242,240,234,0.18);
   --accent: #4C8DFF; --accent-soft: color-mix(in srgb, #4C8DFF 22%, #1A1A18);
   --side: #1C1C1A; --fill: #212120; --fill-hover: #2A2A29; --nav-on: #383835;
-  --glass-side: color-mix(in srgb, var(--canvas) 66%, transparent);
-  --glass-panel: color-mix(in srgb, var(--card) 78%, transparent);
-  --glass-card: color-mix(in srgb, var(--ink) 7%, transparent);
-  --glass-card-hover: color-mix(in srgb, var(--ink) 12%, transparent);
-  --glass-pop: color-mix(in srgb, var(--raised) 74%, transparent);
-  --glass-edge: rgba(255, 255, 255, 0.13);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --mute-glass: color-mix(in srgb, var(--mute) 46%, var(--ink));
+  --glass-side: transparent;
+  --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: color-mix(in srgb, color-mix(in srgb, var(--ink) 12%, var(--raised)) 46%, transparent);
+  --glass-card-hover: color-mix(in srgb, color-mix(in srgb, var(--ink) 16%, var(--raised)) 58%, transparent);
+  --glass-field: color-mix(in srgb, color-mix(in srgb, var(--ink) 10%, var(--card)) 42%, transparent);
+  --glass-field-focus: color-mix(in srgb, color-mix(in srgb, var(--ink) 13%, var(--card)) 54%, transparent);
+  --glass-pop: color-mix(in srgb, var(--raised) 86%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.11);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.10);
   --glass-blur: blur(28px) saturate(1.55);
   --btn-bg: #F2F0EA; --btn-fg: #0E0E0D; --field: rgba(242,240,234,0.42); --scrim: rgba(9,9,8,0.70); --ok: #4FBF85; --warn: #D9A23A; --danger: #EE5A4B; --danger-text: #EF786B;
   --pop: none;
@@ -28,27 +31,37 @@
 }
 :root[data-density="compact"] { --row: 28px; }
 :root[data-tone="light"] {
-  --glass-side: color-mix(in srgb, var(--canvas) 74%, transparent);
-  --glass-panel: color-mix(in srgb, var(--card) 84%, transparent);
-  --glass-card: rgba(255, 255, 255, 0.68);
-  --glass-card-hover: rgba(255, 255, 255, 0.86);
-  --glass-pop: color-mix(in srgb, var(--card) 80%, transparent);
-  --glass-edge: rgba(255, 255, 255, 0.64);
-  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.84), inset 0 0 0 1px var(--hair);
+  --mute-glass: color-mix(in srgb, var(--mute) 48%, var(--ink));
+  --glass-side: transparent;
+  --glass-panel: color-mix(in srgb, var(--card) 74%, transparent);
+  --glass-card: rgba(255, 255, 255, 0.32);
+  --glass-card-hover: rgba(255, 255, 255, 0.48);
+  --glass-field: rgba(255, 255, 255, 0.38);
+  --glass-field-focus: rgba(255, 255, 255, 0.56);
+  --glass-pop: color-mix(in srgb, var(--card) 84%, transparent);
+  --glass-edge: rgba(255, 255, 255, 0.55);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.72), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
 }
 :root[data-theme="contrast"] {
+  --mute-glass: var(--mute);
   --glass-side: #000000; --glass-panel: #000000; --glass-card: #141414; --glass-card-hover: #1F1F1F;
+  --glass-field: #141414; --glass-field-focus: #1F1F1F;
   --glass-pop: #141414; --glass-edge: rgba(255, 255, 255, 0.5); --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none;
 }
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-side: var(--side); --glass-panel: var(--card); --glass-card: var(--fill);
-    --glass-card-hover: var(--fill-hover); --glass-pop: var(--raised); --glass-blur: none;
+    --glass-card-hover: var(--fill-hover); --glass-field: var(--fill); --glass-field-focus: var(--fill-hover);
+    --glass-pop: var(--raised); --glass-blur: none;
   }
 }
 
 * { box-sizing: border-box; }
-html, body { margin: 0; min-height: 100%; background: var(--card); color: var(--body); }
+html, body { margin: 0; min-height: 100%; background: transparent; color: var(--body); }
+:root[data-theme="contrast"], :root[data-theme="contrast"] body { background: var(--card); }
+@media (prefers-reduced-transparency: reduce) {
+  html, body { background: var(--card); }
+}
 body {
   font-family: var(--sans); font-size: 13px; line-height: 1.45;
   -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility;
@@ -76,6 +89,9 @@ svg.i { width: 16px; height: 16px; flex: none; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+:root[data-theme-transition] :is(html, body, .settings, .snav, .spage-panel, .card, .card > *, .ntp-wrap, .rail, .box, .ccard, .panel) {
+  transition: background-color 220ms var(--ease), color 220ms var(--ease), border-color 220ms var(--ease), box-shadow 220ms var(--ease) !important;
 }
 
 /* The page frame's own states. */

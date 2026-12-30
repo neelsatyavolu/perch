@@ -106,8 +106,17 @@ test("repl, screenshot, wait_for and tabs", async () => {
   expect((await runTool(ctx, call("wait_for", { text: "Travel adapter" }))).isError).toBeFalsy();
   const opened = await runTool(ctx, call("open_tab", { url: env.site.url("/mail.html") }));
   expect(opened.content).toContain("Mailroom");
+  const interactiveNav = await runTool(ctx, call("navigate", { url: env.site.url("/article.html"), interactive: true }));
+  expect(interactiveNav.isError).toBeFalsy();
+  expect(interactiveNav.content).toContain('link "Pear"');
+  expect(interactiveNav.content).not.toContain("The meeting moved to Room 12.");
+  const interactiveOpen = await runTool(ctx, call("open_tab", { url: env.site.url("/article.html"), interactive: true }));
+  expect(interactiveOpen.isError).toBeFalsy();
+  expect(interactiveOpen.content).toContain('link "Pear"');
+  expect(interactiveOpen.content).not.toContain("The meeting moved to Room 12.");
+  await runTool(ctx, call("close_tab"));
   const listed = await runTool(ctx, call("tabs"));
-  expect(listed.content).toMatch(/\* .*Mailroom/);
+  expect(listed.content).toMatch(/\* .*article\.html/);
   const shopId = listed.content.match(/(\S+) Northwind Shop/)![1]!;
   expect((await runTool(ctx, call("switch_tab", { id: shopId }))).content).toContain("Travel adapter");
   await ctx.close();

@@ -106,11 +106,11 @@ export function ChatList({ chats, selected, onSelect, onNew, onSettings, now = D
             aria-expanded={showExternal}
             onClick={() => setShowExternal((v) => !v)}
           >
-            <Icon name="chevron" />
+            <Icon name="right" />
             <span class="row-t">External agents</span>
             <span class="row-s">{external.length}</span>
           </button>
-          {showExternal && external.map(renderRow)}
+          {showExternal && <div class="chats-ext-list">{external.map(renderRow)}</div>}
         </>
       )}
       {hover && (

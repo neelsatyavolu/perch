@@ -23,6 +23,8 @@ const REJECTED = "Perch did not accept this client's token.";
 export const BAD_NAME = 'Client names use lowercase letters, digits and dashes, like "claude-code".';
 /** The Keychain account holding the key that seals clients.json (in its own service). */
 const SEAL_ACCOUNT = "registry";
+/** How often a verified client's `lastUsed` timestamp is flushed to disk when nothing else changed. */
+const LAST_USED_PERSIST_MS = 60_000;
 
 export function newToken(): string {
   return randomBytes(32).toString("base64url");
@@ -62,6 +64,7 @@ export function readRecordNames(file: string): string[] {
 export class ClientRegistry {
   private records: ClientRecord[] | null = null;
   private key: string | null = null;
+  private readonly persistedLastUsed = new Map<string, number>();
 
   /**
    * `sealKeychain` holds the file's seal key; perchd passes one, the CLI does not need it.
@@ -113,9 +116,17 @@ export class ClientRegistry {
     if (!record && confirmNew && !(await confirmNew(name).catch(() => false))) {
       return { error: `You didn't allow "${name}" to use Perch. It can ask again the next time it connects.` };
     }
-    const now = new Date().toISOString();
+    const nowMs = Date.now();
+    const now = new Date(nowMs).toISOString();
     const next: ClientRecord = record ? { ...record, lastUsed: now } : { name, mode: "guard", created: now, lastUsed: now };
-    await this.upsert(next);
+    const lastPersisted = this.persistedLastUsed.get(name) ?? (record?.lastUsed ? Date.parse(record.lastUsed) : 0);
+    if (!record || !Number.isFinite(lastPersisted) || nowMs - lastPersisted >= LAST_USED_PERSIST_MS) {
+      await this.upsert(next);
+      this.persistedLastUsed.set(name, nowMs);
+    } else {
+      // Keep the in-memory `lastUsed` fresh without atomically rewriting clients.json on every CLI call.
+      this.records = [...this.list().filter((c) => c.name !== next.name), next].sort((a, b) => a.name.localeCompare(b.name));
+    }
     return next;
   }
 
@@ -167,5 +178,9 @@ export class ClientRegistry {
     writeFileSync(tmp, `${JSON.stringify({ version: 1, clients, ...(seal ? { seal } : {}) }, null, 2)}\n`, { mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, this.file);
+    if (record.lastUsed) {
+      const ts = Date.parse(record.lastUsed);
+      if (Number.isFinite(ts)) this.persistedLastUsed.set(record.name, ts);
+    }
   }
 }

@@ -73,6 +73,13 @@ test("first use registers a client in Guard; verify is exact and revoke sticks",
   const file = join(dir, "clients.json");
   expect(statSync(file).mode & 0o777).toBe(0o600);
   expect(readFileSync(file, "utf8")).not.toContain(again);
+
+  // Repeated verify within the throttle window updates in-memory lastUsed without rewriting disk.
+  const beforeDisk = readFileSync(file, "utf8");
+  await Bun.sleep(15);
+  const v2 = await registry.verify("claude-code", again);
+  expect("error" in v2).toBe(false);
+  expect(readFileSync(file, "utf8")).toBe(beforeDisk);
 });
 
 test("a mode raised by editing clients.json is lowered to Guard, and a running perchd never rereads it", async () => {

@@ -153,7 +153,7 @@ export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: 
   return attempt(async () => {
     const chosen = await liveNode(tab, refs, ref);
     let node = chosen;
-    let info = await call<{ state: "text" | "readonly" | "disabled" | "none"; direct: boolean; rich: boolean; watch: boolean; announced: boolean; slider: boolean; special: boolean }>(tab, chosen, FIELD_INFO);
+    let info = await call<{ state: "text" | "readonly" | "disabled" | "none"; direct: boolean; rich: boolean; watch: boolean; announced: boolean; slider: boolean; special: boolean; plain: boolean }>(tab, chosen, FIELD_INFO);
     if (info.slider) {
       const slider = await setSlider(tab, chosen, text);
       if (slider) return slider;
@@ -188,7 +188,8 @@ export function type(tab: Tab, refs: RefTable, ref: string, text: string, opts: 
     const typedAt = Date.now();
     // Plain fields without suggestion widgets insert the prefix in one CDP call + dispatch the final key,
     // firing full input/change/key events while cutting 15-character typing from 30 CDP roundtrips to 3.
-    if (text) await typeKeys(tab, text, { rich: info.rich, fast: Boolean(opts.skipSuggestions) && !info.rich && !info.announced });
+    const fast = !info.rich && !info.announced && (Boolean(opts.skipSuggestions) || (info.plain && text.length > 1));
+    if (text) await typeKeys(tab, text, { rich: info.rich, fast });
     else await press(tab, "Delete");
     if (opts.submit) await press(tab, "Enter");
     // What the field shows is checked before suggestions are waited for, which can take a second.
@@ -214,7 +215,10 @@ const FIELD_INFO = `function () {
   const rich = Boolean(this.isContentEditable);
   const watch = !(t === 'password' || t === 'number' || (this.tagName === 'TEXTAREA' && !role && !this.getAttribute('aria-autocomplete')));
   const announced = (${ANNOUNCES_SUGGESTIONS}).call(this);
-  return { state, direct: field, rich, watch, announced, slider, special };
+  const doc = this.ownerDocument || document;
+  const rect = this.getBoundingClientRect ? this.getBoundingClientRect() : { width: 0, height: 0 };
+  const plain = !rich && !announced && (this.tagName === 'INPUT' || this.tagName === 'TEXTAREA') && rect.width > 2 && rect.height > 2 && role !== 'combobox' && role !== 'listbox' && !this.onkeydown && !this.onkeyup && !doc.querySelector('[role=listbox]');
+  return { state, direct: field, rich, watch, announced, slider, special, plain };
 }`;
 
 /** Custom date pickers and dropdowns often draw a read-only field that opens a panel when clicked: a person would click it, so Perch does. */

@@ -3,6 +3,7 @@
 
 #include "chrome/browser/perch/toolbar/agent_tabs_button.h"
 
+#include <cmath>
 #include <memory>
 #include <string>
 #include <utility>
@@ -12,6 +13,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
+#include "base/time/time.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "chrome/app/vector_icons/vector_icons.h"
@@ -41,10 +43,17 @@
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/dialog_button.mojom.h"
 #include "ui/color/color_id.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/animation/animation_delegate.h"
+#include "ui/gfx/animation/slide_animation.h"
+#include "ui/gfx/animation/tween.h"
 #include "ui/gfx/geometry/insets.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/image/image.h"
 #include "ui/gfx/image/image_skia_operations.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/animation/animation_builder.h"
 #include "ui/views/animation/ink_drop.h"
 #include "ui/views/bubble/bubble_border.h"
 #include "ui/views/bubble/bubble_dialog_delegate_view.h"
@@ -290,9 +299,21 @@ void Toggle(BrowserWindowInterface* browser, views::View* anchor) {
         }
       },
       base::Owned(std::make_unique<views::ViewTracker>(anchor))));
-  views::BubbleDialogDelegate::CreateBubbleDeprecated(
-      std::move(bubble), views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET)
-      ->Show();
+  views::Widget* widget = views::BubbleDialogDelegate::CreateBubbleDeprecated(
+      std::move(bubble), views::Widget::InitParams::NATIVE_WIDGET_OWNS_WIDGET);
+  widget->Show();
+  if (gfx::Animation::ShouldRenderRichAnimation() && widget->GetLayer()) {
+    ui::Layer* layer = widget->GetLayer();
+    layer->SetOpacity(0.0f);
+    layer->SetTransform(gfx::Transform::MakeTranslation(0.0f, -6.0f));
+    views::AnimationBuilder()
+        .SetPreemptionStrategy(
+            ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
+        .Once()
+        .SetDuration(base::Milliseconds(150))
+        .SetOpacity(layer, 1.0f, gfx::Tween::FAST_OUT_SLOW_IN)
+        .SetTransform(layer, gfx::Transform(), gfx::Tween::FAST_OUT_SLOW_IN);
+  }
 }
 
 std::vector<raw_ptr<views::View>>& Buttons() {
@@ -302,7 +323,8 @@ std::vector<raw_ptr<views::View>>& Buttons() {
 
 // An outlined pill, like Ask Perch's shape: the icon, "Agent Tabs" in the
 // strip's text colour, then the count dimmer. A faint fill on hover.
-class AgentTabsButton : public views::Button, public AgentTabsObserver {
+class AgentTabsButton : public views::Button,
+                        public AgentTabsObserver {
   METADATA_HEADER(AgentTabsButton, views::Button)
 
  public:
@@ -310,7 +332,9 @@ class AgentTabsButton : public views::Button, public AgentTabsObserver {
       : views::Button(base::BindRepeating(&AgentTabsButton::Pressed,
                                           base::Unretained(this))),
         browser_(browser),
-        placement_(placement) {
+        placement_(placement),
+        pill_hover_animation_(this) {
+    pill_hover_animation_.SetSlideDuration(base::Milliseconds(120));
     auto* layout = SetLayoutManager(std::make_unique<views::BoxLayout>(
         views::BoxLayout::Orientation::kHorizontal,
         gfx::Insets::TLBR(0, 9, 0, 11), 6));
@@ -375,11 +399,15 @@ class AgentTabsButton : public views::Button, public AgentTabsObserver {
     bounds.Inset(0.5f);
     const float radius = bounds.height() / 2;
     const ButtonState state = GetState();
-    if (state == STATE_HOVERED || state == STATE_PRESSED) {
+    const double hover_t = pill_hover_animation_.GetCurrentValue();
+    const uint8_t alpha =
+        state == STATE_PRESSED
+            ? 0x24
+            : static_cast<uint8_t>(std::lround(0x14 * hover_t));
+    if (alpha > 0) {
       cc::PaintFlags fill;
       fill.setAntiAlias(true);
-      fill.setColor(SkColorSetA(foreground_,
-                                state == STATE_PRESSED ? 0x24 : 0x14));
+      fill.setColor(SkColorSetA(foreground_, alpha));
       canvas->DrawRoundRect(bounds, radius, fill);
     }
     cc::PaintFlags stroke;
@@ -391,7 +419,22 @@ class AgentTabsButton : public views::Button, public AgentTabsObserver {
   }
   void StateChanged(ButtonState old_state) override {
     views::Button::StateChanged(old_state);
+    const ButtonState state = GetState();
+    if (state == STATE_HOVERED || state == STATE_PRESSED) {
+      pill_hover_animation_.Show();
+    } else {
+      pill_hover_animation_.Hide();
+    }
     SchedulePaint();
+  }
+
+  // views::AnimationDelegateViews:
+  void AnimationProgressed(const gfx::Animation* animation) override {
+    if (animation == &pill_hover_animation_) {
+      SchedulePaint();
+      return;
+    }
+    views::Button::AnimationProgressed(animation);
   }
 
  private:
@@ -422,6 +465,7 @@ class AgentTabsButton : public views::Button, public AgentTabsObserver {
   raw_ptr<views::Label> label_;
   raw_ptr<views::Label> count_;
   SkColor foreground_ = SK_ColorWHITE;
+  gfx::SlideAnimation pill_hover_animation_;
   PrefChangeRegistrar prefs_;
 };
 

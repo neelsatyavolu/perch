@@ -22,7 +22,7 @@ import { ClientRegistry, isMode, raisesMode } from "./clients";
 import { macConfirm, type Confirm } from "./confirm";
 import { MemoryKeychain, type Keychain } from "./keychain";
 import type { PerchPaths } from "./paths";
-import { cleanPrompt, SESSION_ID, type OnEnd } from "./protocol";
+import { APP_NEEDED, cleanPrompt, SESSION_ID, type OnEnd } from "./protocol";
 import type { Tasks } from "../app/tasks";
 import { ReplSessions } from "../agent/repl";
 import type { MemoryApi } from "../memory/api";
@@ -33,8 +33,7 @@ import { cdpTabGroups, SessionManager, type AgentSession, type TabGroups } from 
 export const VERSION = PERCH_VERSION;
 export const PERCH_APP = "/Applications/Perch.app";
 export const PERCH_BUNDLE_ID = "co.xanom.perch";
-/** What a command that needs the app answers without it; the CLI exits 3 (Perch not running) on it. */
-export const APP_NEEDED = "Tasks, memory and skills need the Perch app. Open Perch and try again.";
+export { APP_NEEDED };
 
 export type DaemonOptions = {
   paths: PerchPaths;
@@ -99,6 +98,41 @@ function adminOnly(conn: Connection): void {
 /** The tools an outside client may call: the browser tools. App tools are for Perch's own agent. */
 const CLIENT_TOOLS = TOOL_SPECS.filter((t) => t.name !== "done");
 const CLIENT_TOOL_NAMES = new Set(CLIENT_TOOLS.map((t) => t.name));
+
+/** Read-only memory tools exposed to outside MCP clients (including `perch mcp --memory`). */
+const MEMORY_TOOL_SPECS = [
+  {
+    name: "memory_search",
+    description: "Search Perch's encrypted memory for facts about the user, people, projects, sites, and preferences.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Keywords or question to search for" },
+        limit: { type: "number", description: "Maximum number of results (default 10)" },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "memory_list",
+    description: "List all pages in Perch's memory (paths, titles, and fact counts).",
+    parameters: { type: "object", properties: {}, required: [], additionalProperties: false },
+  },
+  {
+    name: "memory_show",
+    description: "Read a memory page by path or id (for example USER.md; see memory_list).",
+    parameters: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Page path or id, e.g. USER.md" },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+  },
+] as const;
+const MEMORY_TOOL_NAMES = new Set<string>(MEMORY_TOOL_SPECS.map((t) => t.name));
 
 const MODE_TEXT: Record<Mode, string> = {
   ask: "ask before every change",
@@ -177,6 +211,41 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
     if (!api) throw new Error("Memory is off in Perch's settings.");
     return api;
   };
+  const searchMemory = async (conn: Connection, query: string, limit: number) => {
+    const api = await memoryOf(conn);
+    const hits = unwrap(await api.search({ query, limit }));
+    await audit.append({ time: new Date().toISOString(), tab: "", site: "memory", action: "memory_search", detail: `search (${query.length} characters)`, client: conn.client.name, approved: null, result: "ok" });
+    return hits;
+  };
+  const listMemory = async (conn: Connection) => unwrap(await (await memoryOf(conn)).listPages({}));
+  const showMemory = async (conn: Connection, wanted: string) => {
+    const api = await memoryOf(conn);
+    const page = unwrap(await api.listPages({})).find((p) => p.path === wanted || p.id === wanted || p.path === `${wanted}.md`);
+    if (!page) throw new Error(`No memory page "${wanted}". List them with: perch memory list`);
+    await audit.append({ time: new Date().toISOString(), tab: "", site: "memory", action: "memory_show", detail: page.path, client: conn.client.name, approved: null, result: "ok" });
+    return unwrap(await api.getPage({ id: page.id }));
+  };
+  const runMemoryTool = async (conn: Connection, name: string, args: Record<string, unknown>) => {
+    try {
+      if (name === "memory_search") {
+        const query = need(args, "query");
+        const limit = typeof args.limit === "number" && Number.isFinite(args.limit) ? args.limit : 10;
+        const hits = await searchMemory(conn, query, limit);
+        const content = hits.length ? hits.map((h) => `${h.path}  ${h.title}\n  ${h.snippet.replace(/\s+/g, " ").trim()}`).join("\n") : "Nothing in memory matches.";
+        return { content };
+      }
+      if (name === "memory_list") {
+        const pages = await listMemory(conn);
+        const content = pages.length ? pages.map((p) => `${p.path}  ${p.title} (${p.facts} ${p.facts === 1 ? "fact" : "facts"})`).join("\n") : "Memory is empty.";
+        return { content };
+      }
+      const page = await showMemory(conn, need(args, "path"));
+      const history = page.history.length ? `\n\n## Earlier\n${page.history.map((f) => `- ${f.text}`).join("\n")}` : "";
+      return { content: `# ${page.title}\n${page.path}\n\n${page.current.map((f) => `- ${f.text}`).join("\n")}${history}` };
+    } catch (error) {
+      return { content: error instanceof Error ? error.message : String(error), isError: true };
+    }
+  };
 
   const repls = new ReplSessions();
 
@@ -199,7 +268,13 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
       label: conn.session.label,
       sessions: manager.list(),
     }),
-    tools: async (conn) => [...CLIENT_TOOLS, ...(sidebarRunOf(conn)?.extras?.specs() ?? [])].map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters })),
+    tools: async (conn, params) => {
+      if (conn.client.name === SIDEBAR_CLIENT) {
+        return [...CLIENT_TOOLS, ...(sidebarRunOf(conn)?.extras?.specs() ?? [])].map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters }));
+      }
+      const specs = params.memoryOnly ? MEMORY_TOOL_SPECS : [...CLIENT_TOOLS, ...(opts.outside?.() ? MEMORY_TOOL_SPECS : [])];
+      return specs.map((t) => ({ name: t.name, description: t.description, inputSchema: t.parameters }));
+    },
     call: async (conn, params) => {
       const name = str(params, "name");
       const args = params.args ?? {};
@@ -207,6 +282,7 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
       if (typeof args !== "object" || args === null || Array.isArray(args)) throw new Error("args must be an object.");
       const extras = sidebarRunOf(conn)?.extras;
       if (extras?.handles(name)) return extraCall(conn, extras, { id: `${Date.now()}`, name, args: args as Record<string, unknown> });
+      if (conn.client.name !== SIDEBAR_CLIENT && MEMORY_TOOL_NAMES.has(name)) return runMemoryTool(conn, name, args as Record<string, unknown>);
       if (!CLIENT_TOOL_NAMES.has(name)) return { content: `Perch has no tool "${name}" for outside agents.`, isError: true };
       const call = { id: `${Date.now()}`, name, args: args as Record<string, unknown> };
       // An outside agent's steps show in its chat, so clicking one of its agent tabs shows its work.
@@ -239,22 +315,9 @@ export async function startDaemon(opts: DaemonOptions): Promise<Daemon> {
     "task.stop": async (conn, params) => outsideOf(conn).tasks.stop(conn.client.name, need(params, "id")),
     "task.delete": async (conn, params) => outsideOf(conn).tasks.remove(conn.client.name, need(params, "id")),
     "task.models": async (conn) => outsideOf(conn).tasks.models(),
-    "memory.search": async (conn, params) => {
-      const api = await memoryOf(conn);
-      const limit = typeof params.limit === "number" ? params.limit : 10;
-      const hits = unwrap(await api.search({ query: need(params, "query"), limit }));
-      await audit.append({ time: new Date().toISOString(), tab: "", site: "memory", action: "memory_search", detail: `search (${need(params, "query").length} characters)`, client: conn.client.name, approved: null, result: "ok" });
-      return hits;
-    },
-    "memory.list": async (conn) => unwrap(await (await memoryOf(conn)).listPages({})),
-    "memory.show": async (conn, params) => {
-      const api = await memoryOf(conn);
-      const wanted = need(params, "path");
-      const page = unwrap(await api.listPages({})).find((p) => p.path === wanted || p.id === wanted || p.path === `${wanted}.md`);
-      if (!page) throw new Error(`No memory page "${wanted}". List them with: perch memory list`);
-      await audit.append({ time: new Date().toISOString(), tab: "", site: "memory", action: "memory_show", detail: page.path, client: conn.client.name, approved: null, result: "ok" });
-      return unwrap(await api.getPage({ id: page.id }));
-    },
+    "memory.search": async (conn, params) => searchMemory(conn, need(params, "query"), typeof params.limit === "number" ? params.limit : 10),
+    "memory.list": async (conn) => listMemory(conn),
+    "memory.show": async (conn, params) => showMemory(conn, need(params, "path")),
     "skills.list": async (conn) => (await outsideOf(conn).skills()).list().map((s) => ({ name: s.name, description: s.description, origin: s.origin })),
     "skills.show": async (conn, params) => {
       const text = (await outsideOf(conn).skills()).read(need(params, "name"), str(params, "file") ?? "SKILL.md");

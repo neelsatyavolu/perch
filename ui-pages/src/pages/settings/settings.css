@@ -1,10 +1,17 @@
 /* Settings: a lifted 240px nav with grouped sections, then the page on a rounded card panel with a centred
    672px column. Rows bleed 14px past the column so their text lines up with the title and section labels. */
 
-.settings { display: flex; height: 100vh; background: var(--canvas); }
+.settings { --mute: var(--mute-glass); display: flex; height: 100vh; background: transparent; }
 .snav {
-  width: 240px; flex: none; padding: 8px 6px 40px 8px; display: flex; flex-direction: column; gap: 12px;
-  height: 100vh; overflow-y: auto; background: var(--side); border-right: 1px solid var(--hair);
+  width: 236px; flex: none; padding: 10px 8px 40px; display: flex; flex-direction: column; gap: 12px;
+  height: 100vh; overflow-y: auto; background: color-mix(in srgb, var(--ink) 3%, transparent);
+  box-shadow: inset -1px 0 0 color-mix(in srgb, var(--hair) 80%, transparent);
+}
+:root[data-theme="contrast"] .settings, :root[data-theme="contrast"] .spage-panel { background: var(--canvas); }
+:root[data-theme="contrast"] .snav { background: var(--side); box-shadow: inset -1px 0 0 var(--hair); }
+@media (prefers-reduced-transparency: reduce) {
+  .settings, .spage-panel { background: var(--canvas); }
+  .snav { background: var(--side); }
 }
 .snav .snav-search { margin: 0; }
 .snav-group ul { list-style: none; margin: 0; padding: 0; }
@@ -18,9 +25,10 @@
 
 .spage-panel {
   flex: 1; min-width: 0; position: relative; margin: 0; border-radius: 0;
-  background: var(--canvas); box-shadow: none; overflow-y: auto;
+  background: transparent; box-shadow: none; overflow-y: auto;
 }
-.spage { max-width: 672px; margin: 0 auto; padding: 64px 32px 160px; }
+@keyframes spage-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
+.spage { max-width: 672px; margin: 0 auto; padding: 64px 32px 160px; animation: spage-in 180ms var(--ease) both; }
 .spage h1 { font-size: 24px; line-height: 32px; letter-spacing: -0.01em; margin-bottom: 24px; }
 .spage h1:focus, .spage h1:focus-visible { outline: none; }
 .sec { display: grid; gap: 32px; }
@@ -38,7 +46,7 @@ dialog.dlg .card { margin: 0; }
   background: none; border: 0; text-align: left; cursor: default; color: var(--mute); transition: background 120ms var(--ease);
 }
 .result .rt { display: grid; gap: 2px; min-width: 0; }
-.result:hover { background: var(--fill-hover); }
+.result:hover { background: var(--glass-card-hover); }
 .result:hover .cap { color: color-mix(in srgb, var(--mute) 85%, var(--ink)); }
 .result .n { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
 
@@ -47,15 +55,16 @@ dialog.dlg .card { margin: 0; }
 .mode-list { display: grid; }
 .mode-opt {
   display: grid; grid-template-columns: 20px 1fr; gap: 10px; align-items: start; padding: 14px; border: 0;
-  text-align: left; cursor: default; width: 100%; transition: background 120ms var(--ease);
+  background: transparent; text-align: left; cursor: default; width: 100%; transition: background 120ms var(--ease);
 }
-.mode-opt:hover:not(:disabled) { background: var(--fill-hover); }
+.mode-opt:hover:not(:disabled) { background: var(--glass-card-hover); }
 .mode-opt:hover:not(:disabled) .d { color: color-mix(in srgb, var(--mute) 85%, var(--ink)); }
 .mode-opt .n { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
 .mode-opt .d { color: var(--mute); font-size: 12px; }
-.mode-opt .radio { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--field); margin-top: 2px; display: grid; place-items: center; }
+.mode-opt .radio { width: 16px; height: 16px; border-radius: 50%; border: 1px solid var(--field); margin-top: 2px; display: grid; place-items: center; transition: border-color 140ms var(--ease); }
+.mode-opt .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); transform: scale(0); opacity: 0; transition: transform 150ms var(--ease), opacity 140ms var(--ease); }
 .mode-opt[aria-checked="true"] .radio { border-color: var(--ink); }
-.mode-opt[aria-checked="true"] .radio::after { content: ""; width: 8px; height: 8px; border-radius: 50%; background: var(--ink); }
+.mode-opt[aria-checked="true"] .radio::after { transform: scale(1); opacity: 1; }
 .mode-opt:disabled { cursor: default; }
 .mode-opt:disabled .n, .mode-opt:disabled .d { color: var(--mute); }
 
@@ -136,7 +145,7 @@ legend.cand-src { padding: 6px 0 0; }
 #task-models .srow .ctl .lbl-sw { color: var(--mute); font-size: 12px; }
 
 /* Sync: the pairing QR sits on its own white square so any camera reads it in every theme. */
-.pairing { display: grid; grid-template-columns: 168px 1fr; gap: 20px; align-items: start; padding: 16px; background: var(--fill); }
+.pairing { display: grid; grid-template-columns: 168px 1fr; gap: 20px; align-items: start; padding: 16px; background: var(--glass-card); }
 .qr { width: 168px; height: 168px; border-radius: 8px; display: block; }
 .pairing-text { display: grid; gap: 10px; justify-items: start; }
 .pairing-code, .recovery { font-size: 18px; letter-spacing: 0.06em; user-select: all; }
@@ -150,7 +159,7 @@ legend.cand-src { padding: 6px 0 0; }
 
 /* Profile: the name field fits its row; the icons are a grid of round pictures, the chosen one ringed. */
 .profile-name { width: 220px; }
-.profile-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; padding: 12px; background: var(--fill); }
+.profile-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(48px, 1fr)); gap: 8px; padding: 12px; background: var(--glass-card); }
 .profile-icon { width: 48px; height: 48px; padding: 2px; border: 0; border-radius: 50%; background: none; cursor: pointer; justify-self: center;
   box-shadow: inset 0 0 0 1px var(--hair); transition: box-shadow 120ms var(--ease); }
 .profile-icon:hover { box-shadow: inset 0 0 0 1px var(--hair-strong); }

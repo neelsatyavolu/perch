@@ -181,6 +181,7 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
         </button>
       </header>
       <Thread
+        key={view.chat?.id ?? tab?.id ?? "empty"}
         client={client}
         view={view}
         error={chat.error}

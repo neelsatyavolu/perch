@@ -64,8 +64,10 @@ async function shiftEnter(tab: Tab): Promise<void> {
 }
 
 async function typeLine(tab: Tab, text: string, fast = false): Promise<void> {
-  const keyed = (fast && text.length > 1) || text.length > KEY_BY_KEY_LIMIT ? text.slice(-1) : text;
-  if (keyed.length < text.length) await tab.send("Input.insertText", { text: text.slice(0, -1) });
+  const chars = [...text];
+  const bulk = (fast && chars.length > 1) || chars.length > KEY_BY_KEY_LIMIT;
+  const keyed = bulk ? chars.slice(-1) : chars;
+  if (bulk) await tab.send("Input.insertText", { text: chars.slice(0, -1).join("") });
   for (const ch of keyed) {
     const def = keyForChar(ch);
     if (!def) {

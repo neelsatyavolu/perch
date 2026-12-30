@@ -9,6 +9,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/no_destructor.h"
+#include "base/time/time.h"
 #include "chrome/browser/perch/hide_chrome/hide_chrome_mac.h"
 #include "chrome/browser/perch/onboarding/onboarding.h"
 #include "chrome/browser/perch/perch_pref_names.h"
@@ -18,10 +19,16 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model_observer.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/top_container_view.h"
 #include "chrome/browser/ui/views/location_bar/location_bar_view.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/animation/tween.h"
+#include "ui/gfx/geometry/transform.h"
+#include "ui/views/animation/animation_builder.h"
 #include "ui/views/focus/focus_manager.h"
 
 namespace perch {
@@ -117,12 +124,25 @@ bool WelcomeShowing(const BrowserWindowInterface* browser) {
 }
 
 void Relayout(BrowserWindowInterface* browser) {
+  const bool hidden = IsChromeHidden(browser);
   // The welcome page keeps the window's close, minimise and zoom buttons.
-  SetTrafficLightsHidden(browser,
-                         IsChromeHidden(browser) && !WelcomeShowing(browser));
+  SetTrafficLightsHidden(browser, hidden && !WelcomeShowing(browser));
   if (BrowserView* view = BrowserView::GetBrowserViewForBrowser(browser)) {
     view->ToolbarSizeChanged(/*is_animating=*/false);
     view->InvalidateLayout();
+    if (!hidden && gfx::Animation::ShouldRenderRichAnimation() &&
+        view->top_container() && view->top_container()->layer()) {
+      ui::Layer* layer = view->top_container()->layer();
+      layer->SetOpacity(0.0f);
+      layer->SetTransform(gfx::Transform::MakeTranslation(0.0f, -10.0f));
+      views::AnimationBuilder()
+          .SetPreemptionStrategy(
+              ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
+          .Once()
+          .SetDuration(base::Milliseconds(180))
+          .SetOpacity(layer, 1.0f, gfx::Tween::FAST_OUT_SLOW_IN)
+          .SetTransform(layer, gfx::Transform(), gfx::Tween::FAST_OUT_SLOW_IN);
+    }
   }
 }
 

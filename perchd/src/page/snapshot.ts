@@ -112,8 +112,9 @@ export async function snapshot(tab: Tab, opts: SnapshotOptions = {}): Promise<Sn
   if ((opts.ref || opts.selector) && !scoped) {
     return { text: `- (no element matched ${opts.ref ? `ref ${opts.ref}` : `selector "${opts.selector}"`})`, refs, omitted: 0 };
   }
+  const mainSecrets = secretTexts(tab, null, undefined).catch(() => [] as string[]);
   const [, { frameTree }, , layout] = await Promise.all([
-    tab.send("DOM.getDocument", { depth: 0 }),
+    ensureDom(tab),
     tab.send<{ frameTree: FrameTree }>("Page.getFrameTree"),
     enableAccessibility(tab, undefined),
     captureLayout(tab),
@@ -122,11 +123,12 @@ export async function snapshot(tab: Tab, opts: SnapshotOptions = {}): Promise<Sn
   const crossSite = [...tab.frameSessions.keys()].filter((id) => !inProcess.includes(id));
   const frames = [...inProcess, ...crossSite];
   const full = opts.full ?? Boolean(scoped);
+  const crossSecrets = crossSite.map((id) => secretTexts(tab, null, tab.frameSessions.get(id)).catch(() => [] as string[]));
   const owners = frames.length > 1 ? await frameOwners(tab, frames.slice(1)) : new Map<number, string>();
   const trees = await loadTrees(tab, frames, layout, full, owners);
   await fillMissingAttrs(tab, trees, layout);
   const ctx: Ctx = { trees, secrets: rememberedSecrets(tab), frameOwners: owners, layout, refs, full, interactive: Boolean(opts.interactive), omitted: 0 };
-  await hideSecretNames(ctx, tab);
+  await hideSecretNames(ctx, tab, frames[0]!, [mainSecrets, ...crossSecrets]);
   if (scoped) {
     for (const tree of trees.values()) {
       if ((tree.session ?? undefined) !== (scoped.session ?? undefined)) continue;
@@ -149,6 +151,13 @@ export function flattenFrames(tree: FrameTree): string[] {
 }
 
 const enabled = new WeakMap<Tab, Set<string>>();
+const domPrepared = new WeakMap<Tab, number>();
+
+async function ensureDom(tab: Tab): Promise<void> {
+  if (domPrepared.get(tab) === tab.documentLoads) return;
+  await tab.send("DOM.getDocument", { depth: 0 });
+  domPrepared.set(tab, tab.documentLoads);
+}
 
 async function enableAccessibility(tab: Tab, session: string | undefined): Promise<void> {
   let sessions = enabled.get(tab);
@@ -426,10 +435,13 @@ function secrecy(ctx: Ctx, tree: Tree, node: AXNode, role: string): { secret: bo
 }
 
 /** Takes what secret fields hold out of the names around them (secret-text.ts). */
-async function hideSecretNames(ctx: Ctx, tab: Tab): Promise<void> {
-  // Read from the page as well: a field inside a link or a button is not among the nodes loaded.
-  const read = [...ctx.trees.values()].map((t) => (t.root?.backendDOMNodeId === undefined ? [] : secretTexts(tab, t.root.backendDOMNodeId, t.session).catch(() => [] as string[])));
-  const texts = (await Promise.all(read)).flat();
+async function hideSecretNames(ctx: Ctx, tab: Tab, mainFrameId: string, prefetched: Promise<string[]>[]): Promise<void> {
+  // In-process child iframes share the main session, so they need their own document backendNodeId.
+  // The main frame and cross-site frames were already scanned in parallel with loadTrees().
+  const inProcessChildren = [...ctx.trees.values()]
+    .filter((t) => !t.session && t.frameId !== mainFrameId && t.root?.backendDOMNodeId !== undefined)
+    .map((t) => secretTexts(tab, t.root!.backendDOMNodeId!, undefined).catch(() => [] as string[]));
+  const texts = (await Promise.all([...prefetched, ...inProcessChildren])).flat();
   for (const tree of ctx.trees.values()) {
     for (const node of tree.nodes.values()) {
       const role = str(node.role);
@@ -503,8 +515,8 @@ function fitBudget(lines: string[], budget: number, omitted: number, refs: RefTa
   const cap = budget.toLocaleString("en-US");
   const notice = (n: number, chars: number) =>
     full
-      ? `- … ${n.toLocaleString("en-US")} more lines (${chars.toLocaleString("en-US")} characters) left out: even the full snapshot stops at ${cap} characters. Use find to get refs anywhere on the page by name, scroll and snapshot to read the part you need, or read_document with this page's address for its text`
-      : `- … ${n.toLocaleString("en-US")} more lines cut at ${cap} characters; scroll or ask for the full page`;
+      ? `- … ${n.toLocaleString("en-US")} more lines (${chars.toLocaleString("en-US")} characters) left out: even the full snapshot stops at ${cap} characters. Use find to get refs anywhere on the page by name, interactive: true or selector to narrow the snapshot, scroll and snapshot to read the part you need, or read_document with this page's address for its text`
+      : `- … ${n.toLocaleString("en-US")} more lines cut at ${cap} characters; scroll, use interactive: true or selector, or ask for the full page`;
   const room = budget - notice(lines.length, budget * 100).length - 1;
   let size = 0;
   for (let i = 0; i < lines.length; i++) {

@@ -46,6 +46,7 @@ type FrameProps = { readonly children: ComponentChildren; readonly api?: PerchAp
 export function PageFrame({ children, api: injected, title }: FrameProps) {
   const [api, setApi] = useState<PerchApi | null | undefined>(injected);
   const [appearance, setAppearance] = useState<Appearance>(DEFAULT_APPEARANCE);
+  const appearanceRef = useRef<Appearance>(DEFAULT_APPEARANCE);
   const [status, setStatus] = useState<{ text: string; tone: "polite" | "error"; on: boolean }>({ text: "", tone: "polite", on: false });
   const timer = useRef<ReturnType<typeof setTimeout>>();
 
@@ -56,6 +57,7 @@ export function PageFrame({ children, api: injected, title }: FrameProps) {
   }, []);
 
   const paint = useCallback((a: Appearance) => {
+    appearanceRef.current = a;
     applyAppearance(document.documentElement, a, readSystemPrefs(window));
     const s = storage();
     if (s) cacheAppearance(a, s);
@@ -66,6 +68,7 @@ export function PageFrame({ children, api: injected, title }: FrameProps) {
     let live = true;
     api.getAppearance().then((a) => {
       if (!live) return;
+      appearanceRef.current = a;
       setAppearance(a);
       paint(a);
     }, () => undefined);
@@ -82,12 +85,15 @@ export function PageFrame({ children, api: injected, title }: FrameProps) {
     if (!isBridge(bridge)) return;
     return bridge.subscribe("appearance", (data) => {
       if (!isAppearance(data)) return;
+      appearanceRef.current = data;
       setAppearance(data);
       paint(data);
     });
   }, [api]);
 
-  useEffect(() => watchSystemPrefs(window, () => paint(appearance)), [appearance]);
+  // Read the latest appearance through appearanceRef so a prefers-color-scheme
+  // change fired in the same turn as a theme switch never repaints a stale theme.
+  useEffect(() => watchSystemPrefs(window, () => paint(appearanceRef.current)), [paint]);
 
   // The toast fades out with its message in place, then empties, so the same message is read again next time.
   const hide = useCallback(() => {

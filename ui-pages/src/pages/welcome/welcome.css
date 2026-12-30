@@ -1,8 +1,10 @@
 /* Welcome: fills the window (Perch hides its bars on first run) and is one of the few places
    Newsreader appears (DESIGN.md). */
 
-html:has(.wl-stage), body:has(.wl-stage) { background: var(--card); }
-.wl-stage { min-height: 100vh; display: grid; grid-template-rows: 52px 1fr; background: var(--card); }
+html:has(.wl-stage), body:has(.wl-stage) { background: transparent; }
+.wl-stage { --mute: var(--mute-glass); min-height: 100vh; display: grid; grid-template-rows: 52px 1fr; background: transparent; }
+:root[data-theme="contrast"] .wl-stage { background: var(--card); }
+@media (prefers-reduced-transparency: reduce) { .wl-stage { background: var(--card); } }
 
 /* The bar starts right of the window's close, minimise and zoom buttons. */
 .wl-top { position: relative; display: flex; align-items: center; gap: 16px; padding: 0 24px 0 92px; }

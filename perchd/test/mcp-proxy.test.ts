@@ -137,3 +137,120 @@ test("an error with a system code (ENOENT) still answers with a numeric JSON-RPC
   proxy.close();
   other.cleanup();
 });
+
+test("perch mcp --memory exposes and runs memory tools while refusing browser tools", async () => {
+  const memHome = tempProfile();
+  const memPaths = perchPaths({ PERCH_HOME: memHome.dir });
+  const memKeychain = new MemoryKeychain();
+  const pages = [
+    { id: "user", path: "USER.md", title: "About the user", facts: 2, updated: "2026-12-01T00:00:00.000Z", category: "user" },
+  ];
+  const fakeMemory = {
+    listPages: async () => ({ ok: true as const, data: pages }),
+    search: async ({ query }: { query: string }) => ({
+      ok: true as const,
+      data: query.toLowerCase().includes("seat")
+        ? [{ path: "USER.md", title: "About the user", snippet: "Prefers window seats on flights", score: 0.95 }]
+        : [],
+    }),
+    getPage: async ({ id }: { id: string }) => ({
+      ok: true as const,
+      data: { id, path: "USER.md", title: "About the user", current: [{ text: "Prefers window seats on flights" }], history: [] },
+    }),
+  };
+  const memDaemon = await startDaemon({
+    paths: memPaths,
+    keychain: memKeychain,
+    launch: () => Promise.reject(new Error("browser should not launch in --memory mode")),
+    outside: () => ({ memory: async () => fakeMemory as never, skills: async () => ({ list: () => [], read: () => null }) as never, tasks: {} as never }),
+  });
+  try {
+    const queue: string[] = [];
+    let wake: (() => void) | null = null;
+    let ended = false;
+    const waiting = new Map<number, (msg: any) => void>();
+    let nextId = 1;
+    const push = (msg: object) => {
+      queue.push(JSON.stringify(msg));
+      wake?.();
+    };
+    async function* lines() {
+      for (;;) {
+        while (queue.length) yield queue.shift()!;
+        if (ended) return;
+        await new Promise<void>((r) => (wake = r));
+      }
+    }
+    const done = runMcp(["--memory", "--session", "mem-1"], { env: { PERCH_HOME: memHome.dir }, cwd: "/work/perch", keychain: memKeychain, stdout: () => {}, stderr: () => {}, autostart: false }, {
+      lines: lines(),
+      write: (line) => {
+        const msg = JSON.parse(line);
+        waiting.get(msg.id)?.(msg);
+      },
+    });
+    const rpc = (method: string, params: object = {}): Promise<any> => {
+      const id = nextId++;
+      push({ jsonrpc: "2.0", id, method, params });
+      return new Promise((resolve) => waiting.set(id, resolve));
+    };
+    const stop = async () => {
+      ended = true;
+      wake?.();
+      await done;
+    };
+    await rpc("initialize", { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "claude-code", version: "3" } });
+    const list = await rpc("tools/list");
+    const names = list.result.tools.map((t: { name: string }) => t.name);
+    expect(names).toEqual(["memory_search", "memory_list", "memory_show"]);
+    // Cached tools/list returns identical tools on subsequent calls.
+    const listAgain = await rpc("tools/list");
+    expect(listAgain.result.tools.map((t: { name: string }) => t.name)).toEqual(["memory_search", "memory_list", "memory_show"]);
+
+    const listed = await rpc("tools/call", { name: "memory_list", arguments: {} });
+    expect(listed.result.isError).toBe(false);
+    expect(listed.result.content[0].text).toContain("USER.md  About the user (2 facts)");
+
+    const found = await rpc("tools/call", { name: "memory_search", arguments: { query: "window seat" } });
+    expect(found.result.isError).toBe(false);
+    expect(found.result.content[0].text).toContain("Prefers window seats on flights");
+
+    const shown = await rpc("tools/call", { name: "memory_show", arguments: { path: "USER.md" } });
+    expect(shown.result.isError).toBe(false);
+    expect(shown.result.content[0].text).toContain("# About the user");
+
+    const blocked = await rpc("tools/call", { name: "navigate", arguments: { url: "https://example.com" } });
+    expect(blocked.result.isError).toBe(true);
+    expect(blocked.result.content[0].text).toContain("disabled in --memory read-only mode");
+
+    await stop();
+  } finally {
+    await memDaemon.stop();
+    memHome.cleanup();
+  }
+});
+
+test("McpProxy only prefixes 'Perch is not available:' on transport errors, not daemon RPC errors", async () => {
+  // Transport error (no daemon running at this PERCH_HOME): gets the unavailable prefix.
+  const empty = tempProfile();
+  const downProxy = new McpProxy(
+    { env: { PERCH_HOME: empty.dir }, cwd: "/work/perch", keychain, stdout: () => {}, stderr: () => {}, autostart: false },
+    { client: "claude-code", session: "down-1", title: "perch", onEnd: "close" },
+    () => {},
+  );
+  const downRes = await downProxy.message({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name: "tabs", arguments: {} } });
+  expect(downRes?.result?.isError).toBe(true);
+  expect(downRes?.result?.content?.[0]?.text).toStartWith("Perch is not available: ");
+  downProxy.close();
+  empty.cleanup();
+
+  // Daemon RPC error (invalid non-object arguments): surfaced verbatim without the unavailable prefix.
+  const liveProxy = new McpProxy(
+    { env: { PERCH_HOME: home.dir }, cwd: "/work/perch", keychain, stdout: () => {}, stderr: () => {}, autostart: false },
+    { client: "claude-code", session: "rpc-err-1", title: "perch", onEnd: "close" },
+    () => {},
+  );
+  const rpcRes = await liveProxy.message({ jsonrpc: "2.0", id: 2, method: "tools/call", params: { name: "tabs", arguments: "not-an-object" } });
+  expect(rpcRes?.result?.isError).toBe(true);
+  expect(rpcRes?.result?.content?.[0]?.text).toBe("args must be an object.");
+  liveProxy.close();
+});

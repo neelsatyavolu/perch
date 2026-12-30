@@ -3,14 +3,11 @@
  * for agents, skill installers, and `perch serve`, which runs perchd itself.
  */
 
-import { createInterface } from "node:readline/promises";
-import guide from "../../skills/perch/guide.md" with { type: "text" };
 import { closest, parseArgs, UsageError } from "./args";
 import { DaemonNotRunning, NOT_RUNNING } from "./client";
-import { browserCommands, sessionCommands } from "./commands";
-import { SESSION_USAGE, taskCommands } from "./tasks";
 import type { CliIO } from "./io";
-import { APP_NEEDED, VERSION } from "../daemon/daemon";
+import { APP_NEEDED } from "../daemon/protocol";
+import { PERCH_VERSION as VERSION } from "../version";
 
 export type { CliIO } from "./io";
 
@@ -27,18 +24,20 @@ Tasks (each is a Perch chat you can open, resume and steer):
   perch models [--json]            the models a task can use, and the efforts each takes
 
 Browser (in this terminal's own tab group, or PERCH_SESSION's; --session <name> for another):
-  perch open <url> | navigate <url> | back | tabs
-  perch snapshot [--full]          read the current tab; elements have refs like e12
+  perch open <url> [--sub-profile <name>] | navigate <url> | back | tabs | close [<tab id>]
+  perch snapshot [--full] [--interactive] [--diff] [--selector <css>] [--ref <ref>]
+                                   read the current tab; elements have refs like e12
   perch find <name> [--role button] [--contains]   refs for elements anywhere on the page
   perch scroll [down | up | <px>]  scroll the page, to read past what a snapshot shows
-  perch click <ref> | type <ref> <text> [--submit] | select <ref> <option> | press <key>
+  perch click <ref> [--confirm] | type <ref> <text> [--submit] | select <ref> <option> | press <key>
   perch hover <ref>                move the mouse over an element, for menus and tooltips
-  perch wait "<text>" [--timeout 10s] | wait --seconds <n>   wait for text, or a while
+  perch wait "<text>" [--gone] [--timeout 10s] | wait --seconds <n>   wait for text, or a while
   perch switch <tab id>            work in another tab, by its id from perch tabs
   perch downloads                  files downloaded in the last hour, with their paths
-  perch network [<url text>] [--type Fetch] [--failed]   the requests the page made since it loaded
+  perch network [<url text>] [--type Fetch] [--failed] [--console] [--body-url <url>]
+                                   inspect page requests, console logs, or a same-origin GET body
   perch read <url | download path> [--from n]   the text of a PDF, .docx, .pptx, .xlsx or page
-  perch screenshot [-o file.jpg]   save what the tab shows
+  perch screenshot [-o file.jpg] [--annotated] [--selector <css>]   save what the tab shows
   perch repl ["<js>"] [--reset]   a JavaScript session over your tabs, like aside repl:
                                    await openTab(url), snapshot(page), page.locator(ref).click();
                                    variables stay between runs. No code opens a prompt
@@ -58,7 +57,7 @@ Sessions and clients:
   perch transcript [--chat <id>] [--json] | --list   a chat's debug transcript (newest chat by default)
 
 Agents:
-  perch mcp [--client C] [--session S] [--agent A] [--title T] [--on-end close|sleep]
+  perch mcp [--client C] [--session S] [--agent A] [--title T] [--on-end close|sleep] [--memory]
   perch skill install claude|claude-desktop|codex|grok      add Perch's skill and MCP server
   perch skill uninstall claude|claude-desktop|codex|grok
   perch guide                      how agents use Perch
@@ -85,13 +84,26 @@ function helpFor(name: string): string | null {
 
 type Command = (argv: string[], io: CliIO) => Promise<number>;
 
+const BROWSER_COMMAND_NAMES = [
+  "open", "close", "snapshot", "click", "type", "press", "script", "navigate", "select", "scroll",
+  "back", "eval", "repl", "screenshot", "find", "hover", "wait", "switch", "downloads", "network", "read", "tabs",
+] as const;
+const SESSION_COMMAND_NAMES = ["status", "sessions", "focus", "transcript", "clients"] as const;
+const TASK_COMMAND_NAMES = ["exec", "memory", "skills"] as const;
+
+const lazyBrowser = (name: string): Command => async (argv, io) => (await import("./commands")).browserCommands[name]!(argv, io);
+const lazySession = (name: string): Command => async (argv, io) => (await import("./commands")).sessionCommands[name]!(argv, io);
+const lazyTask = (name: string): Command => async (argv, io) => (await import("./tasks")).taskCommands[name]!(argv, io);
+
 const commands: Record<string, Command> = {
-  ...browserCommands,
-  ...sessionCommands,
-  ...taskCommands,
+  ...Object.fromEntries(BROWSER_COMMAND_NAMES.map((name) => [name, lazyBrowser(name)])),
+  ...Object.fromEntries(SESSION_COMMAND_NAMES.map((name) => [name, lazySession(name)])),
+  ...Object.fromEntries(TASK_COMMAND_NAMES.map((name) => [name, lazyTask(name)])),
   // `perch session end` closes this terminal's tabs; every other `perch session` verb is about tasks.
   async session(argv, io) {
-    return argv[0] === "end" ? sessionCommands.session!(argv, io) : taskCommands.session!(argv, io);
+    return argv[0] === "end"
+      ? (await import("./commands")).sessionCommands.session!(argv, io)
+      : (await import("./tasks")).taskCommands.session!(argv, io);
   },
   async models(argv, io) {
     const a = parseArgs(argv, { flags: ["--json"] });
@@ -106,6 +118,7 @@ const commands: Record<string, Command> = {
     }
   },
   async guide(_argv, io) {
+    const { default: guide } = await import("../../skills/perch/guide.md", { with: { type: "text" } });
     io.stdout(guide);
     return 0;
   },
@@ -142,7 +155,12 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
     return 0;
   }
   if (Object.hasOwn(commands, name) && (rest.includes("--help") || rest.includes("-h"))) {
-    io.stdout(name === "session" && rest[0] !== "end" ? `${SESSION_USAGE}\n` : (helpFor(name) ?? USAGE));
+    if (name === "session" && rest[0] !== "end") {
+      const { SESSION_USAGE } = await import("./tasks");
+      io.stdout(`${SESSION_USAGE}\n`);
+    } else {
+      io.stdout(helpFor(name) ?? USAGE);
+    }
     return 0;
   }
   // Options before a task, as `perch -m codex/gpt-6.1-sol "<task>"` (Aside's form), mean exec.
@@ -163,7 +181,7 @@ export async function main(argv: string[], io: CliIO): Promise<number> {
   const command: Command | undefined = Object.hasOwn(commands, name)
     ? commands[name]
     : looksLikeUrl
-      ? (_rest, io2) => browserCommands.open!(argv, io2)
+      ? (_rest, io2) => commands.open!(argv, io2)
       : looksLikePrompt
         ? (_rest, io2) => commands.exec!(argv, io2)
         : undefined;
@@ -203,6 +221,7 @@ function terminalIO(): CliIO {
     stderr: (s) => void process.stderr.write(s),
     ask: tty
       ? async (question) => {
+          const { createInterface } = await import("node:readline/promises");
           const rl = createInterface({ input: process.stdin, output: process.stderr });
           try {
             return /^y(es)?$/i.test((await rl.question(`${question} [y/N] `)).trim());

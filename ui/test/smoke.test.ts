@@ -164,8 +164,8 @@ for (const { theme, accent } of pairs) {
       dot: !!document.querySelector('.side-h .dot:not(.live)'),
       url: location.href,
     }))()`);
-    // Sidebar uses a transparent body over macOS vibrancy with a frosted glass .side surface.
-    expect(seen.bg).toBe("rgba(0, 0, 0, 0)");
+    // Sidebar uses a transparent body over macOS vibrancy in glass themes, and opaque canvas in Contrast.
+    expect(seen.bg).toBe(theme.id === "contrast" ? hexToRgb(theme.canvas) : "rgba(0, 0, 0, 0)");
     expect(seen.accent.toUpperCase()).toBe(theme.dark ? accent.dark : accent.light);
     expect(seen.confirm).toBe("Send message");
     expect(seen.chip).toBe("Inbox (3) · Mailroom");
@@ -189,7 +189,8 @@ for (const { theme, accent } of pairs) {
       frame: new URL(document.querySelector('.art-frame').src).origin,
       width: document.querySelector('.art').getBoundingClientRect().width,
     }))()`);
-    expect(seen.bg).toBe(hexToRgb(theme.canvas));
+    // Full-page chat floats transparently over the unified glass sheet in glass themes, and stays opaque in Contrast.
+    expect(seen.bg).toBe(theme.id === "contrast" ? hexToRgb(theme.canvas) : "rgba(0, 0, 0, 0)");
     expect(seen.title).toBe("Subscriptions, last 12 months");
     expect(seen.frame).toBe(app.artifactServer.origin);
     expect(seen.width).toBe(360);

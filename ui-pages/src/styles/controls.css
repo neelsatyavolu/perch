@@ -3,19 +3,19 @@
 .btn {
   height: 32px; padding: 0 12px; border-radius: 8px; font-weight: 500; font-size: 13px; line-height: 1;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap; text-decoration: none;
-  border: 1px solid var(--hair); background: var(--fill); color: var(--ink); cursor: default;
+  border: 1px solid var(--hair); background: var(--glass-card); color: var(--ink); cursor: default;
   transition: opacity 120ms var(--ease), background 120ms var(--ease), color 120ms var(--ease), transform 120ms var(--ease);
 }
 /* Buttons keep the Mac's arrow; only links get the pointing hand. */
 a.btn { cursor: pointer; }
-.btn:hover:not(:disabled) { background: var(--fill-hover); }
+.btn:hover:not(:disabled) { background: var(--glass-card-hover); }
 .btn:active:not(:disabled), .ib:active:not(:disabled) { transform: scale(0.97); }
 /* Reduce Motion: the press stays a colour change only. */
 @media (prefers-reduced-motion: reduce) { .btn:active, .ib:active { transform: none; } }
 .btn:disabled { opacity: 0.5; cursor: default; }
 /* On a row that is already one step up, a button steps up once more so it still reads as a control. */
-.srow .btn, .card .btn { background: color-mix(in srgb, var(--ink) 5%, var(--fill)); }
-.srow .btn:hover:not(:disabled), .card .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 10%, var(--fill)); }
+.srow .btn, .card .btn { background: color-mix(in srgb, var(--ink) 7%, transparent); border-color: var(--hair-strong); }
+.srow .btn:hover:not(:disabled), .card .btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 13%, transparent); }
 .btn.outline, .srow .btn.outline { background: transparent; border-color: var(--hair-strong); }
 .btn.primary, .srow .btn.primary, .card .btn.primary { background: var(--btn-bg); color: var(--btn-fg); border-color: transparent; }
 .btn.primary:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--btn-fg)); }
@@ -57,13 +57,13 @@ a.btn { cursor: pointer; }
 .switch:disabled { opacity: 0.5; cursor: default; }
 
 /* Segmented control (radio group). */
-.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: var(--card); box-shadow: inset 0 0 0 1px var(--hair); gap: 2px; }
+.seg { display: inline-flex; padding: 2px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); gap: 2px; }
 .seg button {
   height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--mute);
-  font-weight: 500; font-size: 12px; cursor: default; transition: background 120ms var(--ease), color 120ms var(--ease);
+  font-weight: 500; font-size: 12px; cursor: default; transition: background 140ms var(--ease), color 140ms var(--ease), box-shadow 140ms var(--ease);
 }
-.seg button[aria-checked="true"] { background: var(--fill-hover); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair-strong); }
-:root[data-tone="light"] .seg button[aria-checked="true"] { background: var(--raised); }
+.seg button[aria-checked="true"] { background: color-mix(in srgb, var(--ink) 13%, var(--card)); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--hair-strong); }
+:root[data-tone="light"] .seg button[aria-checked="true"] { background: rgba(255, 255, 255, 0.88); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
 .seg button:hover { color: var(--ink); }
 /* In a form grid the control keeps its own width instead of stretching across the dialog. */
 .label > .seg, .dlg-b > .seg { justify-self: start; }
@@ -72,7 +72,8 @@ a.btn { cursor: pointer; }
 .tabs { display: inline-flex; gap: 4px; }
 .tabs button { font-weight: 500; font-size: 13px; background: none; border: 0; color: var(--mute); height: 28px; padding: 0 10px; border-radius: 8px; cursor: default; transition: background 120ms var(--ease), color 120ms var(--ease); }
 .tabs button:hover { color: var(--ink); }
-.tabs button[aria-selected="true"] { background: var(--fill); color: var(--ink); }
+.tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); }
+:root[data-tone="light"] .tabs button[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 6%, transparent); }
 
 /* Pickers are native selects, so the keyboard and VoiceOver work as on any Mac pop-up menu. */
 .picker {
@@ -128,27 +129,28 @@ textarea.field { height: auto; min-height: 88px; padding: 8px 10px; resize: vert
 .srow.sub { min-height: 44px; padding-left: 38px; }
 /* Site hosts and patterns as row titles: mono reads wider, so one step smaller and lighter. */
 .srow .n .mono { font-size: 13px; font-weight: 400; display: inline-block; line-height: 20px; vertical-align: top; }
-.srow.link { width: 100%; border: 0; background: var(--fill); text-align: left; cursor: default; color: inherit; font: inherit; transition: background 120ms var(--ease); }
+.srow.link { width: 100%; border: 0; background: var(--glass-card); text-align: left; cursor: default; color: inherit; font: inherit; transition: background 120ms var(--ease); }
 .srow.link > svg { color: var(--mute); }
-.srow.link:hover { background: var(--fill-hover); }
-.srow.hit { background: var(--fill-hover); }
+.srow.link:hover { background: var(--glass-card-hover); }
+.srow.hit { background: var(--glass-card-hover); }
 /* On the stepped-up fill, mute detail text lifts a little so it keeps 4.5:1 (Ink and Graphite fall short otherwise). */
 .srow.link:hover .d, .srow.hit .d { color: color-mix(in srgb, var(--mute) 85%, var(--ink)); }
 .tile {
-  width: 32px; height: 32px; border-radius: 8px; background: var(--card); color: var(--ink);
+  width: 32px; height: 32px; border-radius: 8px; background: color-mix(in srgb, var(--ink) 8%, transparent); color: var(--ink);
+  box-shadow: inset 0 0 0 1px var(--hair);
   display: grid; place-items: center; font-weight: 500; font-size: 13px; flex: none;
 }
-:root[data-tone="light"] .tile { background: var(--raised); }
+:root[data-tone="light"] .tile { background: color-mix(in srgb, var(--ink) 5%, transparent); }
 /* A browser's own app icon: macOS icons carry their own shape and margin, so no fill behind them. */
-.tile.tile-img, :root[data-tone="light"] .tile.tile-img { background: none; border-radius: 0; object-fit: contain; }
+.tile.tile-img, :root[data-tone="light"] .tile.tile-img { background: none; box-shadow: none; border-radius: 0; object-fit: contain; }
 /* A row that opens something: the whole row is the button, with a leading icon where other rows have tiles. */
 .more-row {
   display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 10px 14px; color: var(--ink);
-  border: 0; background: var(--fill); cursor: default; text-align: left; font-size: 14px; font-weight: 500; line-height: 20px;
+  border: 0; background: var(--glass-card); cursor: default; text-align: left; font-size: 14px; font-weight: 500; line-height: 20px;
   transition: background 120ms var(--ease);
 }
 .more-row > svg { color: var(--mute); }
-.more-row:hover { background: var(--fill-hover); }
+.more-row:hover { background: var(--glass-card-hover); }
 .more-row > svg.end { margin-left: auto; }
 /* In a card whose rows start with a 32px tile, the icon centres on the tiles and the words start with the names. */
 .card:has(.tile) .more-row > svg { margin: 0 8px; }
@@ -178,21 +180,23 @@ textarea.field { height: auto; min-height: 88px; padding: 8px 10px; resize: vert
   .srow .ctl { grid-column: 1 / -1; justify-content: flex-start; }
   .srow.link > svg { display: none; }
 }
-.chip2 { font: 12px var(--mono); color: var(--mute); padding: 2px 6px; border-radius: 6px; background: var(--card); white-space: nowrap; }
+.chip2 { font: 12px var(--mono); color: var(--body); padding: 2px 6px; border-radius: 6px; background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1px var(--hair); white-space: nowrap; }
 .row {
   height: var(--row); display: flex; align-items: center; gap: 8px; padding: 0 10px; border-radius: 8px; color: var(--body);
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: none; border: 0; width: 100%; text-align: left; cursor: default;
+  transition: background 120ms var(--ease), color 120ms var(--ease);
 }
 a.row { cursor: pointer; }
 .row:hover { background: var(--hover); }
 /* Selected: one surface step and a hairline, never an accent fill or edge (DESIGN.md). */
-.row[aria-current="page"], .row[aria-selected="true"] { background: var(--raised); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); }
+.row[aria-current="page"], .row[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); }
+:root[data-tone="light"] .row[aria-current="page"], :root[data-tone="light"] .row[aria-selected="true"] { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 .empty { padding: 16px 14px; color: var(--mute); font-size: 13px; }
 .note { color: var(--mute); font-size: 12px; text-wrap: pretty; }
 .err-note { color: var(--danger-text); font-size: 12px; }
 
 /* Panels (Memory setup, Import wizard). */
-.panel { border: 1px solid var(--hair-strong); border-radius: 12px; background: var(--fill); }
+.panel { border: 0; box-shadow: var(--glass-specular); border-radius: 12px; background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
 .panel .empty { padding: 16px; text-wrap: pretty; }
 .panel-h {
   min-height: 44px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 16px;
@@ -205,10 +209,21 @@ a.row { cursor: pointer; }
 
 /* Dialogs: native <dialog> for focus trapping, Escape and an inert page behind it. */
 dialog.dlg {
-  border: 1px solid var(--hair-strong); border-radius: 12px; background: var(--card); color: var(--body);
+  border: 0; box-shadow: var(--glass-specular), 0 24px 64px rgba(0, 0, 0, 0.36); border-radius: 14px;
+  background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
+  color: var(--body);
   padding: 0; width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 64px);
+  opacity: 0; transform: translateY(6px) scale(0.975);
+  transition: opacity 180ms var(--ease), transform 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete;
 }
-dialog.dlg::backdrop { background: var(--scrim); }
+dialog.dlg[open] { opacity: 1; transform: none; }
+@starting-style { dialog.dlg[open] { opacity: 0; transform: translateY(6px) scale(0.975); } }
+dialog.dlg::backdrop {
+  background: transparent;
+  transition: background 180ms var(--ease), overlay 180ms allow-discrete, display 180ms allow-discrete;
+}
+dialog.dlg[open]::backdrop { background: var(--scrim); }
+@starting-style { dialog.dlg[open]::backdrop { background: transparent; } }
 /* Confirming a restore (Settings › Privacy and the welcome page). */
 .restore-confirm { display: grid; gap: 12px; justify-items: start; }
 .restore-confirm > div { display: flex; gap: 8px; }
@@ -221,9 +236,10 @@ dialog.dlg::backdrop { background: var(--scrim); }
 /* A search field with its icon (Settings nav, Memory list). */
 .snav-search {
   display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 10px; margin-bottom: 12px; border-radius: 8px;
-  background: var(--fill); color: var(--mute);
+  background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hair) 80%, transparent);
+  color: var(--mute); transition: background 120ms var(--ease), box-shadow 120ms var(--ease);
 }
-.snav-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.snav-search:focus-within { background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 70%, transparent); }
 .snav-search input { flex: 1; min-width: 0; border: 0; background: none; color: var(--ink); outline: none; font-size: 13px; }
 .snav-search input::placeholder { color: var(--mute); }
 .snav-search input::-webkit-search-cancel-button { display: none; }
@@ -255,7 +271,7 @@ dialog.dlg::backdrop { background: var(--scrim); }
 .mm { position: absolute; top: calc(100% + 6px); right: 0; z-index: 20; width: 260px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; overflow: hidden; text-align: left;
   background: color-mix(in srgb, var(--raised) 72%, transparent); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
   border: 1px solid var(--hair-strong); border-radius: 12px; color: var(--body); font-size: 13px; animation: mm-in 120ms var(--ease); }
-@keyframes mm-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes mm-in { from { opacity: 0; transform: translateY(-4px) scale(0.975); } to { opacity: 1; transform: none; } }
 .mm-search { display: flex; align-items: center; gap: 8px; height: 36px; flex: none; padding: 0 12px; color: var(--mute); border-bottom: 1px solid var(--hair-strong); }
 .mm-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--ink); font: inherit; }
 .mm-search input::placeholder { color: var(--mute); }

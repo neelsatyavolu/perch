@@ -13,6 +13,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
+#include "base/time/time.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
@@ -42,7 +43,13 @@
 #include "content/public/common/url_constants.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/window_open_disposition.h"
+#include "ui/compositor/layer.h"
+#include "ui/gfx/animation/animation.h"
+#include "ui/gfx/animation/tween.h"
+#include "ui/gfx/geometry/transform.h"
+#include "ui/views/animation/animation_builder.h"
 #include "ui/views/bubble/bubble_border.h"
+#include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
 namespace perch {
@@ -144,6 +151,24 @@ views::Widget* GetCommandBarWidget(BrowserWindowInterface* browser) {
 void ShowCommandBarNow(content::WebUI* web_ui) {
   if (PerchCommandBarUI* bar = CommandBarOf(web_ui); bar && bar->embedder()) {
     bar->embedder()->ShowUI();
+    if (gfx::Animation::ShouldRenderRichAnimation() && web_ui &&
+        web_ui->GetWebContents()) {
+      views::Widget* widget = views::Widget::GetTopLevelWidgetForNativeView(
+          web_ui->GetWebContents()->GetNativeView());
+      if (widget && widget->GetLayer()) {
+        ui::Layer* layer = widget->GetLayer();
+        layer->SetOpacity(0.0f);
+        layer->SetTransform(gfx::Transform::MakeTranslation(0.0f, -6.0f));
+        views::AnimationBuilder()
+            .SetPreemptionStrategy(
+                ui::LayerAnimator::IMMEDIATELY_ANIMATE_TO_NEW_TARGET)
+            .Once()
+            .SetDuration(base::Milliseconds(150))
+            .SetOpacity(layer, 1.0f, gfx::Tween::FAST_OUT_SLOW_IN)
+            .SetTransform(layer, gfx::Transform(),
+                          gfx::Tween::FAST_OUT_SLOW_IN);
+      }
+    }
   }
 }
 

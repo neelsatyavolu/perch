@@ -200,12 +200,17 @@ void AddPerchMixer(ui::ColorProvider* provider,
     m[id] = {t->ink};
   }
   m[kColorToolbarButtonIcon] = {body};
-  // Inactive tabs keep the mute colour in a background window too: dimming
-  // it further dropped their titles below 4.5:1 on the strip.
-  for (ui::ColorId id : std::initializer_list<ui::ColorId>{kColorTabForegroundInactiveFrameActive,
-                         kColorTabForegroundInactiveFrameInactive,
-                         kColorOmniboxTextDimmed,
-                         kColorToolbarButtonIconInactive}) {
+  // Inactive tabs lift toward ink so titles stay readable over translucent
+  // frosted glass over any wallpaper.
+  const SkColor tab_inactive_fg = high_contrast ? t->mute : Mix(t->ink, t->mute, 0.35f);
+  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
+           kColorTabForegroundInactiveFrameActive,
+           kColorTabForegroundInactiveFrameInactive}) {
+    m[id] = {tab_inactive_fg};
+  }
+  for (ui::ColorId id : std::initializer_list<ui::ColorId>{
+           kColorOmniboxTextDimmed,
+           kColorToolbarButtonIconInactive}) {
     m[id] = {t->mute};
   }
   // Hairlines.

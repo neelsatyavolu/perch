@@ -4,7 +4,8 @@ html, body { min-height: 0; }
 body { width: 640px; overflow: hidden; }
 
 html, body { background: transparent; }
-.cb { width: 640px; max-height: 420px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-specular); }
+@keyframes cb-in { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: none; } }
+.cb { width: 640px; max-height: 420px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-specular); transform-origin: top center; animation: cb-in 160ms var(--ease) both; }
 
 .cb-field {
   flex: none; height: 48px; display: flex; align-items: center; gap: 8px; padding: 0 16px;
@@ -22,7 +23,7 @@ html, body { background: transparent; }
 /* Labels and rows start where the typed text does: 6px list padding + 34px = 40px. */
 .cb-group-label { color: var(--mute); font-size: 12px; line-height: 16px; padding: 8px 10px 4px 34px; }
 
-.cb-row { height: 32px; gap: 12px; padding-left: 34px; cursor: default; }
+.cb-row { height: 32px; gap: 12px; padding-left: 34px; cursor: default; transition: background 90ms var(--ease), box-shadow 90ms var(--ease); }
 .cb-row:hover { background: none; }
 .cb-row[aria-selected="true"] { background: var(--hover); box-shadow: inset 0 0 0 1px var(--hair); }
 .cb-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--ink); }

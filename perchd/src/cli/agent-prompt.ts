@@ -21,7 +21,9 @@ export type PromptLookup = {
   agent?: string;
 };
 
-/** How much of the end of a transcript is read. */
+/** Read a small tail first, and only widen to TAIL_BYTES if no user prompt is found there. */
+const SMALL_TAIL_BYTES = 64 * 1024;
+/** Maximum end of a transcript to read when widening past SMALL_TAIL_BYTES. */
 const TAIL_BYTES = 2 * 1024 * 1024;
 const HEAD_BYTES = 32 * 1024;
 /** Codex rollouts older than this are not the session making calls now. */
@@ -60,7 +62,7 @@ function claudePrompt({ env, cwd }: PromptLookup, live?: { id: string; cwd?: str
   const id = live?.id ?? env.CLAUDE_CODE_SESSION_ID;
   if (!id || !/^[A-Za-z0-9-]{1,80}$/.test(id)) return undefined;
   const file = claudeTranscript(config, live?.cwd ?? cwd, id);
-  return file ? lastClaudePrompt(readTail(file)) : undefined;
+  return file ? readAdaptiveTail(file, scanClaudePrompt) : undefined;
 }
 
 /** The session a Claude Code process is in now: it rewrites sessions/<pid>.json on /clear and resume. */
@@ -81,17 +83,22 @@ function claudeTranscript(config: string, cwd: string, id: string): string | und
   return readdirSync(projects).map((dir) => join(projects, dir, `${id}.jsonl`)).find((f) => existsSync(f));
 }
 
-/** The last prompt a person typed in a Claude Code transcript; its `last-prompt` note (cut short) when that is all the tail holds. */
-export function lastClaudePrompt(tail: string): string | undefined {
+function scanClaudePrompt(tail: string): { exact?: string; fallback?: string } {
   let noted: string | undefined;
   for (const entry of entriesFromEnd(tail)) {
     if (entry.type === "last-prompt" && noted === undefined) noted = tidy(entry.lastPrompt);
     if (entry.type !== "user" || entry.isMeta || entry.isSidechain || entry.isCompactSummary) continue;
     if (entry.origin !== undefined && entry.origin?.kind !== "human") continue;
     const text = typedText(messageText(entry.message?.content, "text"));
-    if (text) return tidy(text);
+    if (text) return { exact: tidy(text) };
   }
-  return noted;
+  return { fallback: noted };
+}
+
+/** The last prompt a person typed in a Claude Code transcript; its `last-prompt` note (cut short) when that is all the tail holds. */
+export function lastClaudePrompt(tail: string): string | undefined {
+  const { exact, fallback } = scanClaudePrompt(tail);
+  return exact ?? fallback;
 }
 
 /**
@@ -114,7 +121,7 @@ function codexPrompt({ env, cwd }: PromptLookup): string | undefined {
   if (!home) return undefined;
   const thread = env.CODEX_THREAD_ID && /^[A-Za-z0-9-]{1,80}$/.test(env.CODEX_THREAD_ID) ? env.CODEX_THREAD_ID : undefined;
   const file = codexRollout(join(home, "sessions"), cwd, thread);
-  return file ? lastCodexPrompt(readTail(file)) : undefined;
+  return file ? readAdaptiveTail(file, (tail) => ({ exact: lastCodexPrompt(tail) })) : undefined;
 }
 
 /** The rollout for a thread id, else the most recently written top-level rollout started in `cwd`. */
@@ -198,14 +205,20 @@ function messageText(content: unknown, blockType: string): string {
     .trim();
 }
 
-function readTail(file: string, bytes = TAIL_BYTES): string {
+function readAdaptiveTail(file: string, scan: (tail: string) => { exact?: string; fallback?: string }): string | undefined {
   const fd = openSync(file, "r");
   try {
     const size = fstatSync(fd).size;
-    const length = Math.min(size, bytes);
-    const buffer = Buffer.alloc(length);
-    readSync(fd, buffer, 0, length, size - length);
-    return buffer.toString("utf8");
+    const read = (bytes: number) => {
+      const length = Math.min(size, bytes);
+      const buffer = Buffer.alloc(length);
+      readSync(fd, buffer, 0, length, size - length);
+      return buffer.toString("utf8");
+    };
+    const first = scan(read(SMALL_TAIL_BYTES));
+    if (first.exact !== undefined || size <= SMALL_TAIL_BYTES) return first.exact ?? first.fallback;
+    const full = scan(read(TAIL_BYTES));
+    return full.exact ?? full.fallback ?? first.fallback;
   } finally {
     closeSync(fd);
   }

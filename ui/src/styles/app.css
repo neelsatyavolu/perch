@@ -5,12 +5,15 @@
  */
 
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; background: var(--canvas); color: var(--body); }
-html:has(.page-sidebar), body.page-sidebar, html:has(.side), body:has(.side) { background: transparent; }
+html, body { margin: 0; height: 100%; background: transparent; color: var(--body); }
+:root[data-theme="contrast"] html, :root[data-theme="contrast"] body,
+html[data-theme="contrast"], html[data-theme="contrast"] body { background: var(--canvas); }
 @media (prefers-reduced-transparency: reduce) {
+  html, body { background: var(--canvas); }
   :root {
     --glass-side: var(--card); --glass-panel: var(--card); --glass-card: var(--fill);
-    --glass-card-hover: var(--fill-hover); --glass-pop: var(--raised); --glass-blur: none;
+    --glass-card-hover: var(--fill-hover); --glass-field: var(--fill); --glass-field-focus: var(--fill-hover);
+    --glass-pop: var(--raised); --glass-blur: none;
   }
 }
 body { font: 14px/1.55 var(--sans); -webkit-font-smoothing: antialiased; }
@@ -77,12 +80,23 @@ svg.i { stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: rou
   background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
   border: 0; box-shadow: var(--glass-specular), 0 8px 24px rgba(0, 0, 0, 0.20); border-radius: var(--r-panel); color: var(--body); font-size: 13px;
   animation: menu-in var(--t-menu) var(--ease); }
-.menu.start { left: 0; }
-.menu.end { right: 0; }
-header .menu { top: calc(100% + 6px); bottom: auto; }
+.menu.start { left: 0; transform-origin: bottom left; }
+.menu.end { right: 0; transform-origin: bottom right; }
+header .menu { top: calc(100% + 6px); bottom: auto; transform-origin: top left; }
+header .menu.end { transform-origin: top right; }
 /* The list takes focus so arrow keys work, but the highlighted option is the only focus mark. */
 .menu:focus, .menu:focus-visible { outline: none; }
-@keyframes menu-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@keyframes menu-in { from { opacity: 0; transform: translateY(5px) scale(0.975); } to { opacity: 1; transform: none; } }
+@keyframes card-in { from { opacity: 0; transform: translateY(6px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes panel-in-l { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
+@keyframes panel-in-r { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
+@keyframes unveil { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes tip-in { from { opacity: 0; transform: translateX(-4px) scale(0.985); } to { opacity: 1; transform: none; } }
+@keyframes chip-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+@keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes icon-pop { from { opacity: 0; transform: scale(0.75); } to { opacity: 1; transform: none; } }
+@keyframes mm-fwd { from { opacity: 0; transform: translateX(10px); } to { opacity: 1; transform: none; } }
+@keyframes mm-back { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 .menu li[role="option"] { min-height: 28px; display: flex; gap: 8px; align-items: center; padding: 0 8px; border-radius: var(--r-control); }
 /* A leading column for the check, as in a macOS menu, so labels line up whether or not a row is chosen. */
 .menu .opt-check { flex: none; width: 14px; height: 14px; display: inline-grid; place-items: center; }
@@ -103,6 +117,8 @@ svg.pmark { flex: none; }
 .mm-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; outline: none; color: var(--ink); font: inherit; }
 .mm-search input::placeholder { color: var(--mute); }
 .mm ul { margin: 0; padding: 4px; list-style: none; overflow-y: auto; max-height: 320px; }
+.mm ul.mm-fwd { animation: mm-fwd 150ms var(--ease) both; }
+.mm ul.mm-back { animation: mm-back 150ms var(--ease) both; }
 .mm li.mm-provider, .mm li.mm-head { color: var(--ink); }
 .mm li.mm-sep { height: 1px; margin: 4px; background: var(--hair); }
 /* The effort picker (effort-menu.tsx): a slider with a stop per effort, labels under the stops, and for a
@@ -148,7 +164,7 @@ svg.pmark { flex: none; }
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px); mask-image: linear-gradient(to bottom, transparent, #000 8px); }
 .day { align-self: center; color: var(--mute); font-size: 12px; line-height: 16px; margin: 0; padding: 8px 0 0; font-variant-numeric: tabular-nums; }
 /* The user's message, with its copy button on the left, shown on hover. */
-.me-row { align-self: flex-end; display: flex; align-items: center; gap: 4px; max-width: 85%; min-width: 0; }
+.me-row { align-self: flex-end; display: flex; align-items: center; gap: 4px; max-width: 85%; min-width: 0; animation: card-in 180ms var(--ease) both; }
 .me-actions { opacity: 0; transition: opacity var(--t-hover) var(--ease); }
 .me-actions .ib { width: 24px; height: 24px; }
 .me-row:hover .me-actions, .me-row:focus-within .me-actions { opacity: 1; }
@@ -175,6 +191,7 @@ svg.pmark { flex: none; }
 .steps svg.i { margin-left: -2px; transition: transform var(--t-hover) var(--ease); }
 .steps[aria-expanded="true"] svg.i { transform: rotate(90deg); }
 .steplist { display: grid; gap: 4px; margin: 6px 0 0; padding: 0 0 0 20px; list-style: none; color: var(--mute); font-size: 13px; }
+.steplist:not(.now) { animation: unveil 180ms var(--ease) both; }
 .work { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
 .steplist.now { margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--hair-strong); gap: 6px; }
 .steplist.now li.current { color: var(--ink); }
@@ -192,7 +209,7 @@ svg.pmark { flex: none; }
 .step-l.more svg.i { flex: none; opacity: 0.7; transition: transform var(--t-hover) var(--ease); }
 .step-l.more[aria-expanded="true"] svg.i { transform: rotate(180deg); }
 /* A step's code and what came back, like a terminal. */
-.step-box { margin: 6px 0 2px; max-height: 240px; overflow: auto; background: var(--fill); border: 1px solid var(--hair); border-radius: var(--r-chip); font: 12px/18px var(--mono); }
+.step-box { margin: 6px 0 2px; max-height: 240px; overflow: auto; background: var(--fill); border: 1px solid var(--hair); border-radius: var(--r-chip); font: 12px/18px var(--mono); animation: unveil 160ms var(--ease) both; }
 .step-box pre { margin: 0; padding: 8px 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .step-in { color: var(--ink); }
 .step-in::before { content: "> "; color: var(--mute); }
@@ -277,13 +294,13 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
    12px rhythm: what will happen and where, then exactly what goes out, then the decision, which gets 16px of air. */
 .approve { display: grid; gap: 12px; padding: 16px; border: 0; box-shadow: var(--glass-specular); border-radius: var(--r-panel);
   background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  container-type: inline-size; }
+  container-type: inline-size; animation: card-in 200ms var(--ease) both; transform-origin: top center; }
 .approve > header { display: grid; gap: 4px; min-width: 0; }
 .approve .ah { color: var(--ink); font-weight: 500; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
 .approve .meta { color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-.approve .body { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 38%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font-size: 13px; line-height: 20px;
+.approve .body { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 24%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font-size: 13px; line-height: 20px;
   white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
-.approve .fields { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 38%, transparent); box-shadow: inset 0 0 0 1px var(--hair); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+.approve .fields { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 24%, transparent); box-shadow: inset 0 0 0 1px var(--hair); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
 /* Each row's label and value sit in the shared columns, so labels line up at their widest. */
 .approve .fields div { display: contents; }
 .approve .fields dt, .approve .fields dd { min-width: 0; }
@@ -305,21 +322,29 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .approve .login input { height: 32px; padding: 0 10px; border: 1px solid var(--hair-strong); border-radius: var(--r-control); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
 .approve .login input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .approve .login .note { margin: 0; color: var(--mute); font-size: 12px; }
-:root[data-tone="light"] .approve .body, :root[data-tone="light"] .approve .fields { background: rgba(255, 255, 255, 0.56); box-shadow: inset 0 0 0 1px var(--hair); }
-:root[data-tone="light"] .composer .chip { background: rgba(255, 255, 255, 0.72); }
+:root[data-tone="light"] .approve .body, :root[data-tone="light"] .approve .fields { background: rgba(255, 255, 255, 0.30); box-shadow: inset 0 0 0 1px var(--hair); }
+:root[data-tone="light"] .composer .chip { background: rgba(255, 255, 255, 0.42); }
 
-/* Composer: one filled box with a hairline ring and no shadow; 28px controls inside its bottom edge. */
+/* Composer: one sculpted frosted box; soft accent halo on focus matching the unified glass preview. */
 .composer-block { flex: none; }
-.composer { margin: 0 12px 12px; border-radius: var(--r-composer); background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  box-shadow: var(--glass-specular); padding: 12px 10px 8px 12px;
+.composer { margin: 0 12px 12px; border-radius: var(--r-composer); background: var(--glass-field);
+  box-shadow: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.22); padding: 12px 10px 8px 12px;
   display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; container-type: inline-size;
   transition: background var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
-/* Typing in the composer shows the same accent focus ring as every other field. */
-.composer:has(.field:focus) { outline: 2px solid var(--accent); outline-offset: 2px; background: var(--glass-card-hover); }
-.composer .chip { background: var(--glass-card-hover); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--glass-edge); height: 28px; padding: 0 10px 0 6px; border-radius: 10px; }
-.composer .pill { background: none; color: var(--mute); padding: 0 6px; }
-.composer .pill:hover, .composer .pill[aria-expanded="true"] { background: var(--fill-hover); color: var(--ink); }
-.composer .crow > .ib:not(.send):hover:not(:disabled) { background: var(--fill-hover); }
+:root[data-tone="light"] .composer { box-shadow: var(--glass-specular), 0 6px 20px rgba(0, 0, 0, 0.06); }
+.composer:has(.field:focus) {
+  background: var(--glass-field-focus);
+  box-shadow: var(--glass-specular), 0 0 0 1.5px color-mix(in srgb, var(--accent) 62%, transparent), 0 12px 32px rgba(0, 0, 0, 0.26);
+}
+:root[data-tone="light"] .composer:has(.field:focus) {
+  box-shadow: var(--glass-specular), 0 0 0 1.5px color-mix(in srgb, var(--accent) 60%, transparent), 0 8px 24px rgba(0, 0, 0, 0.08);
+}
+:root[data-theme="contrast"] .composer:has(.field:focus) { outline: 2px solid var(--accent); outline-offset: 2px; }
+.composer .chip { background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--glass-edge); height: 28px; padding: 0 10px 0 6px; border-radius: 10px; }
+.composer .pill { background: none; color: var(--body); padding: 0 6px; }
+.composer .pill:hover, .composer .pill[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
+.composer .crow > .ib:not(.send) { color: var(--body); }
+.composer .crow > .ib:not(.send):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 /* The attach button is only disabled outside the Perch build, which its title says; it keeps the pills' colour. */
 .composer .crow > .ib.attach:disabled { opacity: 1; }
 /* The effort pill shows its word, or a gauge once the composer is narrow (its title still names the level). */
@@ -343,6 +368,7 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 /* The model name is the last thing to give way: everything else folds before it truncates. */
 .crow > .menu-wrap.model-wrap { flex: 0 1 auto; min-width: 0; }
 .crow > .ib.send { border-radius: 50%; margin-left: 4px; }
+.ib.send > svg.i { animation: icon-pop 140ms var(--ease) both; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 5px; border-radius: var(--r-chip); background: var(--fill); color: var(--body);
   font-size: 12px; justify-self: start; min-width: 0; }
 .chip img.fav { object-fit: contain; background: none; border-radius: 3px; }
@@ -364,14 +390,14 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .files { display: flex; flex-wrap: wrap; gap: 4px; }
 /* Messages waiting behind the running task: one quiet line each above the composer, newest last. */
 .queued { list-style: none; margin: 0 12px 6px; padding: 0; display: grid; gap: 2px; }
-.queued-item { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 2px 0 10px; border-radius: var(--r-control); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--mute); font-size: 13px; }
+.queued-item { display: flex; align-items: center; gap: 6px; min-width: 0; height: 32px; padding: 0 2px 0 10px; border-radius: var(--r-control); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--mute); font-size: 13px; animation: chip-in 160ms var(--ease) both; }
 .queued-k { flex: none; color: var(--mute); font-size: 12px; }
 .queued-t { flex: 1; min-width: 0; color: var(--body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .queued-item .btn.small { flex: none; height: 26px; padding: 0 8px; }
 .queued-item .ib.x { flex: none; width: 26px; height: 26px; }
 .crow > .steer { flex: none; color: var(--ink); }
 /* A file chip is as wide as its name, and cuts the name short only when the box runs out of room. */
-.chip.file { padding-left: 8px; padding-right: 2px; }
+.chip.file { padding-left: 8px; padding-right: 2px; animation: chip-in 150ms var(--ease) both; }
 .chip .d { flex: none; white-space: nowrap; }
 .chip.file .ib.x { width: 20px; height: 20px; }
 /* An attached image shows what it is: a small square of the picture before its name. */
@@ -381,9 +407,10 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .composer.dropping { box-shadow: inset 0 0 0 2px var(--accent); }
 /* A note from the composer (a file that could not attach, a message too long) gets its own line and wraps, never cut off. */
 .cnote { margin: 0; color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-/* Sidebar: sheer frosted glass over native macOS NSGlassEffectView vibrancy (Aside parity). */
-.side { height: 100%; display: flex; flex-direction: column; background: var(--glass-side); min-height: 0; }
-.side .composer { box-shadow: var(--glass-specular), 0 8px 28px rgba(0, 0, 0, 0.22); }
+/* Sidebar: seamless transparent glass over native macOS NSGlassEffectView vibrancy (zero rectangular seam). */
+.side { --mute: var(--mute-glass); height: 100%; display: flex; flex-direction: column; background: var(--glass-side); min-height: 0; }
+.side .thread { animation: fade-in 140ms var(--ease) both; }
+.side .composer { box-shadow: var(--glass-specular), 0 8px 24px rgba(0, 0, 0, 0.18); }
 :root[data-tone="light"] .side .composer { box-shadow: var(--glass-specular), 0 4px 16px rgba(0, 0, 0, 0.06); }
 .side .composer .chip { height: 32px; padding: 0 10px 0 8px; border-radius: 10px; }
 .side-h, .fc-h, .art-h { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; }
@@ -418,13 +445,20 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .side-h > .menu-wrap .pill-t, .fc-h > .menu-wrap .pill-t { display: grid; place-items: center; }
 .side-h > .menu-wrap .pill:hover, .fc-h > .menu-wrap .pill:hover { background: var(--hover); color: var(--ink); }
 
-/* Full-page chat: flush inside the browser's native rounded glass viewport (no nested 6px gap),
-   separated from the chat rail and artifact pane by a single 1px hairline. */
-.full { height: 100%; display: flex; min-height: 0; background: var(--canvas); }
-.chats { position: relative; width: 200px; flex: none; padding: 8px 6px 16px 8px; display: flex; flex-direction: column; overflow-y: auto; background: var(--side); border-right: 1px solid var(--hair); }
+/* Full-page chat: floats transparently on the unified glass sheet, with matching translucent rails. */
+.full { --mute: var(--mute-glass); height: 100%; display: flex; min-height: 0; background: transparent; }
+.chats { position: relative; width: 224px; flex: none; padding: 10px 8px 16px; display: flex; flex-direction: column; overflow-y: auto; background: color-mix(in srgb, var(--ink) 3%, transparent); border-right: 1px solid var(--hair); animation: panel-in-l var(--t-panel) var(--ease) both; }
+:root[data-theme="contrast"] .full, :root[data-theme="contrast"] .center { background: var(--canvas); }
+:root[data-theme="contrast"] .chats { background: var(--side); }
+:root[data-theme="contrast"] .art { background: var(--card); }
+@media (prefers-reduced-transparency: reduce) {
+  .full, .center { background: var(--canvas); }
+  .chats { background: var(--side); }
+  .art { background: var(--card); }
+}
 .chats .empty-note { color: var(--mute); font-size: 13px; padding: 4px 10px; margin: 0; }
-.chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; margin-bottom: 12px; border-radius: var(--r-control); color: var(--mute); background: var(--glass-card); box-shadow: var(--glass-specular); }
-.chats-search:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; margin-bottom: 12px; border-radius: var(--r-control); color: var(--mute); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); transition: background var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
+.chats-search:focus-within { background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 68%, transparent); }
 .chats-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; }
 .chats-search input::placeholder { color: var(--mute); }
 .chats-search input::-webkit-search-cancel-button { display: none; }
@@ -433,11 +467,14 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .row-t { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .row > svg { flex: none; color: var(--mute); }
 .row:hover { background: var(--hover); }
-.row.sel { background: var(--nav-on); color: var(--ink); box-shadow: inset 0 0 0 1px var(--nav-ring); }
+.row.sel { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink); box-shadow: inset 0 0 0 1px var(--hair); }
+:root[data-tone="light"] .row.sel { background: color-mix(in srgb, var(--ink) 7%, transparent); }
+:root[data-theme="contrast"] .row.sel { background: var(--nav-on); box-shadow: inset 0 0 0 1px var(--nav-ring); }
 .row.act { color: var(--ink); font-weight: 500; }
 .row.chats-ext { margin-top: 8px; color: var(--mute); font-size: 12px; }
 .row.chats-ext > svg { width: 12px; height: 12px; transition: transform var(--t-hover) var(--ease); }
 .row.chats-ext[aria-expanded="true"] > svg { transform: rotate(90deg); }
+.chats-ext-list { display: flex; flex-direction: column; animation: unveil 170ms var(--ease) both; }
 /* A row's state is a word at its end (DESIGN.md: no dot stands alone). */
 .row .row-s { flex: none; color: var(--mute); font-size: 12px; font-weight: 400; }
 .row .row-s.err { color: color-mix(in srgb, var(--danger) 80%, var(--ink)); }
@@ -447,10 +484,10 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 /* The hover card is a popup, so it is glass like the menus (no shadow). */
 .chat-tip { position: fixed; z-index: 20; width: 240px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;
   background: color-mix(in srgb, var(--raised) 72%, transparent); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
-  border: 1px solid var(--hair-strong); border-radius: var(--r-panel); font-size: 12px; color: var(--mute); }
+  border: 1px solid var(--hair-strong); border-radius: var(--r-panel); font-size: 12px; color: var(--mute); animation: tip-in 140ms var(--ease) both; }
 .chat-tip strong { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
 .chat-tip .tip-p { font-size: 13px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-.center { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: var(--canvas); margin: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
+.center { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: transparent; margin: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
 .fc-h { padding: 0 8px; gap: 2px; container-type: inline-size; }
 /* In a narrow window the chat's title wins: the status keeps its dot (with the words in its title) and the words go to screen readers only. */
 @container (max-width: 680px) {
@@ -462,7 +499,7 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .fc-h .dot { margin: 0 4px; }
 .title-edit { flex: 1; height: 28px; border: 1px solid var(--hair-strong); border-radius: var(--r-control); background: var(--fill); color: var(--ink); padding: 0 8px; font-size: 14px; }
 .fc-h .btn.small svg.i { width: 14px; height: 14px; }
-.confirm { display: flex; align-items: center; gap: 8px; margin: 0 auto 8px; width: calc(100% - 48px); max-width: 760px; padding: 8px 8px 8px 14px; border-radius: var(--r-panel); font-size: 13px; color: var(--ink); background: var(--glass-card); box-shadow: var(--glass-specular); }
+.confirm { display: flex; align-items: center; gap: 8px; margin: 0 auto 8px; width: calc(100% - 48px); max-width: 760px; padding: 8px 8px 8px 14px; border-radius: var(--r-panel); font-size: 13px; color: var(--ink); background: var(--glass-card); box-shadow: var(--glass-specular); animation: unveil 180ms var(--ease) both; }
 .confirm span { flex: 1; }
 /* One 760px column for the thread and the composer (DESIGN.md minimum 480 still holds). */
 .center .thread { width: 100%; max-width: 808px; margin: 0 auto; padding: 16px 24px 32px; }
@@ -470,8 +507,8 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .center .composer { margin: 0 0 16px; }
 .center .under { padding: 0 0 12px; }
 
-/* Artifact pane: 360px, resizable */
-.art { position: relative; flex: none; margin: 0; border-radius: 0; border-left: 1px solid var(--hair); box-shadow: none; display: flex; flex-direction: column; background: var(--card); min-height: 0; }
+/* Artifact pane: 360px, resizable, translucent frosted lift over the shared glass sheet */
+.art { position: relative; flex: none; margin: 0; border-radius: 0; border-left: 1px solid var(--hair); box-shadow: none; display: flex; flex-direction: column; background: color-mix(in srgb, var(--ink) 3.5%, transparent); min-height: 0; animation: panel-in-r var(--t-panel) var(--ease) both; }
 .art-h { padding: 0 8px 0 16px; }
 .art-h .ver { color: var(--mute); font-size: 12px; background: none; border: 0; }
 /* The version picker is a control, so it gets the 28px height and hover step every header control has. */
@@ -491,6 +528,9 @@ select.ver:hover { background: var(--hover); color: var(--ink); }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+:root[data-theme-transition] :is(html, body, .full, .chats, .center, .art, .side, .composer, .me, .approve) {
+  transition: background-color 220ms var(--ease), color 220ms var(--ease), border-color 220ms var(--ease), box-shadow 220ms var(--ease) !important;
 }
 
 /* Sakura mode (DESIGN.md): the mark's dot is a blossom, and sending lets petals fall (petals.ts). */

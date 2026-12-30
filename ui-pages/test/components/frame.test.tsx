@@ -34,6 +34,42 @@ describe("PageFrame appearance", () => {
       delete win.perch;
     }
   });
+
+  test("prefers-color-scheme changing right after a live theme switch does not revert to the stale theme", async () => {
+    const { act, waitFor } = await import("@testing-library/preact");
+    const { createFakeApi } = await import("../../src/api/fake");
+    const { DEFAULT_APPEARANCE } = await import("../../src/theme/apply");
+    const listeners: ((data: unknown) => void)[] = [];
+    const mediaListeners: (() => void)[] = [];
+    const origMatchMedia = window.matchMedia;
+    const win = window as Window & { perch?: unknown };
+    win.perch = { call: async () => undefined, subscribe: (_e: string, fn: (data: unknown) => void) => (listeners.push(fn), () => undefined) };
+    (window as unknown as { matchMedia: unknown }).matchMedia = () => ({
+      matches: false,
+      addEventListener: (_t: string, fn: () => void) => mediaListeners.push(fn),
+      removeEventListener: () => undefined,
+    });
+    try {
+      render(<PageFrame api={createFakeApi()}><p>page</p></PageFrame>);
+      await waitFor(() => expect(listeners.length).toBe(1));
+      // Simulate Chromium firing appearance("paper") immediately followed by prefers-color-scheme change in the same turn.
+      act(() => {
+        listeners[0]!({ ...DEFAULT_APPEARANCE, theme: "paper" });
+        for (const fn of mediaListeners) fn();
+      });
+      expect(document.documentElement.dataset.theme).toBe("paper");
+      expect(document.documentElement.dataset.tone).toBe("light");
+      act(() => {
+        listeners[0]!({ ...DEFAULT_APPEARANCE, theme: "ink" });
+        for (const fn of mediaListeners) fn();
+      });
+      expect(document.documentElement.dataset.theme).toBe("ink");
+      expect(document.documentElement.dataset.tone).toBe("dark");
+    } finally {
+      delete win.perch;
+      (window as unknown as { matchMedia: unknown }).matchMedia = origMatchMedia;
+    }
+  });
 });
 
 describe("PageFrame status toast", () => {

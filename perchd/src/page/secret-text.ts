@@ -84,10 +84,23 @@ const SECRET_FIELDS = `function () {
 }`;
 
 /**
- * The texts of one frame's secret fields, by its document's node id: those marked secret now,
+ * The texts of one frame's secret fields, by its document's node id (or `null` to inspect the
+ * session's top-level `document` directly without resolving a DOM node): those marked secret now,
  * which are remembered as such, and those seen as secret before.
  */
-export async function secretTexts(tab: Tab, documentId: number, session: string | undefined): Promise<string[]> {
+export async function secretTexts(tab: Tab, documentId: number | null, session: string | undefined): Promise<string[]> {
+  const remembered = rememberedSecrets(tab);
+  const prefix = secretKey(0, session).slice(0, -1);
+  if (documentId === null) {
+    // Fast path for main frame and cross-site frame roots: one evaluate on `document`, skipping
+    // DOM.resolveNode and Runtime.releaseObjectGroup when the frame has no secret fields at all.
+    const { result } = await tab.sendIn<{ result: { value?: boolean } }>(session, "Runtime.evaluate", {
+      expression: `(${HAS_SECRET_FIELDS}).call(document)`,
+      returnByValue: true,
+    });
+    const hasRemembered = [...remembered].some((key) => key.startsWith(prefix));
+    if (!result.value && !hasRemembered) return [];
+  }
   const objectGroup = `perch-secrets-${++reads}`;
   try {
     return await readSecrets(tab, documentId, session, objectGroup);
@@ -98,18 +111,26 @@ export async function secretTexts(tab: Tab, documentId: number, session: string 
 
 let reads = 0;
 
-async function readSecrets(tab: Tab, documentId: number, session: string | undefined, objectGroup: string): Promise<string[]> {
+async function readSecrets(tab: Tab, documentId: number | null, session: string | undefined, objectGroup: string): Promise<string[]> {
   const send = <T>(method: string, params: object) => tab.sendIn<T>(session, method, { ...params, objectGroup });
   const remembered = rememberedSecrets(tab);
   const prefix = secretKey(0, session).slice(0, -1);
-  const document = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId: documentId });
+  let docObjectId: string;
+  if (documentId === null) {
+    const doc = await send<{ result: { objectId?: string } }>("Runtime.evaluate", { expression: "document" });
+    if (!doc.result.objectId) return [];
+    docObjectId = doc.result.objectId;
+  } else {
+    const doc = await send<{ object: { objectId: string } }>("DOM.resolveNode", { backendNodeId: documentId });
+    docObjectId = doc.object.objectId;
+  }
   const hasMarked = await send<{ result: { value?: boolean } }>("Runtime.callFunctionOn", {
-    objectId: document.object.objectId,
+    objectId: docObjectId,
     functionDeclaration: HAS_SECRET_FIELDS,
     returnByValue: true,
   });
   if (hasMarked.result.value) {
-    const fields = await send<{ result: { objectId: string } }>("Runtime.callFunctionOn", { objectId: document.object.objectId, functionDeclaration: SECRET_FIELDS });
+    const fields = await send<{ result: { objectId: string } }>("Runtime.callFunctionOn", { objectId: docObjectId, functionDeclaration: SECRET_FIELDS });
     const { result } = await tab.sendIn<{ result: { name: string; value?: { objectId?: string } }[] }>(session, "Runtime.getProperties", { objectId: fields.result.objectId, ownProperties: true });
     await Promise.all(
       result.map(async ({ name, value }) => {

@@ -80,7 +80,7 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
     dropTarget(ctx, call),
     app ? Promise.resolve(app.site) : destination ? Promise.resolve(hostOf(destination)) : currentHost(ctx),
   ]);
-  const page = await factsFor(ctx, call, field);
+  const page = await factsFor(ctx, call, field, target);
   const judged: Judgement = fill ? { kind: fillKind(call.name, site, ctx) } : judge(call, target, page, drop);
   const kind = judged.kind === "risky" && isLocalHost(site) ? "change" : judged.kind;
   const siteRule = OFF_PAGE.has(call.name) ? undefined : opts.siteRule?.(site);
@@ -97,7 +97,8 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   const alone = decision === "ask" && ref && target?.name && ctx.tab ? (await lookalikes(ctx, target, { cached: true })).length === 1 : false;
   const seenOn: PageStamp = alone ? { ...judgedOn, aloneAt: await ctx.tab!.url().catch(() => undefined) } : judgedOn;
   const what = [target ? `${target.role} "${target.name}"` : summarizeArgs(call), drop ? `onto ${drop.role} "${drop.name}"` : ""].filter(Boolean).join(" ");
-  const detail = kind === "read" ? what : [what, await approvalDetail(ctx, call)].filter(Boolean).join(" ");
+  // Only evaluate form/field approval details when an approval card will actually be shown.
+  const detail = decision === "ask" && kind !== "read" ? [what, await approvalDetail(ctx, call)].filter(Boolean).join(" ") : what;
   // The audit log holds what was typed or filled only when an approval card showed it to the
   // person; an action that ran without asking is logged by its target alone (Review Focus 4).
   const shown = decision === "ask" ? detail : what;
@@ -120,12 +121,28 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   return { kind: "run", call, target, site, decision, request, page: seenOn, entry };
 }
 
+/** Roles whose click is always a benign change regardless of page context (mirrors permissions.ts). */
+const ALWAYS_CHANGE_ROLES = new Set(["radio", "checkbox", "menuitemradio", "menuitemcheckbox", "option", "tab", "textbox", "searchbox", "combobox", "spinbutton", "input"]);
+
 /** The facts of the page and the call that judge() needs, and no more: each costs a read of the page. */
-async function factsFor(ctx: ToolContext, call: ToolCall, field: PageContext["field"]): Promise<PageContext> {
+async function factsFor(ctx: ToolContext, call: ToolCall, field: PageContext["field"], target: Target | undefined): Promise<PageContext> {
   const url = String(call.args.url ?? "");
   if (ADDRESSES.has(call.name)) return carriesData(url) ? { linked: await linkedAddress(ctx, url) } : {};
-  if (call.name === "upload") return { ...(await pageContext(ctx)), file: uploadKind((call.args.paths as string[] | undefined) ?? [], ctx.workDir) };
+  if (call.name === "upload") {
+    const file = uploadKind((call.args.paths as string[] | undefined) ?? [], ctx.workDir);
+    return file === "secret" ? { file } : { ...(await pageContext(ctx)), file };
+  }
   if (!JUDGED_BY_PAGE.has(call.name)) return {};
+  // Calls whose judgement never consults pageContext skip the DOM scan completely.
+  if (call.name === "type" && !call.args.submit) return {};
+  if (call.name === "type_text" && !/\n/.test(String(call.args.text ?? ""))) return {};
+  if (call.name === "press") {
+    const key = String(call.args.key ?? "");
+    const enter = /(^|\+)enter$/i.test(key);
+    const spaceAction = /(^|\+)(space| )$/i.test(key) && Boolean(target && (target.role === "button" || target.role === "menuitem"));
+    if (!enter && !spaceAction) return {};
+  }
+  if (call.name === "click" && !call.args.confirm && target?.name.trim() && ALWAYS_CHANGE_ROLES.has(target.role)) return {};
   return {
     ...(await pageContext(ctx)),
     ...(field ? { field } : {}),
@@ -183,7 +200,7 @@ export async function callTool(ctx: ToolContext, opts: CallPolicy, call: ToolCal
 }
 
 export const BATCH = "batch";
-const BATCHABLE = new Set(["click", "click_at", "type", "select", "press", "scroll", "hover", "drag", "type_text", "wait_for", "navigate", "back", "find", "snapshot"]);
+const BATCHABLE = new Set(["click", "click_at", "type", "select", "press", "scroll", "hover", "drag", "type_text", "wait_for", "navigate", "back", "open_tab", "switch_tab", "close_tab", "find", "snapshot"]);
 /** Actions whose answer is the point: a batch gives it back wherever in the list they stand. */
 const BATCH_READS = new Set(["find", "snapshot"]);
 const MAX_BATCH = 25;

@@ -99,20 +99,16 @@ export function startShell(win: ShellWindow, page: "chat.html" | "sidebar.html")
     },
   });
   win.addEventListener("message", (e) => relay.onMessage(e.source, e.origin, e.data));
-  // The shell paints the chosen theme's canvas for full-tab chat; the side
-  // panel stays transparent so the window's native macOS glass shows through
-  // seamlessly with no colour step or hard corner against the toolbar.
+  // Both full-tab chat and the side panel stay transparent so the unified
+  // macOS Liquid Glass sheet shines through seamlessly, falling back to an
+  // opaque canvas only in Contrast or Reduced Transparency modes.
   const paint = (a: unknown) => {
     if (!isAppearance(a)) return;
-    if (page === "sidebar.html") {
-      const opaque =
-        a.theme === "contrast" ||
-        win.matchMedia("(prefers-contrast: more)").matches ||
-        win.matchMedia("(prefers-reduced-transparency: reduce)").matches;
-      win.document.documentElement.style.background = opaque ? shellCanvas(a, (q) => win.matchMedia(q).matches) : "transparent";
-      return;
-    }
-    win.document.documentElement.style.background = shellCanvas(a, (q) => win.matchMedia(q).matches);
+    const opaque =
+      a.theme === "contrast" ||
+      win.matchMedia("(prefers-contrast: more)").matches ||
+      win.matchMedia("(prefers-reduced-transparency: reduce)").matches;
+    win.document.documentElement.style.background = opaque ? shellCanvas(a, (q) => win.matchMedia(q).matches) : "transparent";
   };
   win.cr = {
     ...win.cr,

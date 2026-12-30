@@ -30,12 +30,16 @@ const label = (c: ChatSummary) =>
  * `chats` is null while they load, when the list shows nothing rather than "No chats yet".
  * `drawer` draws it over the page, for windows too narrow to give it a column.
  */
-export function ChatRail({ chats, now = Date.now(), drawer = false }: { readonly chats: readonly ChatSummary[] | null; readonly now?: number; readonly drawer?: boolean }) {
+export function ChatRail({ chats, now = Date.now(), drawer = false, open = true }: { readonly chats: readonly ChatSummary[] | null; readonly now?: number; readonly drawer?: boolean; readonly open?: boolean }) {
   const api = useApi();
   const act = useAction();
   const [query, setQuery] = useState("");
   const [results, setResults] = useState<readonly ChatSummary[] | null>(null);
   const [tip, setTip] = useState<{ chat: ChatSummary; top: number; left: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) setTip(null);
+  }, [open]);
 
   useEffect(() => {
     if (!query.trim()) {
@@ -51,7 +55,7 @@ export function ChatRail({ chats, now = Date.now(), drawer = false }: { readonly
 
   const list = pinnedFirst(results ?? chats ?? []);
   return (
-    <nav class={drawer ? "rail drawer" : "rail"} id="chat-rail" aria-label="Chats" onMouseLeave={() => setTip(null)}>
+    <nav class={drawer ? "rail drawer" : "rail"} id="chat-rail" aria-label="Chats" data-open={open ? "true" : "false"} aria-hidden={!open || undefined} inert={!open} onMouseLeave={() => setTip(null)}>
       <div class="rail-top">
         <button type="button" class="row act rail-new" onClick={() => act(() => api.newChat())}>
           <Icon of={SquarePen} />New chat

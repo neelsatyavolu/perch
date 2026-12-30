@@ -421,12 +421,12 @@ export function Composer(p: ComposerProps) {
                 Steer
               </button>
               <button type="button" class="ib send" aria-label="Queue message" title="Send when the task finishes (↩)" onClick={() => send()}>
-                <Icon name="send" />
+                <Icon key="queue-send" name="send" />
               </button>
             </>
           ) : p.running ? (
             <button type="button" class="ib send stop" aria-label="Stop task" title="Stop task" onClick={p.onStop}>
-              <Icon name="stop" />
+              <Icon key="stop" name="stop" />
             </button>
           ) : showMic ? (
             <button
@@ -437,7 +437,7 @@ export function Composer(p: ComposerProps) {
               title={dictating ? "Stop dictation" : "Dictate (on this Mac, nothing leaves it)"}
               onClick={() => void dictate()}
             >
-              <Icon name="mic" />
+              <Icon key="mic" name="mic" />
             </button>
           ) : (
             <>
@@ -447,7 +447,7 @@ export function Composer(p: ComposerProps) {
                 </button>
               )}
               <button type="button" class="ib send" aria-label="Send message" title="Send message" disabled={!typed} onClick={() => send()}>
-                <Icon name="send" />
+                <Icon key="send" name="send" />
               </button>
             </>
           )}

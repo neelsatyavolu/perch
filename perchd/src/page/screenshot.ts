@@ -6,7 +6,7 @@ import { captureLayout, recentLayout } from "./layout";
 import { refsFor } from "./refs";
 import { isSecretField, rememberedSecrets, secretKey } from "./secrets";
 
-export type Screenshot = { jpegBase64: string; width: number; height: number };
+export type Screenshot = { jpegBase64: string; width: number; height: number; viewportWidth: number };
 type Box = { x: number; y: number; w: number; h: number };
 
 /** Embedded payment forms (card fields in a provider's iframe): covered whole. */
@@ -159,7 +159,7 @@ export async function screenshot(tab: Tab, opts: { maxWidth?: number; quality?: 
       // The clip is in page coordinates: start at the scroll position, not the top of the page.
       clip: { x: clipX, y: clipY, width: clipW, height: clipH, scale },
     });
-    return { jpegBase64: data, width: Math.round(clipW * scale), height: Math.round(clipH * scale) };
+    return { jpegBase64: data, width: Math.round(clipW * scale), height: Math.round(clipH * scale), viewportWidth: view.clientWidth };
   } finally {
     if (boxes.length || badges.length) await tab.evaluate(UNCOVER).catch(() => undefined);
   }

@@ -136,3 +136,15 @@ test("for Codex, the newest top-level rollout started in the agent's folder is u
   // Codex's sessions are looked at only for Codex.
   expect(agentPrompt({ env, cwd: "/work/app", parent: 0, agent: "grok" })).toBeUndefined();
 });
+
+test("adaptive tail reads 64 KB first and widens to 2 MB when the latest user prompt is older", () => {
+  const config = claudeHome("claude-big");
+  const filler = `${JSON.stringify({ type: "assistant", message: { role: "assistant", content: [{ type: "text", text: "x".repeat(4000) }] } })}\n`.repeat(25);
+  writeClaude(config, "/work/app", "big-session", `${JSON.stringify(human("older prompt beyond 64kb"))}\n${filler}`);
+  expect(agentPrompt({ env: { CLAUDE_CONFIG_DIR: config, CLAUDE_CODE_SESSION_ID: "big-session" }, cwd: "/work/app", parent: 0 })).toBe("older prompt beyond 64kb");
+
+  const home = join(root, "codex-big");
+  const codexFiller = `${JSON.stringify({ type: "response_item", payload: { type: "message", role: "assistant", content: [{ type: "output_text", text: "y".repeat(4000) }] } })}\n`.repeat(25);
+  writeRollout(home, "2026/11/16", "big-codex", `${JSON.stringify(meta("/work/app", "big-codex"))}\n${JSON.stringify(userItem("codex prompt beyond 64kb"))}\n${codexFiller}`);
+  expect(agentPrompt({ env: { CODEX_HOME: home, CODEX_THREAD_ID: "big-codex" }, cwd: "/work/app", parent: 0 })).toBe("codex prompt beyond 64kb");
+});

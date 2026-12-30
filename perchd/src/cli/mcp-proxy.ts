@@ -5,11 +5,11 @@
  */
 
 import { basename } from "node:path";
-import { VERSION } from "../daemon/daemon";
+import { PERCH_VERSION as VERSION } from "../version";
 import type { ApproveAsk, OnEnd } from "../daemon/protocol";
 import { agentPrompt } from "./agent-prompt";
 import { parseArgs, UsageError } from "./args";
-import type { DaemonClient } from "./client";
+import { DaemonNotRunning, type DaemonClient } from "./client";
 import { openDaemon, type CliIO } from "./io";
 import { CLIENT_NAME } from "../daemon/keychain";
 import { SESSION_ID } from "../daemon/protocol";
@@ -34,8 +34,17 @@ export type ProxyOptions = { client?: string; session: string; agent?: string; t
 
 const MEMORY_ONLY_TOOLS = new Set(["memory_search", "memory_list", "memory_show", "browsing_history", "bookmarks"]);
 
+function isUnavailableError(error: unknown): boolean {
+  if (error instanceof DaemonNotRunning) return true;
+  if (!(error instanceof Error)) return false;
+  if (error.message === "perchd closed the connection") return true;
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && /^(ENOENT|ECONNREFUSED|ECONNRESET|EPIPE|ETIMEDOUT|ENOTCONN|ESHUTDOWN)$/.test(code);
+}
+
 export class McpProxy {
   private daemon: Promise<DaemonClient> | null = null;
+  private cachedTools: Promise<{ name: string }[]> | null = null;
   private clientName = "";
   private elicitation = false;
   private nextAsk = 1;
@@ -71,8 +80,7 @@ export class McpProxy {
       case "ping":
         return {};
       case "tools/list": {
-        const list = await this.request<{ name: string }[]>("tools");
-        return { tools: this.opts.memoryOnly ? list.filter((t) => MEMORY_ONLY_TOOLS.has(t.name)) : list };
+        return { tools: await this.listTools() };
       }
       case "tools/call": {
         const name = String(msg.params?.name ?? "");
@@ -85,7 +93,8 @@ export class McpProxy {
         try {
           result = await this.request<ToolResult>("call", call);
         } catch (error) {
-          result = { content: `Perch is not available: ${(error as Error).message}`, isError: true };
+          const message = error instanceof Error ? error.message : String(error);
+          result = { content: isUnavailableError(error) ? `Perch is not available: ${message}` : message, isError: true };
         }
         const content: object[] = [{ type: "text", text: result.content }];
         if (result.image) content.push({ type: "image", data: result.image, mimeType: result.imageType ?? "image/jpeg" });
@@ -106,6 +115,18 @@ export class McpProxy {
     return value;
   }
 
+  /** Caches the daemon's tool list for the connection lifetime; invalidated on reconnect. */
+  private listTools(): Promise<{ name: string }[]> {
+    this.cachedTools ??= this.request<{ name: string }[]>("tools", this.opts.memoryOnly ? { memoryOnly: true } : {}).then(
+      (list) => (this.opts.memoryOnly ? list.filter((t) => MEMORY_ONLY_TOOLS.has(t.name)) : list),
+      (error) => {
+        this.cachedTools = null;
+        throw error;
+      },
+    );
+    return this.cachedTools;
+  }
+
   /** One request; if perchd restarted since the last one, reconnects once and tries again. */
   private async request<T>(method: string, params: Record<string, unknown> = {}): Promise<T> {
     try {
@@ -113,6 +134,7 @@ export class McpProxy {
     } catch (error) {
       if ((error as Error).message !== "perchd closed the connection") throw error;
       this.daemon = null;
+      this.cachedTools = null;
       return (await this.connect()).request<T>(method, params);
     }
   }
@@ -130,6 +152,7 @@ export class McpProxy {
       (c) => c,
       (error) => {
         this.daemon = null;
+        this.cachedTools = null;
         throw error;
       },
     );
@@ -150,6 +173,7 @@ export class McpProxy {
   }
 
   close(): void {
+    this.cachedTools = null;
     for (const resolve of this.asks.values()) resolve(false);
     void this.daemon?.then((c) => c.close()).catch(() => undefined);
   }

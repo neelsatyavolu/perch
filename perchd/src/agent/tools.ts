@@ -12,7 +12,7 @@ import type { Browser } from "../browser/browser";
 import { SubProfileManager } from "../browser/subprofiles";
 import { PageTimeoutError, STOPPED_RESPONDING, Tab } from "../browser/tab";
 import { botBlockAdvisory, detectBotBlock } from "./bot-detect";
-import { discoverWebMcp, formatWebMcpNote } from "../page/webmcp";
+import { discoverWebMcp, formatWebMcpNote, type WebMcpTool } from "../page/webmcp";
 import { redactSecrets } from "../models/http";
 import { appTool } from "../apps/index";
 import type { ToolCall } from "../models/types";
@@ -58,6 +58,10 @@ export type ToolContext = {
   blocked?: (host: string) => boolean;
   /** Isolated multi-account cookie jars (Aside 2.0 sub-profiles). */
   subProfiles?: SubProfileManager;
+  /** Optional session-aware tab lister (avoids duplicate `browser.tabs()` CDP calls in SessionManager). */
+  listTabs?: () => Promise<string>;
+  /** Optional session ownership check/borrow hook for `switch_tab` (enforced even inside `batch`/`script`). */
+  claimTab?: (id: string) => Promise<{ error: string } | { commit(): Promise<void>; rollback(): void } | null>;
   close(): Promise<void>;
 };
 
@@ -152,7 +156,8 @@ async function page(ctx: ToolContext, tab: Tab, opts: boolean | { full?: boolean
 const EXPECT_CHANGE = new Set(["click", "select", "press", "click_at", "drag", "submit"]);
 /** Actions that can send a form, so a refused form is worth explaining. */
 const SENDS = new Set(["click", "press", "click_at", "submit"]);
-const RECHECK_MS = 500;
+/** Lightweight probe window for delayed navigations/mutations (e.g. click handlers using setTimeout). */
+const RECHECK_PROBE_MS = 200;
 /**
  * Editing keys (Backspace, arrows, Tab, a letter, Meta+A): they change a field, not the page, and
  * open nothing, so there is no popup to look for and no second look at an unchanged page.
@@ -214,26 +219,34 @@ async function withPage(ctx: ToolContext, tab: Tab, result: ActionResult, action
     }
     return { content: [result.note, ...tab.takeDialogNotes()].filter(Boolean).join("\n") || "done" };
   }
-  // A click has already waited for a file picker (keepingFilePickerClosed).
-  await tab.settle(action === "click");
+  // Scroll and hover use settleLight(); clicks already waited for any file picker.
+  if (action === "scroll" || action === "hover") await tab.settleLight();
+  else await tab.settle(action === "click");
   const popup = SENDS.has(action) ? await followPopup(ctx, tab) : null;
   if (popup) return { content: `${[result.note, ...tab.takeDialogNotes()].join("\n")}\n${popup}` };
   const before = ctx.lastSnapshot.get(tab);
   const beforeUrl = shownUrl.get(tab);
   const watch = EXPECT_CHANGE.has(action) && before !== undefined && !focusClicks.has(tab);
   let view = await page(ctx, tab);
-  const sameUrl = shownUrl.get(tab) === beforeUrl;
-  const reloaded = tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads);
-  const compare = () => changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl, reloaded });
+  const snapLoads = tab.documentLoads;
+  let sameUrl = shownUrl.get(tab) === beforeUrl;
+  let reloaded = tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads);
+  const compare = () => {
+    sameUrl = shownUrl.get(tab) === beforeUrl;
+    reloaded = tab.documentLoads > (loadsAtStart.get(tab) ?? tab.documentLoads);
+    return changeNotes({ before: before ?? "", after: ctx.lastSnapshot.get(tab) ?? "", sameUrl, reloaded });
+  };
   let change = watch ? compare() : { unchanged: false, text: "" };
   // In a script (ctx.quiet) the second look is skipped: a cell committed with Enter changes little
   // and would wait every time, and the script checks the page itself when it matters.
   if (change.unchanged && !unseen && !ctx.quiet) {
-    // Results sometimes arrive after the page went quiet; if a delayed navigation started, wait for it to settle.
-    await Bun.sleep(RECHECK_MS);
-    await tab.settle(true);
-    view = await page(ctx, tab);
-    change = compare();
+    // Watch briefly for delayed navigations, fetches, or DOM mutations; only re-settle & re-snapshot when activity occurs.
+    const active = await tab.waitForLateActivity(RECHECK_PROBE_MS, snapLoads, actionStarted.get(tab) ?? Date.now());
+    if (active) {
+      await tab.settle(true);
+      view = await page(ctx, tab);
+      change = compare();
+    }
   }
   const notes = [result.note, ...(change.unchanged ? [unseen ? CANT_TELL : UNCHANGED] : change.text ? [change.text] : [])];
   if (change.small) {
@@ -544,7 +557,7 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   const app = appTool(call.name);
   if (app) return app.run(call.args);
   if (FILL_TOOLS.has(call.name)) return runFillTool(ctx, call.name, call.id);
-  if (call.name === "tabs") return { content: await listTabs(ctx) };
+  if (call.name === "tabs") return { content: ctx.listTabs ? await ctx.listTabs() : await listTabs(ctx) };
   if (call.name === "write_file") {
     // Only a plain file name: no folders, so nothing can be written outside the chat's folder.
     const name = basename(String(a.name)).replace(/[^\w.-]/g, "_").replace(/^\.+/, "") || "file.txt";
@@ -593,8 +606,9 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     const wanted = normalizeUrl(String(a.url));
     const opened = await openOrRead(ctx, ctx.tab, wanted);
     if (typeof opened !== "string") return opened;
-    const view = await page(ctx, ctx.tab);
-    const extras = await navigationExtras(ctx, ctx.tab, wanted);
+    const interactive = Boolean(a.interactive);
+    const [view, webMcp] = await Promise.all([page(ctx, ctx.tab, interactive ? { interactive: true } : false), discoverWebMcp(ctx.tab).catch(() => [] as WebMcpTool[])]);
+    const extras = await navigationExtras(ctx, ctx.tab, wanted, webMcp, view);
     return { content: [`opened ${a.url} in a new tab${sp ? ` (sub-profile: ${sp})` : ""}`, opened, ...extras, view].filter(Boolean).join("\n\n") };
   }
   const tab = await currentTab(ctx);
@@ -609,8 +623,9 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
       const wanted = normalizeUrl(String(a.url));
       const note = await openOrRead(ctx, tab, wanted);
       if (typeof note !== "string") return note;
-      const view = await page(ctx, tab);
-      const extras = await navigationExtras(ctx, tab, wanted);
+      const interactive = Boolean(a.interactive);
+      const [view, webMcp] = await Promise.all([page(ctx, tab, interactive ? { interactive: true } : false), discoverWebMcp(tab).catch(() => [] as WebMcpTool[])]);
+      const extras = await navigationExtras(ctx, tab, wanted, webMcp, view);
       return { content: [note, ...extras, view].filter(Boolean).join("\n\n") };
     }
     case "snapshot":
@@ -649,11 +664,11 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     case "press":
       return EDIT_KEY.test(String(a.key)) ? edited(ctx, tab, await press(tab, a.key), "") : withPage(ctx, tab, await press(tab, a.key), "press");
     case "scroll":
-      return withPage(ctx, tab, await scroll(tab, { refs, ref: a.ref, dy: a.dy }));
+      return withPage(ctx, tab, await scroll(tab, { refs, ref: a.ref, dy: a.dy }), "scroll");
     case "hover": {
-      if (a.ref !== undefined) return withPage(ctx, tab, await hover(tab, refs, a.ref));
+      if (a.ref !== undefined) return withPage(ctx, tab, await hover(tab, refs, a.ref), "hover");
       const r = await hoverAt(tab, a.x / ctx.shotScale, a.y / ctx.shotScale);
-      return withPage(ctx, tab, r.ok ? { ok: true, note: `pointed at ${a.x}, ${a.y} in the screenshot` } : r);
+      return withPage(ctx, tab, r.ok ? { ok: true, note: `pointed at ${a.x}, ${a.y} in the screenshot` } : r, "hover");
     }
     case "drag":
       return withPage(ctx, tab, await drag(tab, refs, a.ref, a.to !== undefined ? { ref: a.to } : { dx: Number(a.dx ?? 0), dy: Number(a.dy ?? 0) }), "drag");
@@ -680,8 +695,7 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     case "screenshot": {
       const selector = a.selector !== undefined ? String(a.selector) : undefined;
       const shot = await screenshot(tab, { maxWidth: SCREENSHOT_WIDTH, annotated: Boolean(a.annotated), selector });
-      const [width] = await tab.evaluate<[number]>("[innerWidth]");
-      if (!selector) ctx.shotScale = shot.width / width;
+      if (!selector && shot.viewportWidth > 0) ctx.shotScale = shot.width / shot.viewportWidth;
       return { content: `${a.annotated ? "annotated " : ""}screenshot ${shot.width}×${shot.height}`, image: shot.jpegBase64 };
     }
     case "click_at": {
@@ -819,7 +833,19 @@ async function switchTab(ctx: ToolContext, wanted: string): Promise<ToolResult> 
     id = matches[0]!.id;
   }
   const known = ctx.owned.find((t) => t.id === id && !t.closed);
-  ctx.tab = known ?? (await attachBorrowed(ctx, id));
+  if (known) {
+    ctx.tab = known;
+  } else {
+    const claim = ctx.claimTab ? await ctx.claimTab(id) : null;
+    if (claim && "error" in claim) return { content: claim.error, isError: true };
+    try {
+      ctx.tab = await attachBorrowed(ctx, id);
+      await claim?.commit();
+    } catch (error) {
+      claim?.rollback();
+      throw error;
+    }
+  }
   return { content: `switched tabs\n\n${await page(ctx, ctx.tab)}` };
 }
 
@@ -829,13 +855,13 @@ const BODY_PEEK_LIMIT = 12_000;
  * Computes post-navigation intelligence notes: redirect notice (if landed on another host/path),
  * anti-bot / WAF block advisory, and any WebMCP tools exposed by the page.
  */
-async function navigationExtras(ctx: ToolContext, tab: Tab, requestedUrl: string): Promise<string[]> {
+async function navigationExtras(ctx: ToolContext, tab: Tab, requestedUrl: string, prefetchedWebMcp?: WebMcpTool[], fallbackSnapshot?: string): Promise<string[]> {
   const out: string[] = [];
   const cached = recentLayout(tab);
   const [title, landedUrl, webMcp] = await Promise.all([
     cached ? Promise.resolve(cached.title) : tab.title().catch(() => ""),
     cached ? Promise.resolve(cached.url) : tab.url().catch(() => ""),
-    discoverWebMcp(tab).catch(() => []),
+    prefetchedWebMcp !== undefined ? Promise.resolve(prefetchedWebMcp) : discoverWebMcp(tab).catch(() => []),
   ]);
   if (landedUrl && requestedUrl !== "about:blank") {
     try {
@@ -848,7 +874,7 @@ async function navigationExtras(ctx: ToolContext, tab: Tab, requestedUrl: string
       /* ignore non-standard URLs */
     }
   }
-  const snap = ctx.lastSnapshot.get(tab) ?? "";
+  const snap = ctx.lastSnapshot.get(tab) ?? fallbackSnapshot ?? "";
   const docReq = tab.requestLog().findLast((r) => r.type === "Document");
   const block = detectBotBlock({ url: landedUrl, title, snapshot: snap, status: docReq?.status });
   if (block) out.push(botBlockAdvisory(block));

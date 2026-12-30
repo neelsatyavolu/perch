@@ -38,6 +38,7 @@
 #include "chrome/browser/perch/command_bar/command_bar.h"
 #include "chrome/browser/perch/memory_saver/sleep_controller.h"
 #include "chrome/browser/perch/perch_command_ids.h"
+#include "chrome/browser/ui/performance_controls/memory_saver_chip_controller.h"
 #include "chrome/browser/perch/perch_commands.h"
 #include "chrome/browser/perch/perch_pref_names.h"
 #include "chrome/browser/perch/spaces/spaces.h"
@@ -285,6 +286,19 @@ class Snapshotter {
       if (base::StringToInt(state.substr(4), &index) &&
           browser_->GetTabStripModel()->ContainsIndex(index)) {
         browser_->GetTabStripModel()->SetTabPinned(index, true);
+      }
+    } else if (state == "group") {
+      // The active tab and the one after it, in a new tab group.
+      TabStripModel* tabs = browser_->GetTabStripModel();
+      const int active = tabs->active_index();
+      if (tabs->ContainsIndex(active + 1)) {
+        tabs->AddToNewGroup({active, active + 1});
+      }
+    } else if (state == "memory-chip") {
+      // Memory Saver's "207 MB Freed Up" chip in the address bar.
+      if (auto* chip = memory_saver::MemorySaverChipController::From(
+              browser_->GetTabStripModel()->GetActiveTab())) {
+        chip->ShowMemorySavedChip(base::MiB(207));
       }
     } else if (state == "fullscreen") {
       // The browser's own full screen (View > Enter Full Screen).

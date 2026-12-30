@@ -191,6 +191,9 @@ void AddPerchMixer(ui::ColorProvider* provider,
   m[kColorLocationBarBorder] = {SK_ColorTRANSPARENT};
   // The site controls icon is a plain icon, with no chip behind it.
   m[kColorOmniboxIconBackground] = {SK_ColorTRANSPARENT};
+  // Nor do chips that show a label ("207 MB Freed Up"): a solid fill is a dark
+  // box on the glass address bar.
+  m[kColorOmniboxIconBackgroundTonal] = {SK_ColorTRANSPARENT};
   // The Ask Perch pill: matches the floating glass active tab pill.
   m[kColorToolbarButtonBackgroundHighlightedDefault] = {active_tab_pill};
   // Text and icons.

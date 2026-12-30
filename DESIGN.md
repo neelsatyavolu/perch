@@ -18,7 +18,7 @@ Perch follows `~/DESIGN.md` (Ledger) and the unslop rules (unslop by Damir Sokol
 |---|---|---|
 | 64px nav bar, 96–128px section rhythm | Tab strip 36, toolbar 40, sidebar header 44, rows 32, menu rows 28 | A browser frame is dense; height belongs to the page |
 | Body 15px | Chrome 13px, chat 14px, captions 12px | Matches Chrome and Safari so Perch feels native |
-| No shadows, blur or glass | Frosted glass chrome and surfaces (Aside parity): the macOS tab strip, floating pill active tab, side panel, composer, cards, command bar, and popups sit on blurred translucent tints with a 1px specular hairline edge (`Contrast` and Reduce Transparency stay opaque) | Owner updated direction to match Aside's translucent macOS glass look across the browser chrome and WebUI |
+| No shadows, blur or glass | Frosted glass chrome and surfaces (Aside parity): the macOS tab strip, side panel, composer, cards, command bar, and popups sit on blurred translucent tints with a 1px specular hairline edge (`Contrast` and Reduce Transparency stay opaque) | Owner updated direction to match Aside's translucent macOS glass look across the browser chrome and WebUI |
 | Serif hero on every page | Newsreader only on the new tab page title, empty states and the welcome screen, at 40px or larger | The chrome is a tool, not an editorial |
 | Dark and light | Ten themes and six accents (below), including Sakura mode | People live in a browser; it should feel like theirs |
 | One accent use list | Accent marks: the perch dot, focus rings, text selection, the search engine chip, links in chat, the active artifact | Same restraint, named for browser surfaces |
@@ -71,7 +71,7 @@ State colours: ok `#4FBF85`, warn `#D9A23A`, danger `#EE5A4B` on dark themes, `#
 
 ## Surfaces in the browser
 
-- **Tab strip and sidebar**: canvas. **Toolbar, active tab and Perch's own pages**: card. The active tab joins the toolbar so the two read as one piece.
+- **Tab strip and sidebar**: canvas. **Toolbar, active tab and Perch's own pages**: card. The active tab joins the toolbar so the two read as one piece: 10px top corners, 8px feet that curve into the toolbar's top edge, one 1px outline around both, and a light fill that fades to nothing where they meet. The active tab floats as a pill instead when it is pinned, or when the side chat is what lies under it. Hovered and selected tabs are always pills.
 - **Address bar**: 28px tall, 4px radius (chips inside it 4px); it sits on the toolbar colour at rest and steps to elevated on hover and focus. Focus, here and on every control: a 2px solid accent outline with a 2px offset (a 45% ring failed the 3:1 rule for controls).
 - **Tabs**: flexible width, 72 to 220px, shrinking as tabs are added; a 16px close button shows on hover, focus and the active tab; a 1×16px hairline separates inactive tabs. A browser menu button (28×28) ends the toolbar. Agent tabs sit in a tab group labelled "Agent" (20px chip, 8px radius, accent tint).
 - **Switches**: on uses the primary button's colours (`btn-bg` track, `btn-fg` knob; white knob on Paper), so a page of switches doesn't fill with the accent.

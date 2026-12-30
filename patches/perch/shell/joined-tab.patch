@@ -1,0 +1,803 @@
+# Perch: the active tab joins the toolbar: curved feet, one outline around both, and a fill that
+# fades out where they meet. It floats as a pill when pinned, in high contrast, or above the side
+# chat. Also hides tab dividers whose theme colour is transparent (they were painted black).
+diff --git a/chrome/browser/ui/tabs/tab_style.cc b/chrome/browser/ui/tabs/tab_style.cc
+index 2b00abfd1c..2bdaf25fae 100644
+--- a/chrome/browser/ui/tabs/tab_style.cc
++++ b/chrome/browser/ui/tabs/tab_style.cc
+@@ -96,14 +96,14 @@ int TabStyle::GetMinimumInactiveWidth() const {
+   return min_inactive_width;
+ }
+ 
+-// Perch: floating glass pill active tab (10px radius, zero bottom flare —
+-// Aside parity).
++// Perch: the active tab joins the toolbar through 8px feet, which need room on
++// each side of the tab. Hovered and selected tabs are pills without feet.
+ int TabStyle::GetTopCornerRadius() const {
+   return 10;
+ }
+ 
+ int TabStyle::GetBottomCornerRadius() const {
+-  return 0;
++  return 8;
+ }
+ 
+ int TabStyle::GetBottomExtensionWidth() const {
+diff --git a/chrome/browser/ui/views/frame/browser_view.cc b/chrome/browser/ui/views/frame/browser_view.cc
+index 277580cf86..c870d2b6b5 100644
+--- a/chrome/browser/ui/views/frame/browser_view.cc
++++ b/chrome/browser/ui/views/frame/browser_view.cc
+@@ -2,6 +2,9 @@
+ // Use of this source code is governed by a BSD-style license that can be
+ // found in the LICENSE file.
+ 
++#include "ui/views/controls/separator.h"
++#include "ui/native_theme/native_theme.h"
++#include "chrome/browser/ui/views/frame/custom_corners_background.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+ 
+ #include <stdint.h>
+@@ -12,6 +15,7 @@
+ #include <set>
+ #include <utility>
+ 
++#include "base/numerics/safe_conversions.h"
+ #include "base/auto_reset.h"
+ #include "base/byte_size.h"
+ #include "base/check.h"
+@@ -4117,6 +4121,80 @@ views::View* BrowserView::GetContentsView() {
+   return multi_contents_view_->GetActiveContentsView();
+ }
+ 
++void BrowserView::UpdateActiveTabJoin() {
++  if (!main_background_region_ || !toolbar_ || !top_container_) {
++    return;
++  }
++  auto* const main_sheet =
++      main_background_region_->background()
++          ? main_background_region_->background()->AsA<CustomCornersBackground>()
++          : nullptr;
++  auto* const toolbar_sheet =
++      toolbar_->background()
++          ? toolbar_->background()->AsA<CustomCornersBackground>()
++          : nullptr;
++  if (!main_sheet || !toolbar_sheet) {
++    return;
++  }
++
++  // In a window the sheet lies behind the toolbar and the page. In full screen
++  // the toolbar has a window of its own and draws the top of the sheet itself.
++  const bool windowed = top_container_->parent() == this;
++  views::View* const sheet_view =
++      windowed ? main_background_region_.get() : toolbar_.get();
++
++  std::optional<CustomCornersBackground::TopGap> gap;
++  std::optional<int> overlap;
++  TabStripRegionView* const strip = tab_strip_view();
++  if (strip && ShouldDrawTabStrip() && !ShouldDrawVerticalTabStrip() &&
++      GetNativeTheme()->preferred_contrast() !=
++          ui::NativeTheme::PreferredContrast::kMore) {
++    gfx::RectF joined;
++    for (tabs::TabInterface* tab :
++         browser_->GetTabStripModel()->GetForegroundTabs()) {
++      views::View* const view = strip->GetTabAnchorView(tab->GetHandle());
++      if (tab->IsPinned() || !view || !view->GetVisible() ||
++          !view->GetWidget()) {
++        // Half a split can be scrolled out of view, leaving no shape to join.
++        joined = gfx::RectF();
++        break;
++      }
++      // Full-screen windows for the tabs and the toolbar are equally wide, so
++      // positions within each window's root line up.
++      gfx::RectF bounds(view->GetMirroredBounds());
++      views::View::ConvertRectToTarget(
++          view->parent(), view->GetWidget()->GetRootView(), &bounds);
++      joined.Union(bounds);
++    }
++    if (!joined.IsEmpty() && sheet_view->GetWidget()) {
++      views::View::ConvertRectToTarget(sheet_view->GetWidget()->GetRootView(),
++                                       sheet_view, &joined);
++      // The straight part of the toolbar's top edge, between its corners.
++      constexpr float kCorner = 12;
++      gfx::RectF toolbar_bounds(toolbar_->GetLocalBounds());
++      views::View::ConvertRectToTarget(toolbar_, sheet_view, &toolbar_bounds);
++      // In a narrow window the toolbar can be wider than the sheet it is on.
++      toolbar_bounds.Intersect(gfx::RectF(sheet_view->GetLocalBounds()));
++      if (joined.x() >= toolbar_bounds.x() + kCorner &&
++          joined.right() <= toolbar_bounds.right() - kCorner) {
++        overlap = windowed ? std::max(0, base::ClampRound(joined.bottom())) : 0;
++        // The tab's bounds include its feet, whose ends lie on this line. If the
++        // line is below the tab, it runs on to stand in for the ends.
++        const float foot_end = *overlap > 0 ? 0.5f : 3.5f;
++        gap = {joined.x() + foot_end, joined.right() - foot_end};
++      }
++    }
++  }
++  if (active_tab_overlap_ != overlap) {
++    active_tab_overlap_ = overlap;
++    if (strip) {
++      strip->SchedulePaint();
++    }
++  }
++  main_sheet->SetTopGap(windowed ? gap : std::nullopt);
++  toolbar_sheet->SetTopGap(windowed ? std::nullopt : gap);
++}
++
+ views::ClientView* BrowserView::CreateClientView(views::Widget* widget) {
+   return this;
+ }
+@@ -4914,6 +4992,7 @@ void BrowserView::Layout(PassKey) {
+   // TODO(jamescook): Why was this in the middle of layout code?
+   toolbar_->location_bar()->UpdateFocusBehavior(IsToolbarVisible());
+   GetFrameView()->UpdateMinimumSize();
++  UpdateActiveTabJoin();
+ 
+   if (omnibox::IsWebUIOmniboxInBrowserViewEnabled()) {
+     // When the WebUI Omnibox is embedded directly in the `BrowserView` (instead
+diff --git a/chrome/browser/ui/views/frame/browser_view.h b/chrome/browser/ui/views/frame/browser_view.h
+index 750e46c97b..fce104519b 100644
+--- a/chrome/browser/ui/views/frame/browser_view.h
++++ b/chrome/browser/ui/views/frame/browser_view.h
+@@ -273,6 +273,15 @@ class BrowserView : public BrowserWindow,
+   // Returns either the Horizontal or Vertical TabStrip.
+   TabStripRegionView* tab_strip_view() const;
+ 
++  // Perch: opens the glass sheet's top outline under the active tab, which is
++  // drawn as part of the sheet. Called whenever that tab changes or moves.
++  void UpdateActiveTabJoin();
++
++  // Perch: how far the active tab reaches below the top of the toolbar it
++  // stands on, or nullopt if it floats: a tab above the side chat, or past the
++  // toolbar's corner, has no line to join.
++  std::optional<int> active_tab_overlap() const { return active_tab_overlap_; }
++
+   // Test only function. When the VerticalTabs feature is enabled,
+   // `vertical_tab_strip_container_` will have a value for normal tabbed
+   // browsers even if it is not the active TabStrip. Prefer to use
+@@ -1133,6 +1142,7 @@ class BrowserView : public BrowserWindow,
+   // The view that draws the background the main_container and
+   // side_panel are displayed on.
+   raw_ptr<views::View> main_background_region_ = nullptr;
++  std::optional<int> active_tab_overlap_;
+ 
+   // The view that contains the primary UI (Toolbar, BookmarksBar, InfoBar,
+   // WebContents, and Side panel).
+diff --git a/chrome/browser/ui/views/frame/custom_corners_background.cc b/chrome/browser/ui/views/frame/custom_corners_background.cc
+index bff97f7c0b..0719427f72 100644
+--- a/chrome/browser/ui/views/frame/custom_corners_background.cc
++++ b/chrome/browser/ui/views/frame/custom_corners_background.cc
+@@ -126,6 +126,17 @@ void CustomCornersBackground::SetCorners(const Corners& corners) {
+   view_->SchedulePaint();
+ }
+ 
++void CustomCornersBackground::SetTopGap(std::optional<TopGap> top_gap) {
++  if (top_gap_ == top_gap) {
++    return;
++  }
++
++  top_gap_ = top_gap;
++  // Only the top line changes, and this runs on every step of a tab's move.
++  view_->SchedulePaintInRect(
++      gfx::Rect(0, 0, view_->width(), views::Separator::kThickness + 1));
++}
++
+ void CustomCornersBackground::SetOutline(const Outline& outline) {
+   if (outline_ == outline) {
+     return;
+@@ -431,9 +442,16 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
+ 
+     // Start by drawing the top line.
+     if (outline.top) {
+-      stroke_path.moveTo(stroke_bounds.x() + radii[0].x(), stroke_bounds.y());
+-      stroke_path.lineTo(stroke_bounds.right() - radii[1].x(),
+-                         stroke_bounds.y());
++      const float line_left = stroke_bounds.x() + radii[0].x();
++      const float line_right = stroke_bounds.right() - radii[1].x();
++      stroke_path.moveTo(line_left, stroke_bounds.y());
++      if (top_gap_) {
++        stroke_path.lineTo(std::clamp(top_gap_->left, line_left, line_right),
++                           stroke_bounds.y());
++        stroke_path.moveTo(std::clamp(top_gap_->right, line_left, line_right),
++                           stroke_bounds.y());
++      }
++      stroke_path.lineTo(line_right, stroke_bounds.y());
+ 
+       // Maybe draw the upper trailing corner as well.
+       if (outline.trailing && !radii[1].isZero()) {
+diff --git a/chrome/browser/ui/views/frame/custom_corners_background.h b/chrome/browser/ui/views/frame/custom_corners_background.h
+index b809d9a150..1082683969 100644
+--- a/chrome/browser/ui/views/frame/custom_corners_background.h
++++ b/chrome/browser/ui/views/frame/custom_corners_background.h
+@@ -104,6 +104,15 @@ class CustomCornersBackground : public views::Background, public CustomCorners {
+   // Sets the outline strokes to use.
+   void SetOutline(const Outline& outline);
+ 
++  // Perch: leaves out the part of the top outline between two x positions (in
++  // the view's coordinates), where the active tab's own outline takes over.
++  struct TopGap {
++    float left = 0;
++    float right = 0;
++    friend bool operator==(const TopGap&, const TopGap&) = default;
++  };
++  void SetTopGap(std::optional<TopGap> top_gap);
++
+   // Returns an appropriate window corner for the current platform.
+   // Specify `upper` to switch between upper (true) and lower (false) corners,
+   // as they may be different on some platforms.
+@@ -178,6 +187,7 @@ class CustomCornersBackground : public views::Background, public CustomCorners {
+   int default_radius_;
+   Corners corners_;
+   Outline outline_;
++  std::optional<TopGap> top_gap_;
+   std::optional<gfx::Rect> backdrop_filter_bounds_;
+   std::vector<SkPath> cutout_paths_;
+   const raw_ref<views::View> view_;
+diff --git a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
+index 3cdc94e7ca..aa2c0120a3 100644
+--- a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
+@@ -383,6 +383,11 @@ void HorizontalTabStripRegionViewOld::Layout(PassKey) {
+     // set the bounds.
+     button_to_paint_to_layer->SetBoundsRect(button_new_bounds);
+   }
++
++  // Perch: the strip may have moved the active tab without resizing it.
++  if (browser_view_) {
++    browser_view_->UpdateActiveTabJoin();
++  }
+ }
+ 
+ bool HorizontalTabStripRegionViewOld::CanDrop(const OSExchangeData& data) {
+@@ -689,6 +694,15 @@ void HorizontalTabStripRegionViewOld::UpdateTabStripMargin() {
+     tab_strip_left_margin.value() -= TabStyle::Get()->GetBottomExtensionWidth();
+   }
+ 
++  // Perch: with no window buttons beside the tabs (full screen), start the
++  // first tab after the toolbar's rounded corner so its foot can join the line.
++  if (GetWidget() && GetWidget()->IsFullscreen() && GetInsets().left() == 0) {
++    constexpr int kSheetInset = 6;
++    constexpr int kSheetCornerRadius = 12;
++    tab_strip_left_margin = std::max(tab_strip_left_margin.value_or(0),
++                                     kSheetInset + kSheetCornerRadius);
++  }
++
+   UpdateButtonBorders();
+ 
+   if (tab_strip_left_margin.has_value() || tab_strip_right_margin.has_value()) {
+@@ -696,6 +710,9 @@ void HorizontalTabStripRegionViewOld::UpdateTabStripMargin() {
+         views::kMarginsKey,
+         gfx::Insets::TLBR(0, tab_strip_left_margin.value_or(0), 0,
+                           tab_strip_right_margin.value_or(0)));
++  } else {
++    // Perch: full screen's margin must not outlive it.
++    tab_strip_->ClearProperty(views::kMarginsKey);
+   }
+ }
+ 
+diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+index adf8f47418..55862d0c33 100644
+--- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
++++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.h"
++#include "chrome/browser/ui/views/frame/themed_background.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -1998,12 +1999,11 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+   // main_background_region in windowed mode, and matched in fullscreen overlay)
+   // so both light and dark modes let macOS desktop vibrancy glow through cleanly
+   // with zero seam between toolbar, bookmarks bar, and Perch pages.
+-  const bool is_dark_toolbar = color_utils::IsDark(
+-      views().browser_view->GetColorProvider()->GetColor(kColorToolbar));
+   const float glass_chrome_alpha =
+       (in_glass_mode() && !high_contrast) ? 0.0f : 1.0f;
+   const float sheet_alpha = (in_glass_mode() && !high_contrast)
+-                                ? (is_dark_toolbar ? 0.22f : 0.10f)
++                                ? ThemedBackground::GetGlassSheetOpacity(
++                                      views().browser_view->GetColorProvider())
+                                 : 1.0f;
+   const float toolbar_alpha =
+       unified_sheet_in_browser_view ? 0.0f : sheet_alpha;
+@@ -2014,7 +2014,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+     if (in_glass_mode() && !high_contrast && !unified_sheet_in_browser_view) {
+       toolbar_outline.color = {
+           .color = ui::kColorSysStateHeaderSelect,
+-          .opacity = is_dark_toolbar ? 0.62f : 0.48f};
++          .opacity = ThemedBackground::GetGlassSheetOutlineOpacity(
++              views().browser_view->GetColorProvider())};
+       toolbar_outline.top = true;
+       toolbar_outline.leading = true;
+       toolbar_outline.trailing = true;
+@@ -2126,7 +2127,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+       CustomCornersBackground::Outline main_outline;
+       main_outline.color = {
+           .color = ui::kColorSysStateHeaderSelect,
+-          .opacity = is_dark_toolbar ? 0.62f : 0.48f};
++          .opacity = ThemedBackground::GetGlassSheetOutlineOpacity(
++              views().browser_view->GetColorProvider())};
+       main_outline.top = unified_sheet_in_browser_view;
+       main_outline.leading = true;
+       main_outline.trailing = true;
+diff --git a/chrome/browser/ui/views/frame/themed_background.cc b/chrome/browser/ui/views/frame/themed_background.cc
+index e6d37f979d..6591f4c5a7 100644
+--- a/chrome/browser/ui/views/frame/themed_background.cc
++++ b/chrome/browser/ui/views/frame/themed_background.cc
+@@ -6,6 +6,7 @@
+ 
+ #include <optional>
+ 
++#include "base/numerics/safe_conversions.h"
+ #include "chrome/browser/themes/theme_properties.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
+@@ -118,6 +119,33 @@ void ThemedBackground::PaintBackground(gfx::Canvas* canvas,
+   }
+ }
+ 
++// static
++float ThemedBackground::GetGlassSheetOpacity(const ui::ColorProvider* colors) {
++  return color_utils::IsDark(colors->GetColor(kColorToolbar)) ? 0.22f : 0.10f;
++}
++
++// static
++float ThemedBackground::GetGlassSheetOutlineOpacity(
++    const ui::ColorProvider* colors) {
++  return color_utils::IsDark(colors->GetColor(kColorToolbar)) ? 0.62f : 0.48f;
++}
++
++// static
++SkColor ThemedBackground::GetGlassSheetColor(const ui::ColorProvider* colors) {
++  const SkColor color = colors->GetColor(kColorToolbar);
++  return SkColorSetA(color, base::ClampRound(SkColorGetA(color) *
++                                             GetGlassSheetOpacity(colors)));
++}
++
++// static
++SkColor ThemedBackground::GetGlassSheetOutlineColor(
++    const ui::ColorProvider* colors) {
++  const SkColor color = colors->GetColor(ui::kColorSysStateHeaderSelect);
++  return SkColorSetA(color,
++                     base::ClampRound(SkColorGetA(color) *
++                                      GetGlassSheetOutlineOpacity(colors)));
++}
++
+ void ThemedBackground::PaintGlassSheet(gfx::Canvas* canvas,
+                                        const views::View* view,
+                                        BrowserView* browser_view) {
+diff --git a/chrome/browser/ui/views/frame/themed_background.h b/chrome/browser/ui/views/frame/themed_background.h
+index 0eb723412a..99f8c2ffe7 100644
+--- a/chrome/browser/ui/views/frame/themed_background.h
++++ b/chrome/browser/ui/views/frame/themed_background.h
+@@ -78,6 +78,13 @@ class ThemedBackground : public views::Background {
+   // Perch: paints the single unified translucent glass sheet (toolbar +
+   // bookmarks bar + transparent NTP) when glass mode is active, or falls back
+   // to opaque PaintBackground otherwise.
++  // Perch: the glass sheet's tint and its 1px outline, shared by the sheet and
++  // the active tab, which is part of it.
++  static SkColor GetGlassSheetColor(const ui::ColorProvider* colors);
++  static SkColor GetGlassSheetOutlineColor(const ui::ColorProvider* colors);
++  static float GetGlassSheetOpacity(const ui::ColorProvider* colors);
++  static float GetGlassSheetOutlineOpacity(const ui::ColorProvider* colors);
++
+   static void PaintGlassSheet(gfx::Canvas* canvas,
+                               const views::View* view,
+                               BrowserView* browser_view);
+diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+index 69725c2b0e..4c05af364e 100644
+--- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+@@ -12,6 +12,7 @@
+ #include "base/memory/raw_ptr.h"
+ #include "base/numerics/safe_conversions.h"
+ #include "cc/paint/paint_flags.h"
++#include "cc/paint/paint_shader.h"
+ #include "chrome/browser/themes/theme_properties.h"
+ #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+ #include "chrome/browser/ui/color/chrome_color_id.h"
+@@ -63,6 +64,8 @@ HorizontalTabStyleViews::GetSeparatorOpacitiesForTesting() const {  // IN-TEST
+ }
+ 
+ namespace {
++// Perch: space above the joined active tab, in DIPs.
++constexpr float kPerchJoinedTabTop = 4;
+ }  // namespace
+ 
+ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+@@ -73,6 +76,12 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+     return GetPinnedPath(path_type, scale, flags).value_or(SkPath());
+   }
+ 
++  if (IsJoinedToToolbar() && (path_type == TabStyle::PathType::kActiveTab ||
++                              path_type == TabStyle::PathType::kBorder)) {
++    return GetJoinedPath(scale, path_type == TabStyle::PathType::kBorder,
++                         flags);
++  }
++
+   const int stroke_thickness = GetStrokeThickness();
+ 
+   // We'll do the entire path calculation in aligned pixels.
+@@ -91,8 +100,9 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+                                    tab_style()->GetSeparatorSize().width()) *
+                                   scale;
+ 
+-  // Perch: all horizontal tabs (active, selected, hover, border) float as a
+-  // 4-corner rounded glass pill centered vertically on the tab strip (Aside parity).
++  // Perch: tabs that aren't joined to the toolbar (selected, hovered, and every
++  // tab in high contrast) float as a 4-corner rounded pill centered vertically
++  // on the tab strip.
+   if (path_type == TabStyle::PathType::kHighlight ||
+       path_type == TabStyle::PathType::kHitTest ||
+       path_type == TabStyle::PathType::kBorder ||
+@@ -365,6 +375,120 @@ SkPath HorizontalTabStyleViews::GetPath(TabStyle::PathType path_type,
+   return path.detach();
+ }
+ 
++std::optional<int> HorizontalTabStyleViews::GetToolbarOverlap() const {
++  if (!delegate_->IsActive() || delegate_->IsPinned()) {
++    return std::nullopt;
++  }
++  BrowserWindowInterface* const browser =
++      delegate_->GetBrowserWindowInterface();
++  const BrowserView* const browser_view =
++      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
++  return browser_view ? browser_view->active_tab_overlap() : std::nullopt;
++}
++
++SkPath HorizontalTabStyleViews::GetJoinedPath(float scale,
++                                              bool outline,
++                                              const TabPathFlags& flags) const {
++  const int stroke_thickness = GetStrokeThickness();
++  const gfx::RectF aligned_bounds = ScaleAndAlignBounds(
++      delegate_->GetView()->bounds(), scale, stroke_thickness);
++  const float foot = tab_style()->GetBottomCornerRadius() * scale;
++  const float corner =
++      GetTopCornerRadiusForWidth(delegate_->GetView()->width()) * scale;
++  const float half_separators = (tab_style()->GetSeparatorMargins().width() +
++                                 tab_style()->GetSeparatorSize().width()) *
++                                scale / 2;
++
++  // The two halves of a split are one shape: the inner edge has no side.
++  const bool open_left = delegate_->IsRightSplitTab();
++  const bool open_right = delegate_->IsLeftSplitTab();
++
++  // The outline runs half its width inside the fill at the top and sides, and
++  // along the middle of the toolbar's top line at the feet.
++  const float inset = outline ? 0.5f * std::max(1, stroke_thickness) * scale : 0;
++  const float left = open_left ? aligned_bounds.x() + foot - half_separators
++                               : aligned_bounds.x() + foot + inset;
++  const float right = open_right
++                          ? aligned_bounds.right() - foot + half_separators
++                          : aligned_bounds.right() - foot - inset;
++  const float top = aligned_bounds.y() + kPerchJoinedTabTop * scale + inset;
++  const float toolbar_top =
++      aligned_bounds.bottom() - GetToolbarOverlap().value_or(0) * scale;
++  // A grouped tab's outline meets the group's underline, which lies just above
++  // the toolbar, instead.
++  const float underline_bottom =
++      aligned_bounds.bottom() -
++      GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap) * scale;
++  const float outline_bottom = stroke_thickness ? underline_bottom - inset
++                                                : toolbar_top + 0.5f * scale;
++  const float bottom = outline ? outline_bottom : toolbar_top;
++
++  const auto arc = [](SkPathBuilder& path, float radius, bool clockwise,
++                      float x, float y) {
++    path.arcTo(SkVector(radius, radius), 0, SkPathBuilder::kSmall_ArcSize,
++               clockwise ? SkPathDirection::kCW : SkPathDirection::kCCW,
++               SkPoint(x, y));
++  };
++
++  SkPathBuilder path;
++  if (open_left) {
++    if (outline) {
++      path.moveTo(left, top);
++    } else {
++      path.moveTo(left, bottom);
++      path.lineTo(left, top);
++    }
++  } else {
++    path.moveTo(left - foot, bottom);
++    arc(path, foot, /*clockwise=*/false, left, bottom - foot);
++    path.lineTo(left, top + corner);
++    arc(path, corner, /*clockwise=*/true, left + corner, top);
++  }
++  if (open_right) {
++    path.lineTo(right, top);
++    if (!outline) {
++      path.lineTo(right, bottom);
++    }
++  } else {
++    path.lineTo(right - corner, top);
++    arc(path, corner, /*clockwise=*/true, right, top + corner);
++    path.lineTo(right, bottom - foot);
++    arc(path, foot, /*clockwise=*/false, right + foot, bottom);
++  }
++  if (!outline) {
++    path.close();
++  }
++
++  // Convert path to be relative to the tab origin.
++  gfx::PointF origin(delegate_->GetView()->origin());
++  origin.Scale(scale);
++  path.offset(-origin.x(), -origin.y());
++  if (flags.render_units == TabStyle::RenderUnits::kDips && scale != 1.0f) {
++    path.transform(SkMatrix::Scale(1.0f / scale, 1.0f / scale));
++  }
++  return path.detach();
++}
++
++void HorizontalTabStyleViews::PaintJoinedFill(gfx::Canvas* canvas,
++                                              float scale,
++                                              SkColor top,
++                                              SkColor bottom) const {
++  const gfx::Rect bounds = delegate_->GetView()->GetLocalBounds();
++  const float start = kPerchJoinedTabTop * scale;
++  const float end =
++      (bounds.height() - GetToolbarOverlap().value_or(0)) * scale;
++  const SkPoint points[] = {SkPoint::Make(0, start), SkPoint::Make(0, end)};
++  const SkColor4f colors[] = {SkColor4f::FromColor(top),
++                              SkColor4f::FromColor(top),
++                              SkColor4f::FromColor(bottom)};
++  const SkScalar stops[] = {0, 0.25f, 1};
++  cc::PaintFlags flags;
++  flags.setAntiAlias(true);
++  flags.setShader(cc::PaintShader::MakeLinearGradient(
++      points, colors, stops, 3, SkTileMode::kClamp));
++  canvas->DrawRect(gfx::ScaleToEnclosingRect(bounds, scale), flags);
++}
++
+ std::optional<SkPath> HorizontalTabStyleViews::GetChildClipPath(
+     float paint_recording_scale) const {
+   // Clip children based on the tab's fill path. This has no effect except when
+@@ -836,6 +960,24 @@ void HorizontalTabStyleViews::PaintTabBackground(
+                                               : kColorTabStrokeFrameInactive);
+ 
+   PaintBackgroundStroke(canvas, group_color.value_or(tab_stroke_color));
++  // Perch: the glass sheet's outline carries on around the joined tab.
++  if (IsJoinedToToolbar()) {
++    if (delegate_->IsGlassFrame() && GetStrokeThickness() == 0) {
++      gfx::ScopedCanvas scoped_canvas(canvas);
++      const float scale = canvas->UndoDeviceScaleFactor();
++      cc::PaintFlags flags;
++      flags.setAntiAlias(true);
++      flags.setColor(
++          group_color.value_or(ThemedBackground::GetGlassSheetOutlineColor(
++              widget->GetColorProvider())));
++      flags.setStyle(cc::PaintFlags::kStroke_Style);
++      flags.setStrokeWidth(views::Separator::kThickness * scale);
++      canvas->DrawPath(GetJoinedPath(canvas->image_scale(), /*outline=*/true, {}),
++                       flags);
++    }
++    PaintSeparators(canvas);
++    return;
++  }
+   // Perch: whisper-soft 1-physical-pixel inner glass hairline around the
+   // floating active tab pill (gentle in both windowed and fullscreen modes).
+   if (delegate_->IsActive() && !group_color.has_value() &&
+@@ -901,10 +1043,27 @@ void HorizontalTabStyleViews::PaintTabBackgroundFill(
+                        : SkColorSetA(SK_ColorWHITE, 0x80);
+       }
+     }
+-    flags.setColor(fill);
+-    canvas->DrawRect(gfx::ScaleToEnclosingRect(
+-                         delegate_->GetView()->GetLocalBounds(), scale),
+-                     flags);
++    if (selection_state == TabStyle::TabSelectionState::kActive &&
++        IsJoinedToToolbar()) {
++      const SkColor toolbar =
++          delegate_->GetView()->GetColorProvider()->GetColor(kColorToolbar);
++      if (delegate_->IsGlassFrame()) {
++        // The same tint as the sheet the toolbar sits on, then the glow.
++        flags.setColor(ThemedBackground::GetGlassSheetColor(
++            delegate_->GetView()->GetColorProvider()));
++        canvas->DrawRect(gfx::ScaleToEnclosingRect(
++                             delegate_->GetView()->GetLocalBounds(), scale),
++                         flags);
++        PaintJoinedFill(canvas, scale, fill, SkColorSetA(fill, 0));
++      } else {
++        PaintJoinedFill(canvas, scale, fill, toolbar);
++      }
++    } else {
++      flags.setColor(fill);
++      canvas->DrawRect(gfx::ScaleToEnclosingRect(
++                           delegate_->GetView()->GetLocalBounds(), scale),
++                       flags);
++    }
+   }
+ 
+   if (fill_id.has_value()) {
+@@ -961,6 +1120,12 @@ void HorizontalTabStyleViews::PaintBackgroundHover(gfx::Canvas* canvas,
+     }
+   }
+ 
++  if (selection_state == TabStyle::TabSelectionState::kActive &&
++      IsJoinedToToolbar()) {
++    PaintJoinedFill(canvas, scale, hover_color, SkColorSetA(hover_color, 0));
++    return;
++  }
++
+   cc::PaintFlags flags;
+   flags.setAntiAlias(true);
+   flags.setColor(hover_color);
+@@ -1008,6 +1173,11 @@ void HorizontalTabStyleViews::PaintSeparators(gfx::Canvas* canvas) const {
+   TabStyle::SeparatorBounds separator_bounds = GetSeparatorBounds(scale);
+ 
+   const SkColor separator_base_color = GetTabSeparatorColor();
++  // Perch: themes hide the dividers with a transparent colour, which setting an
++  // opacity below would turn into black.
++  if (SkColorGetA(separator_base_color) == SK_AlphaTRANSPARENT) {
++    return;
++  }
+   const auto separator_color = [separator_base_color](float opacity) {
+     return SkColorSetA(separator_base_color,
+                        gfx::Tween::IntValueBetween(opacity, SK_AlphaTRANSPARENT,
+diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h
+index 11aba43468..bd3ff2bc39 100644
+--- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h
++++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h
+@@ -105,6 +105,27 @@ class HorizontalTabStyleViews : public TabStyleViews {
+   // be the same as GetHoverAnimationValue.
+   float GetHoverOpacity() const;
+ 
++  // Perch: whether the tab is drawn as one shape with the toolbar: the active
++  // tab, unless it is pinned (it sits in the tray), contrast is raised, or no
++  // toolbar lies under it.
++  bool IsJoinedToToolbar() const { return GetToolbarOverlap().has_value(); }
++
++  // Perch: how far the joined tab reaches below the top of the toolbar.
++  std::optional<int> GetToolbarOverlap() const;
++
++  // Perch: the joined tab's shape. `outline` gives the open line that carries
++  // on from the toolbar's own outline; otherwise the closed area to fill.
++  SkPath GetJoinedPath(float scale,
++                       bool outline,
++                       const TabPathFlags& flags) const;
++
++  // Perch: a fill that is full at the top of the tab and gone where the tab
++  // meets the toolbar. The canvas must be in pixels.
++  void PaintJoinedFill(gfx::Canvas* canvas,
++                       float scale,
++                       SkColor top,
++                       SkColor bottom) const;
++
+   // Painting helper functions:
+   void PaintPinnedTabBackground(gfx::Canvas* canvas, bool hovered) const;
+   void PaintTabBackground(gfx::Canvas* canvas,
+diff --git a/chrome/browser/ui/views/tabs/tab.cc b/chrome/browser/ui/views/tabs/tab.cc
+index ce980c2b88..d0ac90e504 100644
+--- a/chrome/browser/ui/views/tabs/tab.cc
++++ b/chrome/browser/ui/views/tabs/tab.cc
+@@ -1110,6 +1110,34 @@ void Tab::ActiveStateChanged() {
+   alert_indicator_button_->OnParentTabButtonColorChanged();
+   alert_indicator_button_->UpdateEnabledForMuteToggle();
+   DeprecatedLayoutImmediately();
++  UpdateToolbarJoin();
++}
++
++void Tab::OnBoundsChanged(const gfx::Rect& previous_bounds) {
++  TabSlotView::OnBoundsChanged(previous_bounds);
++  if (IsActive()) {
++    UpdateToolbarJoin();
++  }
++}
++
++void Tab::UpdateToolbarJoin() {
++  BrowserWindowInterface* const browser =
++      controller_->GetBrowserWindowInterface();
++  if (BrowserView* const browser_view =
++          browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr) {
++    browser_view->UpdateActiveTabJoin();
++  }
++}
++
++bool Tab::IsJoinedToToolbar() const {
++  if (!IsActive() || data().pinned) {
++    return false;
++  }
++  BrowserWindowInterface* const browser =
++      controller_->GetBrowserWindowInterface();
++  const BrowserView* const browser_view =
++      browser ? BrowserView::GetBrowserViewForBrowser(browser) : nullptr;
++  return browser_view && browser_view->active_tab_overlap().has_value();
+ }
+ 
+ bool Tab::ShouldEnableMuteToggle(int required_width) {
+diff --git a/chrome/browser/ui/views/tabs/tab.h b/chrome/browser/ui/views/tabs/tab.h
+index a6396b83d2..1db6dd4137 100644
+--- a/chrome/browser/ui/views/tabs/tab.h
++++ b/chrome/browser/ui/views/tabs/tab.h
+@@ -124,6 +124,7 @@ class Tab : public gfx::AnimationDelegate,
+   void OnFocus() override;
+   void OnBlur() override;
+   void OnThemeChanged() override;
++  void OnBoundsChanged(const gfx::Rect& previous_bounds) override;
+   TabSlotView::ViewType GetTabSlotViewType() const override;
+   TabSizeInfo GetTabSizeInfo() const override;
+   void SetGroup(std::optional<tab_groups::TabGroupId> group) override;
+@@ -155,6 +156,12 @@ class Tab : public gfx::AnimationDelegate,
+   // changed.
+   void ActiveStateChanged();
+ 
++  // Perch: keeps the toolbar's outline open under this tab while it is active.
++  void UpdateToolbarJoin();
++
++  // Perch: whether the toolbar under this tab is open to it.
++  bool IsJoinedToToolbar() const;
++
+   // AlertIndicatorButton::Delegate
+   bool ShouldEnableMuteToggle(int required_width) override;
+   void ToggleTabAudioMute() override;
+diff --git a/chrome/browser/ui/views/tabs/tab_container.cc b/chrome/browser/ui/views/tabs/tab_container.cc
+index 111d35e5f7..84d5f2e36a 100644
+--- a/chrome/browser/ui/views/tabs/tab_container.cc
++++ b/chrome/browser/ui/views/tabs/tab_container.cc
+@@ -3,6 +3,7 @@
+ // found in the LICENSE file.
+ 
+ #include "chrome/browser/ui/views/tabs/tab_container.h"
++#include "chrome/browser/ui/tabs/tab_style.h"
+ 
+ #include <algorithm>
+ #include <memory>
+@@ -917,9 +918,11 @@ void TabContainer::OnPaint(gfx::Canvas* canvas) {
+   // The tray is centred on the part of the strip the toolbar leaves showing,
+   // the line the icons and the window's buttons sit on.
+   gfx::RectF edge(tray);
++  // A tab's bounds include room for the active tab's feet on both sides.
++  const float side = TabStyle::Get()->GetBottomExtensionWidth() + 4.5f;
+   edge.Inset(gfx::InsetsF::TLBR(
+-      4.5f, 4.5f,
+-      GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap) + 4.5f, 4.5f));
++      4.5f, side,
++      GetLayoutConstant(LayoutConstant::kTabstripToolbarOverlap) + 4.5f, side));
+   const SkColor ink = colors->GetColor(kColorTabForegroundActiveFrameActive);
+   constexpr float kRadius = 6;
+   cc::PaintFlags flags;
+diff --git a/chrome/browser/ui/views/tabs/tab_group_underline.cc b/chrome/browser/ui/views/tabs/tab_group_underline.cc
+index ab6581732d..9c86f07ccb 100644
+--- a/chrome/browser/ui/views/tabs/tab_group_underline.cc
++++ b/chrome/browser/ui/views/tabs/tab_group_underline.cc
+@@ -17,6 +17,8 @@
+ #include "ui/gfx/geometry/insets.h"
+ #include "ui/gfx/geometry/rect.h"
+ #include "ui/views/background.h"
++#include "ui/gfx/scoped_canvas.h"
++#include "ui/gfx/geometry/skia_conversions.h"
+ #include "ui/views/view.h"
+ #include "ui/views/view_utils.h"
+ 
+@@ -54,6 +56,8 @@ void TabGroupUnderline::UpdateBounds(const views::View* const leading_view,
+   SetVisible(
+       !style_->TabGroupUnderlineShouldBeHidden(leading_view, trailing_view));
+   SetBoundsRect(tab_group_underline_bounds);
++  // Perch: the gap for the joined active tab moves even when the bounds don't.
++  SchedulePaint();
+ }
+ 
+ void TabGroupUnderline::MaybeSetVisible(const bool visible) {
+@@ -61,6 +65,22 @@ void TabGroupUnderline::MaybeSetVisible(const bool visible) {
+ }
+ 
+ void TabGroupUnderline::OnPaint(gfx::Canvas* canvas) {
++  // Perch: the joined active tab is open to the toolbar, and its own outline
++  // carries the group's colour around it, so the line stops at its feet.
++  gfx::ScopedCanvas scoped_canvas(canvas);
++  for (const views::View* const sibling : parent()->children()) {
++    const Tab* const tab = views::AsViewClass<Tab>(sibling);
++    if (tab && tab->group() == group_ && tab->IsActive() &&
++        tab->IsJoinedToToolbar()) {
++      gfx::RectF gap(tab->GetMirroredBounds());
++      gap.Offset(-GetMirroredBounds().OffsetFromOrigin());
++      // Run under the ends of the outline so no break shows between them.
++      gap.Inset(gfx::InsetsF::VH(0, 2));
++      canvas->sk_canvas()->clipRect(gfx::RectFToSkRect(gap),
++                                    SkClipOp::kDifference, true);
++    }
++  }
++
+   SkPath path = style_->GetUnderlinePath(GetLocalBounds());
+   cc::PaintFlags flags;
+   flags.setAntiAlias(true);

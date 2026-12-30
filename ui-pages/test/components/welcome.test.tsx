@@ -72,7 +72,7 @@ describe("Welcome", () => {
     await connectGrok(r);
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
     await importChrome(r);
-    expect((r.getByRole("checkbox", { name: /Build my memory from what came over/ }) as HTMLInputElement).checked).toBe(true);
+    expect(((await r.findByRole("checkbox", { name: /Build my memory from what came over/ })) as HTMLInputElement).checked).toBe(true);
     fireEvent.click(row().getByRole("button", { name: "Continue" }));
     await heading(r, "Connect your password manager");
     expect(await r.findByText(/Sign in with 1Password/)).toBeTruthy();

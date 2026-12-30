@@ -8,7 +8,7 @@ afterEach(cleanup);
 test("the profile's name and icon can be changed in Settings", async () => {
   const r = renderWithApi(<ProfileSection />);
   const name = (await r.findByLabelText("Profile name")) as HTMLInputElement;
-  expect(name.value).toBe("Your Perch");
+  await waitFor(() => expect(name.value).toBe("Your Perch"));
   fireEvent.input(name, { target: { value: "School" } });
   fireEvent.blur(name);
   await waitFor(async () => expect((await r.api.getProfile()).name).toBe("School"));

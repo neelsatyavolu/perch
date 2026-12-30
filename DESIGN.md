@@ -105,6 +105,17 @@ The one place Perch decorates. It is on while the Sakura or Yozakura theme shows
 - **Turning it on**: Settings › Appearance › Sakura mode picks Sakura (Yozakura from a dark theme) and the Sakura accent; off goes back to Paper or Ink with Blue. Picking either theme directly works too.
 - Pink is the accent Sakura mode suggests, but any accent works on both themes and every accent meets 4.5:1 on them.
 
+## Website (perchbrowser.com)
+
+The site is the glass window on a desktop. `site/public/css/themes.css` copies every theme and accent from `ui/src/styles/tokens.css`; when a token changes here, change it there too.
+
+- **Wallpaper**: glass needs something behind it. One mountain photograph in two grades, dusk under dark themes and dawn under light ones, on the hero, the Browsing window, Themes and the closing section. The rest of the page is canvas and card.
+- **The window**: real sizes and alphas from the native chrome. Strip 36, toolbar 40, a 6px glass frame round a 12px viewport, 16px outer radius, canvas at 72% (dark) or 62% (light) over a 44px blur.
+- **The header is the tab strip**: 56px smoked glass; the section in view wears the active tab's pill.
+- **Type**: Newsreader for the first and last headline and the title of a short page. Section headings are Geist 500, 30 to 44px, -0.032em. No labels above headings.
+- **Muted text on glass** is `--mute-glass` (mute mixed 32% towards ink), because the photograph shows through and plain mute falls under 4.5:1.
+- **Interaction**: the approval card in the hero really answers, and picking a theme repaints the page. Everything else holds still.
+
 ## Motion
 
 Ledger's curve, `cubic-bezier(0.2, 0, 0, 1)`. 120ms hover and press, 180ms menus, 240ms the sidebar. Only colour, opacity and transform animate. Reduce Motion makes changes instant.

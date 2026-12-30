@@ -2,19 +2,27 @@
 version: 1
 slug: "site-public-index-html"
 primary_target: "site/public/index.html"
-related_targets: []
+related_targets: ["site/public/privacy.html", "site/public/404.html"]
 ---
 
 # perchbrowser.com landing page (beta)
 
-Mode: Persuade. Audience: Mac users who live in the browser and already pay for ChatGPT, Claude or Grok. Action: download the v0.1.0 beta (GitHub pre-release DMG). Proof: real screenshots of the real app; no invented numbers, speed stays as stated 1.0 targets.
+Mode: Persuade. Audience: Mac users who live in the browser and already pay for ChatGPT, Claude or Grok. Action: download the beta DMG from GitHub Releases. Proof: the interface at work, built from the app's own tokens and component sizes, with sample data; speed stays as stated 1.0 targets.
 
-## Direction contract (redesign, 2026-11-12)
+## Direction contract (redesign for the glass chrome, 2026-12-29)
 
-THESIS: The site is a Perch window. Its header is Perch's tab strip on the canvas colour (the nav items are tabs, the active "Perch" tab joins the page), and the page sits on the card colour beneath it. The first screen is Perch's new tab page answering "What is Perch, and can I try it?", ending in an approval card whose confirm button is the download.
+THESIS: Glass needs something behind it. The page is a Mac desktop at dusk or dawn with a true-size Perch window on it, instead of a kit page with cropped UI cards.
 
-OWN-WORLD: DESIGN.md tokens exactly: Ink (canvas #0E0E0D, card #141413, elevated #1A1A18, ink #F2F0EA, mute #8B8A87) for dark visitors, Paper (#F7F5EF / #FBFAF6 / #EFECE4, ink #16161A) for light ones, Blue accent #4C8DFF / #2A63CC. Newsreader for the hero and closing headline only, Geist for UI and section headings, Geist Mono for versions, hosts and code. Radii 8/12/16 as in the app.
+OWN-WORLD: The app's ten themes exactly (css/themes.css). One photograph in two grades, dusk under dark themes and dawn under light ones. Smoked chrome (canvas at 72% dark, 62% light, blurred), 36px strip, 40px toolbar, floating pill tab, 6px glass frame, 12px viewport, frosted cards with a specular hairline. The site's header is the same strip: its links are tabs and the section in view wears the pill. Newsreader for the first and last headline only; Geist for everything else; Geist Mono for hosts, versions and code.
 
-STORY: Product visuals are drawn in HTML from the same tokens (the side chat with an approval card over a stand-in mail site, Permissions, Models and Privacy settings panels, the glass command bar, five theme windows), so they match the current build in both themes. A Settings-grouped index lists every feature in the beta. Speed stays as stated 1.0 targets.
+STORY: See the agent stop and ask; answer it; learn when it asks; see that it runs on your own account; try a theme; download.
 
-MOTION: one moment: the question types into the box, then the answer, card and window arrive. Nothing else animates except the breathing perch dot on the working tab. Instant under Reduce Motion. No scripts (the CSP forbids them).
+FIRST VIEWPORT: Wallpaper edge to edge. Headline left, lede and Download right on the same baseline, then the window at full content width running past the fold with the approval card in its side chat.
+
+FORM: seed: none (pinned) "match the new design of perch". The request pins the visual world; the desktop-and-window opening is the builder's choice within it, not yet confirmed by the owner.
+
+SIGNATURE: The approval card works: Send message and Don't allow both play out. Picking a theme repaints the whole page and its wallpaper.
+
+MOTION: The task runs once in the hero window on load. Theme changes cross-fade. Reduce Motion shows the end state.
+
+FINISH: unreviewed and undocumented is unfinished; this build ends with the finish review, the verdict, DESIGN.md, and every shipping raster carrying its provenance

@@ -2,51 +2,64 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Site privacy · Perch</title>
-<meta name="description" content="What perchbrowser.com collects: no cookies, no analytics, nothing loaded from other servers.">
-<meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0E0E0D" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F7F5EF" media="(prefers-color-scheme: light)">
+<meta name="description" content="What perchbrowser.com does and doesn't collect.">
 <link rel="canonical" href="https://perchbrowser.com/privacy">
+<meta name="color-scheme" content="dark light">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="/styles.css">
+<link rel="stylesheet" href="/css/themes.css">
+<link rel="stylesheet" href="/css/base.css">
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
+
 <header class="strip">
-  <nav class="strip-in" aria-label="Site">
-    <a class="tab tab-on" href="/">
-      <svg class="mark" viewBox="150 150 720 720" aria-hidden="true"><path class="mark-bird" d="M232 757L407.4 378.7A192.5 192.5 0 1 1 633.6 645ZM638 403.5a22.75 22.75 0 1 0 45.5 0a22.75 22.75 0 1 0-45.5 0ZM757 382.5L848 426.3L753.5 466.5ZM548.8 645h21v72h-21ZM601.3 634.5h21v82.5h-21Z"/><rect x="169" y="708" width="686" height="42" rx="21" class="mark-bar mark-branch"/></svg>
-      <span>Perch</span>
-    </a>
-    <ul class="tabs">
-      <li><a class="tab" href="/#agent">Agent</a></li>
-      <li><a class="tab" href="/#privacy">Privacy</a></li>
-      <li><a class="tab" href="/#everything">Everything</a></li>
-      <li><a class="tab" href="https://github.com/neelsatyavolu/perch">GitHub</a></li>
-    </ul>
-    <a class="btn btn-sm strip-dl" href="/#download">Download</a>
-  </nav>
-</header>
-<main id="main" class="page sheet">
-  <div class="wrap">
-    <h1>Site privacy</h1>
-    <p>This note covers the perchbrowser.com website. For how the Perch browser handles your data, see <a href="/#privacy">Privacy</a> on the home page.</p>
-    <p>The site sets no cookies, runs no analytics and no JavaScript, and loads nothing from other servers. The fonts and images come from perchbrowser.com itself.</p>
-    <p>The site is hosted on Cloudflare. To deliver a page, Cloudflare receives your IP address and the request, as any web host does. The site's own code keeps no logs.</p>
-    <p>Questions go to the <a href="https://github.com/neelsatyavolu/perch/issues">issue tracker on GitHub</a>.</p>
+  <div class="wrap strip-in">
+    <a class="brand" href="/"><svg class="mark" aria-hidden="true"><use href="/assets/ui.svg#perch"/></svg>Perch</a>
+    <nav class="tabs" aria-label="Main">
+      <a href="/#agent">Agent</a>
+      <a href="/#models">Models</a>
+      <a href="/#browsing">Browsing</a>
+      <a href="/#privacy">Privacy</a>
+      <a href="/#themes">Themes</a>
+      <a href="/#developers">Developers</a>
+    </nav>
+    <div class="strip-end">
+      <a class="strip-link" href="https://github.com/neelsatyavolu/perch">GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg">Download</a>
+      <details class="more">
+        <summary aria-label="Menu"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#menu"/></svg></summary>
+        <nav class="more-menu" aria-label="Menu">
+          <a href="/#agent">Agent</a>
+          <a href="/#models">Models</a>
+          <a href="/#browsing">Browsing</a>
+          <a href="/#privacy">Privacy</a>
+          <a href="/#themes">Themes</a>
+          <a href="/#developers">Developers</a>
+          <a href="https://github.com/neelsatyavolu/perch">GitHub</a>
+        </nav>
+      </details>
+    </div>
   </div>
-</main>
+</header>
+
+<main id="main" class="short"><div class="wrap"><div class="col">
+  <h1>Site privacy</h1>
+  <p>This note covers the perchbrowser.com website. For how the Perch browser handles your data, see <a href="/#privacy">Privacy</a> on the home page.</p>
+  <p>The site sets no cookies, stores nothing in your browser, runs no analytics and loads nothing from other servers. Its fonts, images and two small scripts come from perchbrowser.com itself. The scripts run the home page's demo and theme picker.</p>
+  <p>The site is hosted on Cloudflare. To deliver a page, Cloudflare receives your IP address and the request, as any web host does. The site's own code keeps no logs.</p>
+  <p>Questions go to the <a href="https://github.com/neelsatyavolu/perch/issues">issue tracker on GitHub</a>.</p>
+</div></div></main>
+
 <footer class="foot">
   <div class="wrap foot-in">
-    <p>© 2026 Neel Satyavolu</p>
-    <ul class="links">
-      <li><a href="https://github.com/neelsatyavolu/perch/blob/main/LICENSE">MIT License</a></li>
-      <li><a href="https://github.com/neelsatyavolu/perch">GitHub</a></li>
-      <li><a href="/privacy" aria-current="page">Site privacy</a></li>
-    </ul>
+    <div class="foot-brand"><a class="brand" href="/"><svg class="mark" aria-hidden="true"><use href="/assets/ui.svg#perch"/></svg>Perch</a><p>An open-source browser for Mac, built on Chromium.</p></div>
+    <div><h2>Perch</h2><ul><li><a href="/#agent">Agent</a></li><li><a href="/#models">Models</a></li><li><a href="/#browsing">Browsing</a></li><li><a href="/#privacy">Privacy</a></li></ul></div>
+    <div><h2>Source</h2><ul><li><a href="https://github.com/neelsatyavolu/perch">GitHub</a></li><li><a href="https://github.com/neelsatyavolu/perch/releases/tag/v0.4.3">Release notes</a></li><li><a href="https://github.com/neelsatyavolu/perch/issues">Report an issue</a></li><li><a href="https://github.com/neelsatyavolu/perch/blob/main/LICENSE">MIT License</a></li></ul></div>
+    <div><h2>For teams</h2><ul><li><a href="/#developers">Developers</a></li><li><a href="https://github.com/neelsatyavolu/perch/tree/main/docs/enterprise">For IT teams</a></li><li><a href="/privacy" aria-current="page">Site privacy</a></li></ul></div>
   </div>
+  <div class="wrap foot-end"><p>© 2026 Neel Satyavolu</p><p>Product names and logos are trademarks of their owners.</p></div>
 </footer>
 </body>
 </html>

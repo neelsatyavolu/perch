@@ -110,6 +110,24 @@
         ],
         "createdAt": "2026-11-16T08:43:14.261Z",
         "reason": "Claude: test fixture page for agent action tests, not user-facing UI"
+      },
+      {
+        "rule": "nested-cards",
+        "value": "*",
+        "files": [
+          "site/public/index.html"
+        ],
+        "createdAt": "2026-12-30T01:02:31.139Z",
+        "reason": "Agent decided: the nesting is the app's own approval card and windows, depicted at real size in the demo"
+      },
+      {
+        "rule": "flat-type-hierarchy",
+        "value": "*",
+        "files": [
+          "site/public/privacy.html"
+        ],
+        "createdAt": "2026-12-30T01:02:31.178Z",
+        "reason": "Agent decided: h1 renders at clamp(40px, 5vw, 56px) from .short h1 in css/base.css against 17px body"
       }
     ]
   }

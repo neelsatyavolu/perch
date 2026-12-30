@@ -1,565 +1,526 @@
 <!doctype html>
-<html lang="en" data-type="software" data-radius="soft" data-ground="sand" data-buttons="arrow" data-motion>
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Perch: an open-source AI browser for Mac</title>
 <meta name="description" content="Perch is a Chromium browser for Mac whose agent works in the sites you're signed in to, on your own ChatGPT, Claude or Grok account, and asks before it pays or sends anything you didn't ask for. Download the beta.">
 <meta name="color-scheme" content="dark light">
-<meta name="theme-color" content="#0E0E0D" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#F7F5EF" media="(prefers-color-scheme: light)">
-<meta name="site-kind" content="software">
-<meta name="page-type" content="software">
+<meta name="theme-color" content="#1F2636" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#F7EFE4" media="(prefers-color-scheme: light)">
 <link rel="canonical" href="https://perchbrowser.com/">
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://perchbrowser.com/">
-<meta property="og:title" content="Perch, the browser that asks before it acts">
-<meta property="og:description" content="A fast, private, open-source browser for Mac with an agent that uses the sites you're signed in to. Download the beta.">
-<meta property="og:image" content="https://perchbrowser.com/img/beta/og.jpg">
+<meta property="og:title" content="Perch, an open-source AI browser for Mac">
+<meta property="og:description" content="Chromium with an agent beside every tab, running on the ChatGPT, Claude or Grok account you already pay for. Download the beta.">
+<meta property="og:image" content="https://perchbrowser.com/img/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="A Perch window over a mountain dusk, with the agent waiting for approval to send an email.">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="preload" href="/fonts/newsreader.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="/fonts/geist-400.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="assets/system.css">
-<link rel="stylesheet" href="assets/ui/cards.css">
-<link rel="stylesheet" href="assets/motion/motion.css">
-<link rel="stylesheet" href="assets/layout/layout.css">
-<link rel="stylesheet" href="assets/icons/icon.css">
-<link rel="stylesheet" href="perch.css?v=20261114a">
-<script src="js/head.js"></script>
-<link rel="modulepreload" href="assets/moments/moments.js">
-<link rel="modulepreload" href="assets/moments/lib.js">
-<link rel="modulepreload" href="assets/moments/line-carries-colour/moment.js">
-<link rel="modulepreload" href="assets/moments/counter-rolls/moment.js">
+<link rel="preload" href="/fonts/geist-500.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/themes.css">
+<link rel="stylesheet" href="/css/base.css">
+<link rel="stylesheet" href="/css/window.css">
+<link rel="stylesheet" href="/css/home.css">
+<script src="/js/early.js"></script>
+<script src="/js/site.js" defer></script>
 </head>
-<body>
-<!-- type: software (an open-source AI browser for Mac; the main action is the beta's disk image)
-     deal: hero collage, nav nav-centre, close close-type, footer footer-statement, rhythm surface-pairs,
-     buttons arrow, mark: Perch's own logo (replaces the dealt initial); palette and type: Perch's own
-     (DESIGN.md, owner decision), lit ground sand in Paper's tones
-     moments: line-carries-colour on #models (the band of Perch's surface colour begins), counter-rolls in
-     #everything (the beta's four counts) -->
+<body id="top">
+<a class="skip" href="#main">Skip to content</a>
 
-<header class="nav nav--centre">
-  <div class="wrap nav__bar">
-    <a class="skip-link" href="#top">Skip to content</a>
-    <a class="nav__logo" href="#top"><svg class="pmark" viewBox="150 150 720 720" aria-hidden="true"><path class="mark-bird" d="M232 757L407.4 378.7A192.5 192.5 0 1 1 633.6 645ZM638 403.5a22.75 22.75 0 1 0 45.5 0a22.75 22.75 0 1 0-45.5 0ZM757 382.5L848 426.3L753.5 466.5ZM548.8 645h21v72h-21ZM601.3 634.5h21v82.5h-21Z"/><rect x="169" y="708" width="686" height="42" rx="21" class="mark-bar mark-branch"/></svg>Perch</a>
-    <nav class="nav__links" aria-label="Main">
-      <div class="nav__item"><a class="nav__link" href="#agent">Agent</a></div>
-      <div class="nav__item"><a class="nav__link" href="#models">Models</a></div>
-      <div class="nav__item">
-        <a class="nav__link" href="#browsing">Browsing <svg class="chev" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-        <div class="nav__menu">
-          <div class="wrap grid">
-            <div class="menu-col span-3">
-              <p class="t-label">Browsing</p>
-              <a href="#browsing">Spaces and split view<span>Chromium, redrawn to step back</span></a>
-              <a href="#builtin">Built-in tools<span>Reader view, Backrow, Caveatly</span></a>
-              <a href="#themes">Themes<span>Ten themes, six accents</span></a>
-            </div>
-            <div class="menu-col span-3">
-              <p class="t-label">The beta</p>
-              <a href="#speed">Speed<span>The bar 1.0 has to clear</span></a>
-              <a href="#everything">Everything in the beta<span>The whole list, by group</span></a>
-            </div>
-          </div>
-        </div>
-      </div>
-      <div class="nav__item"><a class="nav__link" href="#privacy">Privacy</a></div>
-      <div class="nav__item"><a class="nav__link" href="#developers">Developers</a></div>
+<header class="strip">
+  <div class="wrap strip-in">
+    <a class="brand" href="#top"><svg class="mark" aria-hidden="true"><use href="/assets/ui.svg#perch"/></svg>Perch</a>
+    <nav class="tabs" aria-label="Main">
+      <a href="#agent">Agent</a>
+      <a href="#models">Models</a>
+      <a href="#browsing">Browsing</a>
+      <a href="#privacy">Privacy</a>
+      <a href="#themes">Themes</a>
+      <a href="#developers">Developers</a>
     </nav>
-    <div class="nav__actions">
-      <a class="nav__link" href="https://github.com/neelsatyavolu/perch">GitHub</a>
-      <a class="btn btn--primary" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg">Download for Mac</a>
+    <div class="strip-end">
+      <a class="strip-link" href="https://github.com/neelsatyavolu/perch">GitHub</a>
+      <a class="btn btn-primary" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg">Download</a>
+      <details class="more">
+        <summary aria-label="Menu"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#menu"/></svg></summary>
+        <nav class="more-menu" aria-label="Menu">
+          <a href="#agent">Agent</a>
+          <a href="#models">Models</a>
+          <a href="#browsing">Browsing</a>
+          <a href="#privacy">Privacy</a>
+          <a href="#themes">Themes</a>
+          <a href="#developers">Developers</a>
+          <a href="https://github.com/neelsatyavolu/perch">GitHub</a>
+        </nav>
+      </details>
     </div>
-    <button class="nav__toggle" type="button" aria-expanded="false" aria-label="Menu">
-      <svg width="18" height="18" viewBox="0 0 18 18" aria-hidden="true"><path d="M2 5h14M2 13h14" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-    </button>
   </div>
 </header>
 
-<main id="top">
+<main id="main">
 
-  <!-- HERO (collage): the words on span-5; Perch's new tab page on the lit ground, cut by the frame, and the
-       agent's task card over its lower left, whose steps arrive in turn -->
-  <section class="hero hero--collage" data-enter aria-labelledby="hero-h">
-    <div class="wrap"><div class="hero-text grid hero__grid">
-      <div class="hero__text span-5">
-        <h1 id="hero-h">An open-source AI browser for Mac</h1>
-        <p class="hero__lead">Perch is Chromium with an agent beside every tab. It works in the sites you're signed in to, on the ChatGPT, Claude or Grok account you already pay for.</p>
-        <div class="btn-row">
-          <a class="btn btn--primary" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-          <a class="btn btn--secondary" href="https://github.com/neelsatyavolu/perch">Read the source</a>
-        </div>
-        <p class="hero__proof">Beta 0.4.3 · 203 MB · macOS 13 or later, Apple silicon</p>
-      </div>
-      <div class="hero__art span-6 start-7" role="img" aria-label="Perch's new tab page with “What is Perch, and can I try it?” typed in the address box and Ask selected. Over it, the agent's card for a task: it read Maya's message, found 3:00 to 4:00 free and typed the reply, and now waits on Send message or Don't allow.">
-        <div class="ly-piece ly-piece--main pwin pui" aria-hidden="true">
-          <div class="w-strip">
-            <span class="w-lights"><i></i><i></i><i></i></span>
-            <span class="w-tab w-tab-on"><svg class="tmark" viewBox="150 150 720 720"><path class="mark-bird" d="M232 757L407.4 378.7A192.5 192.5 0 1 1 633.6 645ZM638 403.5a22.75 22.75 0 1 0 45.5 0a22.75 22.75 0 1 0-45.5 0ZM757 382.5L848 426.3L753.5 466.5ZM548.8 645h21v72h-21ZM601.3 634.5h21v82.5h-21Z"/><rect x="169" y="708" width="686" height="42" rx="21" class="mark-bar mark-branch"/></svg>New tab</span>
-            <span class="w-tab"><b class="fav"></b>Re: Thursday planning<span class="perch-dot"></span></span>
-            <span class="w-plus">+</span>
-          </div>
-          <div class="w-bar">
-            <svg class="ico" viewBox="0 0 20 20"><path d="M12 5 7 10l5 5"/></svg>
-            <svg class="ico" viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1M15.5 4.5v3.2h-3.2"/></svg>
-            <span class="w-url is-empty">Search or ask</span>
-          </div>
-          <div class="ntp">
-            <svg class="ntp-mark" viewBox="150 150 720 720"><path class="mark-bird" d="M232 757L407.4 378.7A192.5 192.5 0 1 1 633.6 645ZM638 403.5a22.75 22.75 0 1 0 45.5 0a22.75 22.75 0 1 0-45.5 0ZM757 382.5L848 426.3L753.5 466.5ZM548.8 645h21v72h-21ZM601.3 634.5h21v82.5h-21Z"/><rect x="169" y="708" width="686" height="42" rx="21" class="mark-bar mark-branch"/></svg>
-            <div class="ntp-box">
-              <svg class="ico" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg>
-              <span class="ntp-text">What is Perch, and can I try it?<span class="caret"></span></span>
-              <span class="seg"><span>Search</span><span class="on">Ask</span></span>
-            </div>
-            <p class="ntp-hint"><kbd>Tab</kbd> Google · <kbd>⌘↵</kbd> Ask</p>
-            <div class="ntp-tabs"><span class="on">Chats</span><span>Routines</span></div>
-            <div class="ntp-cards">
-              <div class="ntp-card"><b>Reply to Maya about Thursday</b><span>Checked the calendar and drafted a reply</span><time>2 min ago</time></div>
-              <div class="ntp-card"><b>Compare three standing desks</b><span>Prices, sizes and delivery dates from three shops</span><time>Yesterday</time></div>
-              <div class="ntp-card"><b>Summarise unread mail</b><span>A routine that runs at 8:00 each morning</span><time>Today</time></div>
-              <div class="ntp-card"><b>Find the Readwell receipt</b><span>Added to the budget sheet</span><time>Monday</time></div>
-            </div>
-          </div>
-        </div>
-        <div class="ly-piece ly-piece--note hcard pui" aria-hidden="true" data-ly-steps="700">
-          <div class="hcard-head"><b>Reply to Maya about Thursday</b><span class="hcard-state" data-step data-step-at="3"><span class="perch-dot"></span>Waiting for you</span></div>
-          <p class="hcard-line" data-step>Read Maya's message</p>
-          <p class="hcard-line" data-step>Found 3:00 to 4:00 free on the calendar</p>
-          <p class="hcard-line" data-step>Typed the reply into “Reply”</p>
-          <div class="hcard-btns"><span class="mini-btn">Send message</span><span class="mini-btn quiet">Don't allow</span></div>
-        </div>
-      </div>
-    </div></div>
-  </section>
-
-  <!-- APP FRAME: Perch whole, a mail site with the side chat beside it, stopped on its approval card -->
-  <section class="section" id="agent" aria-labelledby="agent-h">
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="agent-h">The browser that asks before it acts</h2>
-        <div class="span-6 start-7">
-          <p>Open the side chat on any tab and say what you need. The agent reads the page, types and clicks, lists every step, and stops on a card before anything is sent, posted, bought or deleted.</p>
-          <p>On BU Bench V1 it finished 81 of 100 tasks, running GPT-6.1 through a ChatGPT account.</p>
-          <a class="link" href="#permissions">See the permission modes</a>
-        </div>
-      </div>
-      <div class="app-frame ui fill" role="img" aria-label="Perch with a GitHub issue open, “Import from Arc misses pinned tabs”, and the side chat beside it. Asked to reply that it's fixed in 0.1.5 and close the issue, the agent read the issue and the release notes, typed the reply into the comment box, and waits on an approval card that shows the exact comment, with Post comment and Don't allow buttons.">
-        <div class="pwin pui" aria-hidden="true">
-          <div class="w-strip">
-            <span class="w-lights"><i></i><i></i><i></i></span>
-            <span class="w-tab">New tab</span>
-            <span class="w-tab w-tab-on"><b class="fav fav-gh"></b>Import from Arc misses pinned tabs · Issue #42<span class="perch-dot"></span></span>
-            <span class="w-tab">Release Perch 0.1.5 · neelsatyavolu/perch</span>
-            <span class="w-plus">+</span>
-          </div>
-          <div class="w-bar">
-            <svg class="ico" viewBox="0 0 20 20"><path d="M12 5 7 10l5 5"/></svg>
-            <svg class="ico" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></svg>
-            <svg class="ico" viewBox="0 0 20 20"><path d="M15.5 10a5.5 5.5 0 1 1-1.8-4.1M15.5 4.5v3.2h-3.2"/></svg>
-            <span class="w-url"><svg class="ico ico-sm" viewBox="0 0 20 20"><path d="M6 9V7a4 4 0 0 1 8 0v2M5 9h10v7H5z"/></svg>github.com<span class="w-path">/neelsatyavolu/perch/issues/42</span></span>
-            <span class="w-chip">Ask Perch</span>
-          </div>
-          <div class="w-body">
-            <div class="site gh">
-              <div class="gh-repo">
-                <div class="gh-crumb"><svg viewBox="0 0 16 16"><path d="M2 2.5A2.5 2.5 0 0 1 4.5 0h8.75a.75.75 0 0 1 .75.75v12.5a.75.75 0 0 1-.75.75h-2.5a.75.75 0 0 1 0-1.5h1.75v-2h-8a1 1 0 0 0-.714 1.7.75.75 0 1 1-1.072 1.05A2.5 2.5 0 0 1 2 11.5Zm10.5-1h-8a1 1 0 0 0-1 1v6.708A2.5 2.5 0 0 1 4.5 9h8Z"/></svg><span>neelsatyavolu</span> / <b>perch</b><span class="gh-pub">Public</span></div>
-                <div class="gh-tabs"><span>Code</span><span class="on">Issues <em>12</em></span><span>Pull requests <em>3</em></span><span>Actions</span><span>Releases</span></div>
-              </div>
-              <div class="gh-issue">
-                <div class="gh-title">Import from Arc misses pinned tabs <span>#42</span></div>
-                <div class="gh-meta"><span class="gh-open"><svg viewBox="0 0 16 16"><path d="M8 9.5a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3Z"/><path d="M8 0a8 8 0 1 1 0 16A8 8 0 0 1 8 0ZM1.5 8a6.5 6.5 0 1 0 13 0 6.5 6.5 0 0 0-13 0Z"/></svg>Open</span><b>sana-k</b> opened this issue 2 days ago · 2 comments</div>
-                <div class="gh-comment">
-                  <div class="gh-c-head"><i class="gh-av">SK</i><b>sana-k</b> commented 2 days ago</div>
-                  <div class="gh-c-body">Imported from Arc on 0.1.4. Bookmarks and history came over, but the 6 pinned tabs in my Work space didn't show up anywhere. Arc 1.82, macOS 15.</div>
-                </div>
-                <div class="gh-comment">
-                  <div class="gh-c-head"><i class="gh-av gh-av2">TO</i><b>t-okafor</b> commented yesterday</div>
-                  <div class="gh-c-body">Same here, and the pinned tabs from my second space are missing too.</div>
-                </div>
-                <div class="gh-compose">
-                  <div class="gh-c-head"><span class="gh-tab on">Write</span><span class="gh-tab">Preview</span></div>
-                  <div class="gh-box">Thanks for the report. Fixed in 0.1.5: pinned tabs from every Arc space now import, asleep until you click them. Update from Perch › Check for Updates, then run the import again.<span class="caret"></span></div>
-                  <div class="gh-btns"><span class="gh-btn">Close with comment</span><span class="gh-btn gh-go">Comment</span></div>
-                </div>
-              </div>
-            </div>
-            <div class="side">
-              <div class="side-head"><span>Reply on the Arc import issue</span><span class="side-state"><span class="perch-dot"></span>Waiting for you</span></div>
-              <div class="bubble">This was fixed in 0.1.5. Reply on the issue with how to get the fix, then close it.</div>
-              <div class="steps"><svg class="ico ico-sm" viewBox="0 0 20 20"><path d="M8 5l5 5-5 5"/></svg>4 steps · Typed the reply into “Add a comment”</div>
-              <div class="card-ap">
-                <b>Post a comment and close issue #42</b>
-                <small><span class="pmono">github.com</span> · Sends, posts or deletes</small>
-                <div class="card-body">Thanks for the report. Fixed in 0.1.5: pinned tabs from every Arc space now import, asleep until you click them. Update from Perch › Check for Updates, then run the import again.</div>
-                <div class="card-fields"><span>Repository</span><span>neelsatyavolu/perch</span><span>Issue</span><span>#42 Import from Arc misses pinned tabs</span></div>
-                <div class="card-btns"><span class="mini-btn">Post comment</span><span class="mini-btn quiet">Don't allow</span></div>
-              </div>
-              <div class="side-compose"><span class="side-plus">+</span><span>Reply, @ for tabs</span><span class="side-ctrls"><span>Ask</span><span>Sonnet 5.6</span></span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- SPLIT: the permission modes beside Perch's Permissions settings -->
-  <section class="section" id="permissions" aria-labelledby="permissions-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-5 split-copy">
-          <h2 id="permissions-h">Three permission modes for Perch's agent</h2>
-          <p>Guard, the default, does what you asked for without stopping. It asks before it pays or changes a password, and before it sends, deletes or uploads something you didn't ask for. Ask waits on every change.</p>
-          <dl class="feat">
-            <div><dt>Site rules</dt><dd>Always allow, always ask or never touch, your bank for example.</dd></div>
-            <div><dt>A chat for each tab</dt><dd>Switch tabs and you see that tab's chat, draft included.</dd></div>
-            <div><dt>Activity log</dt><dd>Every action, with the time, the site and whether you approved it.</dd></div>
-          </dl>
-        </div>
-        <div class="frame frame--lit frame--split pframe span-6 start-7" role="img" aria-label="Perch's Permissions settings: Guard selected between Ask and Skip confirmation, with site rules for chase.com set to Never touch, github.com Always allow and github.com Always ask.">
-          <div class="piece pset pui" aria-hidden="true">
-            <div class="pset-title">Permissions</div>
-            <div class="p-row p-col">
-              <span class="p-label">Permission mode</span>
-              <span class="seg seg-wide"><span>Ask</span><span class="on">Guard</span><span>Skip confirmation</span></span>
-              <span class="p-note">Does what you asked for without stopping. Asks before it pays, and before it sends, deletes or uploads something you didn't ask for.</span>
-            </div>
-            <div class="p-sub">Site rules</div>
-            <div class="p-row"><span class="pmono">*.chase.com</span><span class="ptag">Never touch</span></div>
-            <div class="p-row"><span class="pmono">docs.google.com</span><span class="ptag">Always allow</span></div>
-            <div class="p-row"><span class="pmono">github.com</span><span class="ptag">Always ask</span></div>
-            <div class="p-sub">Outside agents</div>
-            <div class="p-row"><span>Claude Code</span><span class="ptag">Guard</span></div>
-            <div class="p-row"><span>Codex</span><span class="ptag">Ask</span></div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- LEDGER: what the agent can do beyond clicking, in the tools list style -->
-  <section class="section" id="abilities" aria-labelledby="abilities-h">
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="abilities-h">An agent that remembers and hands you the work</h2>
-        <p class="span-6 start-7">It keeps its tabs out of your way, reads the documents behind links, gives you files you can keep, and learns what matters to you. You review what it remembers and can undo any of it.</p>
-      </div>
-      <ul class="tools">
-        <li><b>Agent Tabs</b><span>The agent works in tabs of its own. Open one and its chat sits beside it.</span></li>
-        <li><b>Reads documents</b><span>PDFs, slides, Word and Excel files behind a link, signed in as you.</span></li>
-        <li><b>Files you keep</b><span>Notes, tables and zips, with Download and Show in Finder.</span></li>
-        <li><b>Queue and steer</b><span>Send the next message while it works, or change its course.</span></li>
-        <li><b>Build my memory</b><span>Researches you from your mail, accounts and history. You approve every fact.</span></li>
-        <li><b>Recall as it works</b><span>Brings up what it knows for each message and the site you're on.</span></li>
-        <li><b>Undo for memory</b><span>Every change to memory is listed, and any of it can be taken back.</span></li>
-        <li><b>Private chats</b><span>Leave no memory, files or activity log behind.</span></li>
-      </ul>
-    </div>
-  </section>
-
-  <!-- THREE CARDS on the surface band: how each model connects, with the providers' real icons.
-       Moment: line-carries-colour, the band's ground arriving along a line. -->
-  <section class="section ground-surface" id="models" aria-labelledby="models-h" data-moment="line-carries-colour" data-moment-opts='{"from": "base"}'>
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="models-h">Perch runs on the model you already pay for</h2>
-        <p class="span-6 start-7">Perch has no account, no paid plan and no model of its own. Connect what you have, then pick a model for each kind of work.</p>
-      </div>
-      <div class="grid">
-        <article class="card card--open span-4">
-          <h3>Runs your Claude Code</h3>
-          <p>Claude Code keeps its own sign-in. Perch never reads its tokens.</p>
-          <div class="panel">
-            <div class="prov pui" aria-hidden="true">
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/claude-code.svg" alt=""></span><span class="prov-name">Claude <small>via Claude Code</small></span><span class="pstate">Connected</span></div>
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/anthropic.svg" alt=""></span><span class="prov-name">Default <small>Task model</small></span><span class="ptag">Claude Opus 5.6</span></div>
-            </div>
-          </div>
-        </article>
-        <article class="card card--open span-4">
-          <h3>Signs in to ChatGPT and Grok</h3>
-          <p>Use the account you already have, the way you would on their own sites.</p>
-          <div class="panel">
-            <div class="prov pui" aria-hidden="true">
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/openai.svg" alt=""></span><span class="prov-name">ChatGPT <small>Signed in</small></span><span class="pstate">Connected</span></div>
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/grok.svg" alt=""></span><span class="prov-name">Grok <small>Not connected</small></span><span class="mini-btn quiet">Sign in</span></div>
-            </div>
-          </div>
-        </article>
-        <article class="card card--open span-4">
-          <h3>Takes API keys and local models</h3>
-          <p>Keys for Anthropic, OpenAI, xAI, Gemini and OpenRouter, or Ollama and LM Studio on your Mac.</p>
-          <div class="panel">
-            <div class="prov pui" aria-hidden="true">
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/gemini.svg" alt=""></span><span class="prov-name">Gemini <small>API key</small></span><span class="pstate">Connected</span></div>
-              <div class="prov-row"><span class="ic-pad"><img src="assets/icons/ollama.svg" alt=""></span><span class="prov-name">Ollama <small>localhost:11434</small></span><span class="pstate">Connected</span></div>
-            </div>
-          </div>
-        </article>
-      </div>
-    </div>
-  </section>
-
-  <!-- SPLIT on the surface band: Chromium redrawn, and the command bar -->
-  <section class="section ground-surface" id="browsing" aria-labelledby="browsing-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-5 split-copy">
-          <h2 id="browsing-h">A Chromium browser first</h2>
-          <p>Tabs, toolbar and menus are Chromium's own code, redrawn to step back. Extensions from the Chrome Web Store run as they do in Chrome.</p>
-          <dl class="feat">
-            <div><dt>Spaces and split view</dt><dd>Keep work and home apart, and put two tabs side by side.</dd></div>
-            <div><dt>Command bar</dt><dd>One box for open tabs, commands, bookmarks and history.</dd></div>
-            <div><dt>Sleeping tabs</dt><dd>Tabs you haven't used in a while give their memory back.</dd></div>
-          </dl>
-        </div>
-        <div class="frame frame--lit frame--split pframe span-6 start-7" role="img" aria-label="Perch's command bar over a page, with “split” typed and results for Split view with this tab, Move tab to Space Work, and two open tabs.">
-          <div class="cmd-page" aria-hidden="true"><b></b><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
-          <div class="cmd pui" aria-hidden="true">
-            <div class="cmd-box"><svg class="ico" viewBox="0 0 20 20"><circle cx="9" cy="9" r="5.5"/><path d="M13.2 13.2 17 17"/></svg><span>split</span><span class="caret"></span><kbd>esc</kbd></div>
-            <div class="cmd-list">
-              <div class="cmd-row on"><span>Split view with this tab</span><kbd>⌘⇧S</kbd></div>
-              <div class="cmd-row"><span>Move tab to Space “Work”</span></div>
-              <div class="cmd-row"><span>Close other tabs</span></div>
-              <div class="cmd-sub">Tabs</div>
-              <div class="cmd-row"><span>Readwell · Orders</span><span class="pmono">readwell.co</span></div>
-              <div class="cmd-row"><span>Q4 planning notes</span><span class="pmono">docs.example.com</span></div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- LEDGER + IMPORTS: the built-in tools, then the browsers Perch imports from, by their real icons -->
-  <section class="section" id="builtin" aria-labelledby="builtin-h">
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="builtin-h">Small tools built into Perch</h2>
-        <p class="span-6 start-7">Each one can be turned off in Settings.</p>
-      </div>
-      <ul class="tools">
-        <li><b>Reader view</b><span>The article alone, set in Newsreader.</span></li>
-        <li><b>Picture in picture</b><span>A playing video follows you across tabs.</span></li>
-        <li><b>Video keys</b><span>Any video's speed, from the keyboard.</span></li>
-        <li><b>Link preview</b><span>A link's page without leaving yours.</span></li>
-        <li><b>Screenshots</b><span>A whole page in one image.</span></li>
-        <li><b>Backrow</b><span>Watch in sync with friends, chat encrypted.</span></li>
-        <li><b>Caveatly</b><span>Grades a site's terms with your Gemini key.</span></li>
-        <li><b>Imports</b><span>Bookmarks, passwords, history and cookies.</span></li>
-      </ul>
-      <p class="imports-h">Imports from 14 browsers and apps</p>
-      <div class="imports" role="img" aria-label="Chrome, Safari, Firefox, Brave, Edge, Vivaldi and Opera by their icons; also Arc, Dia, Helium, Zen, Comet and ChatGPT Atlas, plus memory, skills and chats from Aside.">
-        <ul class="imp-row" aria-hidden="true">
-          <li><img src="assets/icons/chrome.svg" alt="" width="48" height="48">Chrome</li>
-          <li><img src="assets/icons/safari.svg" alt="" width="48" height="48">Safari</li>
-          <li><img src="assets/icons/firefox.svg" alt="" width="48" height="48">Firefox</li>
-          <li><img src="assets/icons/brave.svg" alt="" width="48" height="48">Brave</li>
-          <li><img src="assets/icons/microsoft-edge.svg" alt="" width="48" height="48">Edge</li>
-          <li><img src="assets/icons/vivaldi-icon.svg" alt="" width="48" height="48">Vivaldi</li>
-          <li><img src="assets/icons/opera.svg" alt="" width="48" height="48">Opera</li>
-        </ul>
-        <p class="imp-more" aria-hidden="true">Also Arc, Dia, Helium, Zen, Comet and ChatGPT Atlas, plus memory, skills and chats from Aside.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- SPLIT: privacy beside Perch's Privacy settings -->
-  <section class="section" id="privacy" aria-labelledby="privacy-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-5 split-copy">
-          <h2 id="privacy-h">Perch is private without extra setup</h2>
-          <p>Perch blocks ads, trackers and fingerprinting from the first launch and works without an account. What it stores stays on your Mac, encrypted, and nothing about how you use it is sent anywhere.</p>
-          <dl class="feat">
-            <div><dt>Fingerprints that don't follow you</dt><dd>Canvas, WebGL and audio readings differ on every site and every session.</dd></div>
-            <div><dt>Nothing typed leaves early</dt><dd>The address bar keeps what you type until you press Return.</dd></div>
-            <div><dt>Every connection listed</dt><dd>Each background connection Perch makes has its own switch.</dd></div>
-            <div><dt>Sync the server can't read</dt><dd>End-to-end encrypted, and you can run your own server.</dd></div>
-          </dl>
-        </div>
-        <div class="frame pframe pframe--tall span-6 start-7" role="img" aria-label="Perch's Privacy settings with ad and tracker blocking, cookie banner rejection, tracking parameter removal, fingerprint blocking and third-party cookie blocking switched on, HTTPS-only and encrypted DNS on, and search suggestions off.">
-          <div class="piece pset pui" aria-hidden="true">
-            <div class="pset-title">Privacy and security</div>
-            <div class="p-sub">Ads and tracking</div>
-            <div class="p-row"><span>Block ads and trackers <small>EasyList, EasyPrivacy, uBlock</small></span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Reject cookie banners</span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Remove tracking parameters <small class="pmono">utm_, fbclid</small></span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Block fingerprinting <small>canvas, WebGL, audio</small></span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Block third-party cookies</span><span class="sw-on"></span></div>
-            <div class="p-sub">Connections</div>
-            <div class="p-row"><span>HTTPS-only</span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Encrypted DNS</span><span class="sw-on"></span></div>
-            <div class="p-row"><span>Search suggestions</span><span class="sw-off"></span></div>
-          </div>
-        </div>
-      </div>
-      <div class="compare">
-        <h3 class="compare-h" id="compare-h">Perch's defaults beside other browsers</h3>
-        <div class="compare-scroll">
-          <table aria-labelledby="compare-h">
-            <thead>
-              <tr><th scope="col">On a new install</th><th scope="col" class="c-perch">Perch</th><th scope="col">Brave</th><th scope="col">Mullvad</th><th scope="col">LibreWolf</th><th scope="col">Safari</th><th scope="col">Chrome</th></tr>
-            </thead>
-            <tbody>
-              <tr><th scope="row">Blocks ads</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Blocks trackers</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Partly</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Blocks third-party cookies</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Defends against fingerprinting</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td>Partly</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Sends Global Privacy Control</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Keeps address bar typing on your Mac</th><td class="c-perch">Yes</td><td>Yes</td><td>Yes</td><td>Yes</td><td class="c-no">No</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">No usage data sent by default</th><td class="c-perch">Yes</td><td class="c-no">No</td><td>Yes</td><td>Yes</td><td>Asks</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">An agent that asks before it buys, or sends something you didn't ask for</th><td class="c-perch">Yes</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td><td class="c-no">No</td></tr>
-              <tr><th scope="row">Open source</th><td class="c-perch">Yes, MIT</td><td>Yes, MPL</td><td>Yes, MPL</td><td>Yes, MPL</td><td>Engine only</td><td>Engine only</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <p class="compare-note t-small muted">Default settings on a new install as of November 2026, as best we know them. If something here is out of date, <a href="https://github.com/neelsatyavolu/perch/issues">tell us</a>.</p>
-      </div>
-    </div>
-  </section>
-
-  <!-- WIDE FRAME: the perch command, as other agents use it -->
-  <section class="section" id="developers" aria-labelledby="developers-h">
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="developers-h">The perch command and MCP server for other agents</h2>
-        <p class="span-6 start-7">The <code>perch</code> command lets Claude Code, Codex and other agents hand Perch a whole task or work a tab step by step. Each gets its own permission mode, and you can revoke it.</p>
-      </div>
-      <div class="frame pframe fill" role="img" aria-label="A terminal running perch commands: installing Perch's skill for Claude Code, handing a whole task to an agent, and driving a tab step by step.">
-        <div class="term pui" aria-hidden="true">
-          <div class="term-bar"><img src="assets/icons/claude-code.svg" alt=""><img src="assets/icons/codex.svg" alt=""><span>Terminal</span></div>
-<pre><code><span class="c"># add Perch's skill and MCP server to Claude Code</span>
-perch skill install claude
-
-<span class="c"># hand a whole task to an agent</span>
-perch exec "Add the Readwell receipt to my budget sheet"
-
-<span class="c"># or drive a tab yourself</span>
-perch open https://example.com
-perch snapshot
-perch click e12</code></pre>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- STRIP: the ten themes, darks then lights, each drawn in its own tokens -->
-  <section class="section" id="themes" aria-labelledby="themes-h">
-    <div class="wrap">
-      <div class="grid head-pair">
-        <h2 class="span-5" id="themes-h">Perch in ten themes and six accents</h2>
-        <p class="span-6 start-7">A theme changes every surface and text colour at once; layout and type never move. Match system follows your Mac between a dark theme and its light partner.</p>
-      </div>
-      <div class="themes-box" role="img" aria-label="Perch's window in each theme: Ink, Graphite, Dusk, Contrast and Yozakura, then Paper, Fog, Mist, Sage and Sakura.">
-        <ul class="themes" aria-hidden="true">
-          <li class="th th-ink"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Ink</li>
-          <li class="th th-graphite"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Graphite</li>
-          <li class="th th-dusk"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Dusk</li>
-          <li class="th th-contrast"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Contrast</li>
-          <li class="th th-yozakura"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Yozakura</li>
-          <li class="th th-paper"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Paper</li>
-          <li class="th th-fog"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Fog</li>
-          <li class="th th-mist"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Mist</li>
-          <li class="th th-sage"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Sage</li>
-          <li class="th th-sakura"><span class="th-win" aria-hidden="true"><i class="th-strip"><b></b></i><i class="th-bar"><u></u></i><i class="th-page"><em></em><s></s><s></s><s></s></i></span>Sakura</li>
-        </ul>
-      </div>
-      <ul class="accents" aria-label="Accents">
-        <li><span class="ac ac-blue"></span>Blue</li><li><span class="ac ac-teal"></span>Teal</li><li><span class="ac ac-amber"></span>Amber</li><li><span class="ac ac-rose"></span>Rose</li><li><span class="ac ac-mono"></span>Mono</li><li><span class="ac ac-sakura"></span>Sakura</li>
-      </ul>
-    </div>
-  </section>
-
-  <!-- SPLIT: the speed bar for 1.0, stated as targets -->
-  <section class="section" id="speed" aria-labelledby="speed-h">
-    <div class="wrap">
-      <div class="grid">
-        <div class="span-5 split-copy">
-          <h2 id="speed-h">Perch's speed bar for 1.0</h2>
-          <p>Perch keeps Chromium's engine as it is and adds as little as it can on top. Each release will be measured against Chrome built from the same Chromium version, and 1.0 ships only when it clears this bar.</p>
-        </div>
-        <div class="frame frame--lit pframe pframe--tall span-6 start-7" role="img" aria-label="The bar for 1.0, measured against Chrome: Speedometer 3 and JetStream within 2%, cold start no slower, Perch's own additions under 60 MB idle, memory with 100 tabs half or less. These are targets; the beta hasn't been benchmarked yet.">
-          <div class="piece targets pui" aria-hidden="true">
-            <p class="t-head">The bar for 1.0, measured against Chrome</p>
-            <dl>
-              <div><dt>Speedometer 3 and JetStream</dt><dd>within 2%</dd></div>
-              <div><dt>Cold start to a usable window</dt><dd>no slower</dd></div>
-              <div><dt>Perch's own additions, idle</dt><dd>under 60 MB</dd></div>
-              <div><dt>Memory with 100 tabs open</dt><dd>half or less</dd></div>
-            </dl>
-            <p class="t-foot">These are targets, not results. The beta hasn't been benchmarked yet.</p>
-          </div>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <!-- INDEX (two screens): four counts that roll once (counter-rolls), then everything in the beta by group -->
-  <section class="section g2" id="everything" aria-labelledby="everything-h">
-    <div class="wrap">
-      <div class="group">
-        <div class="section-head">
-          <h2 id="everything-h">Everything in the Perch beta</h2>
-          <p>The whole list, grouped the way Perch's Settings groups it.</p>
-        </div>
-        <div class="grid figs" data-moment="counter-rolls">
-          <div class="span-3"><p class="t-stat">14</p><p class="t-small muted">browsers and apps to import from</p></div>
-          <div class="span-3"><p class="t-stat">7</p><p class="t-small muted">small tools built in</p></div>
-          <div class="span-3"><p class="t-stat">10</p><p class="t-small muted">themes, each with 6 accents</p></div>
-          <div class="span-3"><p class="t-stat">3</p><p class="t-small muted">permission modes for the agent</p></div>
-        </div>
-        <div class="grid index">
-          <div class="ix span-4"><p class="ix-title">Agent</p><ul><li>Side chat for each tab</li><li>Approval cards that name the action</li><li>Ask, Guard and Skip confirmation</li><li>Site rules and an activity log</li><li>Agent Tabs out of your way</li><li>Reads PDFs, slides and Word files</li><li>Files and zips to download</li></ul></div>
-          <div class="ix span-4"><p class="ix-title">Models</p><ul><li>Claude through Claude Code</li><li>ChatGPT, Codex and Grok sign-in</li><li>API keys for five providers</li><li>Local OpenAI-compatible servers</li><li>Image generation model</li></ul></div>
-          <div class="ix span-4"><p class="ix-title">Memory and routines</p><ul><li>Build my memory, reviewed by you</li><li>Recall with every message</li><li>Learn from chats, tidy overnight</li><li>Undo any memory change</li><li>Routines, skills and MCP servers</li></ul></div>
-        </div>
-      </div>
-      <div class="grid index">
-        <div class="ix span-4"><p class="ix-title">Browsing</p><ul><li>Every Chrome extension</li><li>Spaces and split view</li><li>Command bar</li><li>Sleeping tabs and memory by tab</li><li>Netflix through FairPlay</li></ul></div>
-        <div class="ix span-4"><p class="ix-title">Built in</p><ul><li>Reader view and Picture in picture</li><li>Video keys and Link preview</li><li>Screenshots</li><li>Backrow</li><li>Caveatly</li></ul></div>
-        <div class="ix span-4"><p class="ix-title">Privacy and security</p><ul><li>Ads, trackers and ad slots blocked</li><li>Fingerprint noise on every site</li><li>Global Privacy Control</li><li>HTTPS-only and encrypted DNS</li><li>Cookie banners and tracking links cleaned</li><li>No telemetry</li></ul></div>
-        <div class="ix span-4"><p class="ix-title">Sync and backup</p><ul><li>End-to-end encrypted sync</li><li>Self-hostable sync server</li><li>Recovery key</li><li>Export everything</li></ul></div>
-        <div class="ix span-4"><p class="ix-title">Appearance</p><ul><li>Ink, Graphite, Dusk, Contrast, Yozakura</li><li>Paper, Fog, Mist, Sage, Sakura</li><li>Blue, Teal, Amber, Rose, Mono, Sakura</li><li>Match system</li><li>App icons and Sakura petals</li><li>Density and frosted menus</li></ul></div>
-        <div class="ix span-4"><p class="ix-title">For developers and IT</p><ul><li>The <code>perch</code> command and MCP server</li><li>A mode for each outside agent</li><li>Managed with Chrome's MDM tools</li><li>Updates itself, signed and notarized</li></ul></div>
-      </div>
-    </div>
-  </section>
-</main>
-
-<footer class="footer closing footer--statement" id="contact" aria-labelledby="close-h">
+<section class="hero wall" aria-labelledby="hero-h">
   <div class="wrap">
-    <div class="closing__cta close--type">
-      <div class="section-head">
-        <h2 id="close-h">Try the Perch beta on your Mac</h2>
-        <p>Version 0.4.3, 203 MB, MIT licensed. It's a beta, so expect rough edges and tell us what breaks.</p>
-      </div>
-      <a class="btn btn--primary btn--xl btn--wide" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg">Download for Mac<svg class="m-arrow" viewBox="0 0 12 12" aria-hidden="true"><path class="m-arrow__stem" d="M1 6h8"/><path class="m-arrow__head" d="M4.5 2.5 8 6l-3.5 3.5"/></svg></a>
-    </div>
-    <div class="closing__links">
-      <div class="grid">
-        <div class="span-4 stack-4">
-          <a class="nav__logo" href="#top"><svg class="pmark" viewBox="150 150 720 720" aria-hidden="true"><path class="mark-bird" d="M232 757L407.4 378.7A192.5 192.5 0 1 1 633.6 645ZM638 403.5a22.75 22.75 0 1 0 45.5 0a22.75 22.75 0 1 0-45.5 0ZM757 382.5L848 426.3L753.5 466.5ZM548.8 645h21v72h-21ZM601.3 634.5h21v82.5h-21Z"/><rect x="169" y="708" width="686" height="42" rx="21" class="mark-bar mark-branch"/></svg>Perch</a>
-          <p class="footer__lede">An open-source browser for Mac, built on Chromium.</p>
+    <div class="hero-top">
+      <h1 id="hero-h">An open-source AI browser for Mac</h1>
+      <div class="hero-side">
+        <p>Perch is Chromium with an agent beside every tab. It works in the sites you're signed in to, on the ChatGPT, Claude or Grok account you already pay for.</p>
+        <div class="cta">
+          <a class="btn btn-primary btn-lg" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#download"/></svg>Download for Mac</a>
+          <a class="btn btn-glass btn-lg" href="https://github.com/neelsatyavolu/perch">Read the source</a>
         </div>
-        <div class="span-2 footer__col"><h3>Perch</h3><ul><li><a href="#agent">Agent</a></li><li><a href="#models">Models</a></li><li><a href="#browsing">Browsing</a></li><li><a href="#privacy">Privacy</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>Source</h3><ul><li><a href="https://github.com/neelsatyavolu/perch">GitHub</a></li><li><a href="https://github.com/neelsatyavolu/perch/releases/tag/v0.4.3">Release notes</a></li><li><a href="https://github.com/neelsatyavolu/perch/issues">Report an issue</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>For teams</h3><ul><li><a href="#developers">Developers</a></li><li><a href="https://github.com/neelsatyavolu/perch/tree/main/docs/enterprise">For IT teams</a></li><li><a href="https://github.com/neelsatyavolu/perch/blob/main/LICENSE">MIT License</a></li></ul></div>
-        <div class="span-2 footer__col"><h3>This site</h3><ul><li><a href="/privacy">Site privacy</a></li></ul></div>
+        <p class="spec">Beta 0.4.3, 203 MB. macOS 13 or later on Apple silicon.</p>
       </div>
-      <div class="footer__legal">
-        <span>&copy; 2026 Neel Satyavolu</span>
-        <span>Product names and logos are trademarks of their owners.</span>
+    </div>
+
+    <div class="win demo" id="demo" data-state="waiting" role="group" aria-label="Demo: Perch's agent drafts an email and asks before sending it">
+      <div class="win-tabs" aria-hidden="true">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="wtab on"><span class="fav fav-m">M</span><span class="wtab-t">Re: Thursday planning</span><span class="dot"></span></span>
+        <span class="wtab"><span class="fav fav-c">31</span><span class="wtab-t">Calendar</span></span>
+        <span class="wtab"><span class="fav fav-d">Q</span><span class="wtab-t">Q4 planning notes</span></span>
+        <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
+      </div>
+      <div class="win-bar" aria-hidden="true">
+        <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+        <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+        <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+        <span class="addr"><b>mailroom.app</b><span>Re: Thursday planning</span></span>
+        <svg class="i"><use href="/assets/ui.svg#star"/></svg>
+        <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
+        <span class="ask">Ask Perch</span>
+      </div>
+      <div class="win-body">
+        <div class="view mail" aria-hidden="true">
+          <div class="mail-side">
+            <p class="mail-logo"><span class="fav fav-m">M</span>Mailroom</p>
+            <ul>
+              <li class="on"><svg class="i"><use href="/assets/ui.svg#inbox"/></svg>Inbox<span>12</span></li>
+              <li><svg class="i"><use href="/assets/ui.svg#star"/></svg>Starred</li>
+              <li><svg class="i"><use href="/assets/ui.svg#send"/></svg>Sent</li>
+              <li><svg class="i"><use href="/assets/ui.svg#file-text"/></svg>Drafts<span class="drafts">1</span></li>
+              <li><svg class="i"><use href="/assets/ui.svg#archive"/></svg>Archive</li>
+            </ul>
+          </div>
+          <div class="mail-main">
+            <p class="mail-h">Re: Thursday planning</p>
+            <div class="msg">
+              <span class="av av-p">PR</span>
+              <div><p class="msg-h"><b>Priya Raman</b><span>Tue, 4:12 PM</span></p>
+              <p>The Q4 numbers are in the notes. We should settle the launch date before the end of the week.</p></div>
+            </div>
+            <div class="msg">
+              <span class="av av-m">MC</span>
+              <div><p class="msg-h"><b>Maya Chen</b><span>9:04 AM</span></p>
+              <p>Agreed. Could we do the planning review on Thursday afternoon? An hour is plenty. Tell me what time suits you and I'll book the room.</p></div>
+            </div>
+            <div class="msg msg-sent">
+              <span class="av av-y">You</span>
+              <div><p class="msg-h"><b>You</b><span>Now</span></p>
+              <p>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p></div>
+            </div>
+            <div class="reply">
+              <p class="reply-to">To <b>Maya Chen</b></p>
+              <p class="reply-text" data-draft>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
+              <p class="reply-foot"><span class="reply-send">Send</span></p>
+            </div>
+          </div>
+        </div>
+
+        <div class="side">
+          <div class="side-h" tabindex="-1" data-head><span class="side-t">Reply to Maya about Thursday</span><span class="dot"></span><span class="side-state">Waiting for you</span><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#square-pen"/></svg></div>
+          <div class="thread">
+            <p class="me">Maya asked if Thursday works for the planning review. Check my calendar and draft a reply.</p>
+            <div class="steps">
+              <p class="steps-n"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#chevron-down"/></svg><span data-steps>5 steps</span></p>
+              <ul>
+                <li>Read the thread on mailroom.app</li>
+                <li>Opened calendar.mailroom.app</li>
+                <li>Found Thursday, 3:00 to 4:00 free</li>
+                <li>Added “Planning review” to the calendar</li>
+                <li>Typed the reply</li>
+              </ul>
+            </div>
+            <div class="approve">
+              <p class="ah">Send email to Maya Chen</p>
+              <p class="am"><span class="mono">mailroom.app</span> · May send, post or delete</p>
+              <p class="abody">Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
+              <dl><dt>To</dt><dd>maya@northwind.co</dd><dt>Subject</dt><dd>Re: Thursday planning</dd></dl>
+              <div class="act"><button type="button" class="btn btn-primary" data-do="sent" disabled>Send message</button><button type="button" class="btn btn-line" data-do="declined" disabled>Don't allow</button></div>
+            </div>
+            <div class="outcome"><p role="status" data-outcome></p><button type="button" data-again hidden>Run it again</button></div>
+          </div>
+          <div class="composer" aria-hidden="true">
+            <span class="chip"><span class="fav fav-m">M</span><span>Re: Thursday planning</span></span>
+            <p>Ask Perch a task, @ for context</p>
+            <div class="crow"><svg class="i"><use href="/assets/ui.svg#plus"/></svg><span class="cp"><svg class="i"><use href="/assets/ui.svg#shield"/></svg>Guard</span><span class="cp cp-m"><img src="/assets/icons/claude-code.svg" alt="" width="12" height="12">Opus 5.6<svg class="i"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="csend"><svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg></span></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
-</footer>
+</section>
 
-<script type="module" src="assets/system.js"></script>
-<script type="module" src="assets/motion/motion.js"></script>
-<script type="module" src="assets/layout/layout.js"></script>
+<section class="sec" id="agent" aria-labelledby="agent-h">
+  <div class="wrap duo">
+    <div class="duo-text">
+      <h2 id="agent-h">You decide when the agent stops to ask</h2>
+      <p class="lede">Guard is the default. It does what you asked for without interrupting, and shows you a card before it does something you didn't.</p>
+      <dl class="notes">
+        <div><dt>Site rules</dt><dd>Always allow a site, always ask on it, or put it off limits. Your bank, for example.</dd></div>
+        <div><dt>Activity log</dt><dd>Every action, with the time, the site and whether you approved it.</dd></div>
+        <div><dt>A chat for each tab</dt><dd>Switch tabs and you see that tab's chat, draft included.</dd></div>
+      </dl>
+      <p class="fact">On BU Bench V1, Perch's agent finished 81 of 100 tasks running GPT-6.1 through a ChatGPT account.</p>
+    </div>
+    <fieldset class="panel modes">
+      <legend class="sr">Permission mode</legend>
+      <div class="seg">
+        <label><input type="radio" name="mode" id="m-ask">Ask</label>
+        <label><input type="radio" name="mode" id="m-guard" checked>Guard</label>
+        <label><input type="radio" name="mode" id="m-skip">Skip confirmation</label>
+      </div>
+      <p class="seg-note"><span class="for-ask">Waits for you on every change.</span><span class="for-guard">Checks each send and delete against what you asked for, and asks if it goes further. Always asks before it pays.</span><span class="for-skip">Runs without asking. Payments and passwords still ask.</span></p>
+      <ul class="rows">
+        <li><span>Read a page or open a tab</span><span class="out">Runs</span></li>
+        <li><span>Type, fill in a form, press Next</span><span class="out asks for-ask">Asks you</span><span class="out for-guard">Runs</span><span class="out for-skip">Runs</span></li>
+        <li><span>Send the message you asked for</span><span class="out asks for-ask">Asks you</span><span class="out for-guard">Runs</span><span class="out for-skip">Runs</span></li>
+        <li><span>Send or delete anything else</span><span class="out asks for-ask">Asks you</span><span class="out asks for-guard">Asks you</span><span class="out for-skip">Runs</span></li>
+        <li><span>Change a password</span><span class="out asks">Asks you</span></li>
+        <li><span>Pay for something</span><span class="out asks">Asks you</span></li>
+      </ul>
+    </fieldset>
+  </div>
+</section>
+
+<section class="sec" id="memory" aria-labelledby="memory-h">
+  <div class="wrap duo duo-flip">
+    <div class="duo-text">
+      <h2 id="memory-h">It remembers what matters, and you can take it back</h2>
+      <p class="lede">Perch learns from your chats, or researches you from the mail, accounts and history you choose. You approve the facts it finds, and every later change is listed with an Undo.</p>
+      <dl class="notes notes-2">
+        <div><dt>Agent Tabs</dt><dd>The agent works in tabs of its own, with its chat beside them.</dd></div>
+        <div><dt>Documents</dt><dd>It reads PDFs, slides, Word and Excel files behind a link, signed in as you.</dd></div>
+        <div><dt>Files you keep</dt><dd>Notes, tables and zips, with Download and Show in Finder.</dd></div>
+        <div><dt>Private chats</dt><dd>They leave no memory, files or activity log behind.</dd></div>
+      </dl>
+    </div>
+    <div class="panel mem">
+      <div class="panel-h"><h3>Memory history</h3><span>Today</span></div>
+      <ul>
+        <li><div><p class="mem-p">About you</p><p class="mem-t">Prefers meetings after 2:00 PM on weekdays</p></div><button type="button" class="btn btn-line btn-sm" data-undo disabled aria-label="Undo: Prefers meetings after 2:00 PM on weekdays">Undo</button></li>
+        <li><div><p class="mem-p">Maya Chen</p><p class="mem-t">Runs the Thursday planning review at Northwind</p></div><button type="button" class="btn btn-line btn-sm" data-undo disabled aria-label="Undo: Runs the Thursday planning review at Northwind">Undo</button></li>
+        <li><div><p class="mem-p">Rules for the agent</p><p class="mem-t">Keep email replies under four sentences</p></div><button type="button" class="btn btn-line btn-sm" data-undo disabled aria-label="Undo: Keep email replies under four sentences">Undo</button></li>
+        <li><div><p class="mem-p">readwell.co</p><p class="mem-t">Receipts are under Account, then Orders</p></div><button type="button" class="btn btn-line btn-sm" data-undo disabled aria-label="Undo: Receipts are under Account, then Orders">Undo</button></li>
+      </ul>
+      <p class="panel-f">Memory is plain Markdown, encrypted on your Mac.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-tint" id="models" aria-labelledby="models-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="models-h">Runs on the model you already pay for</h2>
+      <p class="lede">Perch has no account, no paid plan and no model of its own. Connect what you have, then pick a model for each kind of work.</p>
+    </div>
+    <div class="models">
+      <div class="mcol">
+        <h3>Sign in</h3>
+        <ul>
+          <li><span class="ico ico-openai"></span><div><b>ChatGPT</b><span>Your ChatGPT or Codex plan</span></div></li>
+          <li><img class="ico" src="/assets/icons/claude-code.svg" alt="" width="24" height="24"><div><b>Claude</b><span>Through Claude Code, which keeps its own sign-in</span></div></li>
+          <li><span class="ico ico-grok"></span><div><b>Grok</b><span>Your Grok plan</span></div></li>
+        </ul>
+      </div>
+      <div class="mcol">
+        <h3>Bring a key</h3>
+        <ul class="mshort">
+          <li><span class="ico ico-anthropic"></span><b>Anthropic</b></li>
+          <li><span class="ico ico-openai"></span><b>OpenAI</b></li>
+          <li><img class="ico" src="/assets/icons/gemini.svg" alt="" width="24" height="24"><b>Gemini</b></li>
+          <li><span class="ico ico-grok"></span><b>xAI</b></li>
+          <li><img class="ico" src="/assets/icons/openrouter.svg" alt="" width="24" height="24"><b>OpenRouter</b></li>
+        </ul>
+      </div>
+      <div class="mcol">
+        <h3>Run it on your Mac</h3>
+        <ul>
+          <li><span class="ico ico-ollama"></span><div><b>Ollama</b><span class="mono">localhost:11434</span></div></li>
+          <li><svg class="i ico" aria-hidden="true"><use href="/assets/ui.svg#cpu"/></svg><div><b>LM Studio</b><span>Or any OpenAI-compatible server</span></div></li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="browsing" aria-labelledby="browsing-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="browsing-h">A Chromium browser first</h2>
+      <p class="lede">Tabs, toolbar and menus are Chromium's own code, redrawn in glass. Extensions from the Chrome Web Store run as they do in Chrome.</p>
+    </div>
+    <div class="stage wall" role="img" aria-label="A Perch window in split view, with the command bar open over it">
+      <div class="win split">
+        <div class="win-tabs">
+          <span class="lights"><i></i><i></i><i></i></span>
+          <span class="wtab"><span class="fav fav-m">M</span><span class="wtab-t">Inbox</span></span>
+          <span class="wtab on wtab-split"><span class="fav fav-r">R</span><span class="wtab-t">Orders</span><i></i><span class="fav fav-d">Q</span><span class="wtab-t">Q4 planning notes</span></span>
+          <span class="wtab asleep"><svg class="i"><use href="/assets/ui.svg#moon"/></svg><span class="wtab-t">Standing desks</span></span>
+          <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
+        </div>
+        <div class="win-bar">
+          <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+          <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+          <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+          <span class="addr"><b>readwell.co</b><span>Orders</span></span>
+          <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
+          <span class="ask">Ask Perch</span>
+        </div>
+        <div class="win-body">
+          <div class="view shop">
+            <p class="shop-h">Your orders</p>
+            <ul>
+              <li><img src="/img/covers/field.svg" alt="" width="48" height="68"><div><b>A Field Guide to Quiet</b><span>$24.00 · Delivered 18 December</span></div></li>
+              <li><img src="/img/covers/tides.svg" alt="" width="48" height="68"><div><b>Tide Tables</b><span>$18.50 · Delivered 2 December</span></div></li>
+              <li><img src="/img/covers/north.svg" alt="" width="48" height="68"><div><b>North by Lamplight</b><span>$21.00 · Delivered 21 November</span></div></li>
+              <li><img src="/img/covers/rivers.svg" alt="" width="48" height="68"><div><b>Slow Rivers</b><span>$19.00 · Delivered 9 November</span></div></li>
+            </ul>
+          </div>
+          <div class="view doc">
+            <p class="doc-h">Q4 planning notes</p>
+            <p>The launch moves to the second week of January so support has a full week with the new help pages.</p>
+            <p class="doc-h2">Decided</p>
+            <p>One release, not two. Priya owns the date and Maya owns the review.</p>
+          </div>
+        </div>
+      </div>
+      <div class="cmd">
+        <div class="cmd-f"><svg class="i"><use href="/assets/ui.svg#search"/></svg><span>notes</span><i class="caret"></i></div>
+        <div class="cmd-l">
+          <p>Tabs</p>
+          <ul><li class="on">Q4 planning notes<span class="mono">docs.example.com</span></li></ul>
+          <p>History</p>
+          <ul>
+            <li>Notes from the October review<span class="mono">docs.example.com</span></li>
+            <li>Perch 0.4.3 release notes<span class="mono">github.com</span></li>
+          </ul>
+        </div>
+      </div>
+    </div>
+    <dl class="notes notes-3">
+      <div><dt>Spaces and split view</dt><dd>Keep work and home apart, and put two tabs side by side with ⌃⌘N.</dd></div>
+      <div><dt>Command bar</dt><dd>⌘K searches your open tabs, history and bookmarks, and runs commands.</dd></div>
+      <div><dt>Sleeping tabs</dt><dd>Tabs you haven't used in a while give their memory back.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="sec sec-join" id="builtin" aria-labelledby="builtin-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="builtin-h">Seven small tools come built in</h2>
+    </div>
+    <ul class="tools">
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#book-open"/></svg><div><b>Reader view</b><span>The article alone, set in Newsreader.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#picture-in-picture-2"/></svg><div><b>Picture in picture</b><span>A playing video follows you across tabs.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#fast-forward"/></svg><div><b>Video keys</b><span>Any video's speed, from the keyboard.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#link"/></svg><div><b>Link preview</b><span>A link's page without leaving yours.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#camera"/></svg><div><b>Screenshots</b><span>A whole page in one image.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#users"/></svg><div><b>Backrow</b><span>Watch in sync with friends, chat encrypted.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#scale"/></svg><div><b>Caveatly</b><span>Grades a site's terms with your Gemini key.</span></div></li>
+      <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#sliders-horizontal"/></svg><div><b>Or none of them</b><span>Each one can be turned off in Settings.</span></div></li>
+    </ul>
+    <div class="imports">
+      <h3>Bring your old browser with you</h3>
+      <p>Bookmarks, passwords, history and cookies from 14 browsers and apps. Also Arc, Dia, Helium, Zen, Comet and ChatGPT Atlas, plus memory, skills and chats from Aside.</p>
+      <ul>
+        <li><img src="/assets/icons/chrome.svg" alt="" width="28" height="28">Chrome</li>
+        <li><img src="/assets/icons/safari.svg" alt="" width="28" height="28" loading="lazy">Safari</li>
+        <li><img src="/assets/icons/firefox.svg" alt="" width="28" height="28">Firefox</li>
+        <li><img src="/assets/icons/brave.svg" alt="" width="28" height="28">Brave</li>
+        <li><img src="/assets/icons/microsoft-edge.svg" alt="" width="28" height="28">Edge</li>
+        <li><img src="/assets/icons/vivaldi-icon.svg" alt="" width="28" height="28">Vivaldi</li>
+        <li><img src="/assets/icons/opera.svg" alt="" width="28" height="28">Opera</li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-tint" id="privacy" aria-labelledby="privacy-h">
+  <div class="wrap">
+    <div class="head">
+      <h2 id="privacy-h">Private from the first launch</h2>
+      <p class="lede">Perch blocks ads, trackers and fingerprinting with nothing to set up and no account. What it stores stays on your Mac, encrypted, and nothing about how you use it is sent anywhere.</p>
+    </div>
+    <dl class="notes notes-4">
+      <div><dt>Fingerprints that don't follow you</dt><dd>Canvas, WebGL and audio readings differ on every site and in every session.</dd></div>
+      <div><dt>Nothing typed leaves early</dt><dd>The address bar keeps what you type until you press Return.</dd></div>
+      <div><dt>Every connection listed</dt><dd>Each background connection Perch makes has its own switch.</dd></div>
+      <div><dt>Sync the server can't read</dt><dd>End-to-end encrypted, and you can run your own server.</dd></div>
+    </dl>
+    <p class="cmp-hint">Swipe the table to see all six browsers.</p>
+    <div class="cmp-wrap" role="region" aria-labelledby="cmp-h" tabindex="0">
+      <table class="cmp">
+        <caption id="cmp-h">Default settings on a new install</caption>
+        <thead><tr><td></td><th scope="col" class="us">Perch</th><th scope="col">Chrome</th><th scope="col">Safari</th><th scope="col">Brave</th><th scope="col">Mullvad</th><th scope="col">LibreWolf</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Blocks ads</th><td class="us y">Yes</td><td>No</td><td>No</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Blocks trackers</th><td class="us y">Yes</td><td>No</td><td>Partly</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Blocks third-party cookies</th><td class="us y">Yes</td><td>No</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Defends against fingerprinting</th><td class="us y">Yes</td><td>No</td><td>Partly</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Sends Global Privacy Control</th><td class="us y">Yes</td><td>No</td><td>No</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Keeps address bar typing on your Mac</th><td class="us y">Yes</td><td>No</td><td>No</td><td class="y">Yes</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">No usage data sent by default</th><td class="us y">Yes</td><td>No</td><td>Asks</td><td>No</td><td class="y">Yes</td><td class="y">Yes</td></tr>
+          <tr><th scope="row">Open source</th><td class="us y">MIT</td><td>Engine only</td><td>Engine only</td><td class="y">MPL</td><td class="y">MPL</td><td class="y">MPL</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="fine">As of November 2026, as best we know them. If something here is out of date, <a href="https://github.com/neelsatyavolu/perch/issues">tell us</a>.</p>
+  </div>
+</section>
+
+<section class="wall themes" id="themes" aria-labelledby="themes-h">
+  <div class="wrap themes-in">
+    <div class="themes-text">
+      <h2 id="themes-h">Ten themes, and this page wears them all</h2>
+      <p class="lede">A theme changes every surface and text colour at once. Layout and type never move. Pick one to try it here.</p>
+      <div class="pick" role="group" aria-label="Theme">
+        <button type="button" data-theme-set="ink" disabled aria-pressed="false"><i class="sw sw-ink"></i>Ink</button>
+        <button type="button" data-theme-set="graphite" disabled aria-pressed="false"><i class="sw sw-graphite"></i>Graphite</button>
+        <button type="button" data-theme-set="dusk" disabled aria-pressed="false"><i class="sw sw-dusk"></i>Dusk</button>
+        <button type="button" data-theme-set="contrast" disabled aria-pressed="false"><i class="sw sw-contrast"></i>Contrast</button>
+        <button type="button" data-theme-set="yozakura" disabled aria-pressed="false"><i class="sw sw-yozakura"></i>Yozakura</button>
+        <button type="button" data-theme-set="paper" disabled aria-pressed="false"><i class="sw sw-paper"></i>Paper</button>
+        <button type="button" data-theme-set="fog" disabled aria-pressed="false"><i class="sw sw-fog"></i>Fog</button>
+        <button type="button" data-theme-set="mist" disabled aria-pressed="false"><i class="sw sw-mist"></i>Mist</button>
+        <button type="button" data-theme-set="sage" disabled aria-pressed="false"><i class="sw sw-sage"></i>Sage</button>
+        <button type="button" data-theme-set="sakura" disabled aria-pressed="false"><i class="sw sw-sakura"></i>Sakura</button>
+      </div>
+      <div class="pick pick-a" role="group" aria-label="Accent colour">
+        <button type="button" data-accent-set="blue" disabled aria-pressed="true"><i class="ac ac-blue"></i>Blue</button>
+        <button type="button" data-accent-set="teal" disabled aria-pressed="false"><i class="ac ac-teal"></i>Teal</button>
+        <button type="button" data-accent-set="amber" disabled aria-pressed="false"><i class="ac ac-amber"></i>Amber</button>
+        <button type="button" data-accent-set="rose" disabled aria-pressed="false"><i class="ac ac-rose"></i>Rose</button>
+        <button type="button" data-accent-set="mono" disabled aria-pressed="false"><i class="ac ac-mono"></i>Mono</button>
+        <button type="button" data-accent-set="sakura" disabled aria-pressed="false"><i class="ac ac-sakura"></i>Sakura</button>
+      </div>
+      <button type="button" class="match" data-match disabled>Match my Mac</button>
+    </div>
+    <div class="win ntp" role="img" aria-label="Perch's new tab page in the chosen theme">
+      <div class="win-tabs">
+        <span class="lights"><i></i><i></i><i></i></span>
+        <span class="wtab on"><svg class="mark"><use href="/assets/ui.svg#perch"/></svg><span class="wtab-t">New tab</span></span>
+        <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
+      </div>
+      <div class="win-bar">
+        <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+        <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+        <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+        <span class="addr"><span>Search or type a site</span></span>
+        <span class="ask">Ask Perch</span>
+      </div>
+      <div class="win-body"><div class="view ntp-v">
+        <svg class="mark ntp-mark"><use href="/assets/ui.svg#perch"/></svg>
+        <div class="box"><div class="box-1"><svg class="i"><use href="/assets/ui.svg#search"/></svg><i class="caret"></i><span>Search or type a site</span><span class="box-seg"><b>Search</b><span>Ask</span></span></div>
+          <div class="box-2"><span>Guard</span><span>Sonnet 5.6</span></div></div>
+        <p class="ntp-keys"><kbd>Tab</kbd> Google <kbd>⌘↵</kbd> Ask</p>
+        <div class="ntp-cards">
+          <div><p>Needs your approval</p><b>Reply to Maya about Thursday</b></div>
+          <div><p>Yesterday</p><b>Subscriptions from receipts</b></div>
+          <div><p>Monday</p><b>Compare SFO to HND fares</b></div>
+        </div>
+      </div></div>
+    </div>
+  </div>
+</section>
+
+<section class="sec" id="developers" aria-labelledby="dev-h">
+  <div class="wrap duo">
+    <div class="duo-text">
+      <h2 id="dev-h">Your other agents can use it too</h2>
+      <p class="lede">The <code>perch</code> command and MCP server let Claude Code, Codex and other agents hand Perch a whole task, or work a tab step by step. Each one gets its own permission mode, and you can revoke it.</p>
+      <p class="more-l"><a href="https://github.com/neelsatyavolu/perch">See the source on GitHub</a></p>
+    </div>
+    <figure class="panel term" aria-label="Terminal examples">
+      <pre tabindex="0"><code><span class="c"># set up Claude Code to use Perch</span>
+<span class="p">$</span> perch skill install claude
+
+<span class="c"># hand a whole task to an agent</span>
+<span class="p">$</span> perch exec "Add this receipt to my budget"
+
+<span class="c"># or drive a tab yourself</span>
+<span class="p">$</span> perch open https://example.com
+<span class="p">$</span> perch snapshot
+<span class="p">$</span> perch click e12</code></pre>
+    </figure>
+  </div>
+</section>
+
+<section class="sec sec-join" id="speed" aria-labelledby="speed-h">
+  <div class="wrap duo">
+    <div class="duo-text">
+      <h2 id="speed-h">The speed bar for 1.0</h2>
+      <p class="lede">Perch keeps Chromium's engine as it is and adds as little as it can on top. Version 1.0 ships only when it clears this bar against Chrome built from the same Chromium version.</p>
+    </div>
+    <div>
+      <table class="targets">
+        <caption class="sr">Targets for Perch 1.0, measured against Chrome</caption>
+        <tbody>
+          <tr><th scope="row">Speedometer 3 and JetStream</th><td>within 2%</td></tr>
+          <tr><th scope="row">Cold start to a usable window</th><td>no slower</td></tr>
+          <tr><th scope="row">Perch's own additions, idle</th><td>under 60 MB</td></tr>
+          <tr><th scope="row">Memory with 100 tabs open</th><td>half or less</td></tr>
+        </tbody>
+      </table>
+      <p class="fine">These are targets for 1.0, not results. The beta doesn't claim to meet them.</p>
+    </div>
+  </div>
+</section>
+
+<section class="sec sec-tint" id="everything" aria-labelledby="all-h">
+  <div class="wrap">
+    <div class="head"><h2 id="all-h">Everything in the beta</h2><p class="lede">The whole list, grouped the way Perch's Settings groups it.</p></div>
+    <div class="index">
+      <div><h3>Agent</h3><ul><li>Side chat for each tab</li><li>Approval cards that name the action</li><li>Ask, Guard and Skip confirmation</li><li>Site rules and an activity log</li><li>Queue the next message, or steer mid-task</li><li>Reads PDFs, slides and Word files</li><li>Files and zips to download</li></ul></div>
+      <div><h3>Models</h3><ul><li>Claude through Claude Code</li><li>ChatGPT, Codex and Grok sign-in</li><li>API keys for five providers</li><li>Local OpenAI-compatible servers</li><li>Image generation model</li></ul></div>
+      <div><h3>Memory and routines</h3><ul><li>Build my memory, reviewed by you</li><li>Recall with every message</li><li>Learn from chats, tidy overnight</li><li>Undo any memory change</li><li>Routines, skills and MCP servers</li></ul></div>
+      <div><h3>Browsing</h3><ul><li>Every Chrome extension</li><li>Spaces and split view</li><li>Command bar</li><li>Sleeping tabs and memory by tab</li><li>Netflix through FairPlay</li></ul></div>
+      <div><h3>Privacy and security</h3><ul><li>Ads, trackers and ad slots blocked</li><li>Fingerprint noise on every site</li><li>Global Privacy Control</li><li>HTTPS-only and encrypted DNS</li><li>Cookie banners and tracking links cleaned</li><li>No telemetry</li></ul></div>
+      <div><h3>Sync and backup</h3><ul><li>End-to-end encrypted sync</li><li>Self-hostable sync server</li><li>Recovery key</li><li>Export everything</li></ul></div>
+      <div><h3>Appearance</h3><ul><li>Ten themes and six accents</li><li>Match system</li><li>Frosted glass window and menus</li><li>App icons and Sakura petals</li><li>Density</li></ul></div>
+      <div><h3>For developers and IT</h3><ul><li>The perch command and MCP server</li><li>A mode for each outside agent</li><li>Managed with Chrome's MDM tools</li><li>Updates itself, signed and notarized</li></ul></div>
+    </div>
+  </div>
+</section>
+
+<section class="wall close" id="download" aria-labelledby="close-h">
+  <div class="wrap">
+    <svg class="mark" aria-hidden="true"><use href="/assets/ui.svg#perch"/></svg>
+    <h2 id="close-h">Try the Perch beta on your Mac</h2>
+    <p>It's a beta, so expect rough edges and tell us what breaks.</p>
+    <div class="cta">
+      <a class="btn btn-primary btn-lg" href="https://github.com/neelsatyavolu/perch/releases/download/v0.4.3/Perch-0.4.3.dmg"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#download"/></svg>Download for Mac</a>
+      <a class="btn btn-glass btn-lg" href="https://github.com/neelsatyavolu/perch/releases/tag/v0.4.3">Release notes</a>
+    </div>
+    <p class="spec">Version 0.4.3, 203 MB, MIT licensed. macOS 13 or later on Apple silicon.</p>
+  </div>
+</section>
+</main>
+
+<footer class="foot">
+  <div class="wrap foot-in">
+    <div class="foot-brand"><a class="brand" href="#top"><svg class="mark" aria-hidden="true"><use href="/assets/ui.svg#perch"/></svg>Perch</a><p>An open-source browser for Mac, built on Chromium.</p></div>
+    <div><h2>Perch</h2><ul><li><a href="#agent">Agent</a></li><li><a href="#models">Models</a></li><li><a href="#browsing">Browsing</a></li><li><a href="#privacy">Privacy</a></li></ul></div>
+    <div><h2>Source</h2><ul><li><a href="https://github.com/neelsatyavolu/perch">GitHub</a></li><li><a href="https://github.com/neelsatyavolu/perch/releases/tag/v0.4.3">Release notes</a></li><li><a href="https://github.com/neelsatyavolu/perch/issues">Report an issue</a></li><li><a href="https://github.com/neelsatyavolu/perch/blob/main/LICENSE">MIT License</a></li></ul></div>
+    <div><h2>For teams</h2><ul><li><a href="#developers">Developers</a></li><li><a href="https://github.com/neelsatyavolu/perch/tree/main/docs/enterprise">For IT teams</a></li><li><a href="/privacy">Site privacy</a></li></ul></div>
+  </div>
+  <div class="wrap foot-end"><p>© 2026 Neel Satyavolu</p><p>Product names and logos are trademarks of their owners. Photograph by <a href="https://commons.wikimedia.org/wiki/File:Paints_of_sunrise_on_Langtang_National_Park.jpg">Q-lieb-in</a>, recoloured, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>.</p></div>
+</footer>
 </body>
 </html>

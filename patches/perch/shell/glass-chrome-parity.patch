@@ -1,4 +1,4 @@
-# Perch: full-window frosted glass chrome, 1px tab pill border, 6px rounded viewport frame, glass side panel, and fullscreen glass (Aside parity).
+# Perch: full-window frosted glass chrome, 1px tab pill border, 6px unified rounded toolbar+viewport card, opaque toolbar/bookmarks bar, vivid glass side panel, and fullscreen glass (Aside parity).
 diff --git a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm b/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
 index 8615eb60ac..5b629052cc 100644
 --- a/chrome/browser/ui/views/frame/browser_frame_view_mac.mm
@@ -35,24 +35,25 @@ index 85a7103306..f41ebc6e4b 100644
    bool last_is_glass_eligible_ = false;
    bool is_window_live_resizing_ = false;
 diff --git a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-index fd4cc9a121..e93a91d870 100644
+index fd4cc9a121..75974b391b 100644
 --- a/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
 +++ b/chrome/browser/ui/views/frame/browser_native_widget_mac.mm
-@@ -116,9 +116,11 @@ double GetGlassFrameTintOpacity(bool is_dark_mode,
+@@ -116,9 +116,12 @@ double GetGlassFrameTintOpacity(bool is_dark_mode,
                                  bool are_multiple_profiles_open) {
    // Default opacities mapped by [is_vertical_tabs][is_dark_mode]:
    // Values updated after discussion with UX.
-+  // Perch: balanced smoked-glass opacity so desktop vibrancy shines cleanly
-+  // through the unified tab strip, toolbar, glass border and chat side panel.
++  // Perch: sheer frosted-glass tint matching Aside's translucency so the
++  // blurred macOS desktop shines vividly through the tab strip, toolbar,
++  // viewport frame border, and full-height chat side panel.
    static constexpr std::array<std::array<double, 2>, 2> kDefaultOpacities = {{
 -      {0.55, 0.80},  // Horizontal: light, dark
 -      {0.65, 0.80},  // Vertical: light, dark
-+      {0.62, 0.72},  // Horizontal: light, dark
-+      {0.65, 0.74},  // Vertical: light, dark
++      {0.36, 0.40},  // Horizontal: light, dark
++      {0.38, 0.42},  // Vertical: light, dark
    }};
  
    double opacity = kDefaultOpacities[is_vertical_tabs][is_dark_mode];
-@@ -295,26 +297,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
+@@ -295,26 +298,10 @@ void BrowserNativeWidgetMac::GetWindowFrameTitlebarHeight(
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameHeight() const {
@@ -83,7 +84,7 @@ index fd4cc9a121..e93a91d870 100644
  }
  
  std::optional<int> BrowserNativeWidgetMac::GetGlassFrameWidth() const {
-@@ -357,12 +343,15 @@ void BrowserNativeWidgetMac::OnFocusWindowToolbar() {
+@@ -357,12 +344,15 @@ void BrowserNativeWidgetMac::OnFocusWindowToolbar() {
  void BrowserNativeWidgetMac::OnWindowFullscreenTransitionStart() {
    if (browser_view_) {
      browser_view_->FullscreenStateChanging();
@@ -99,7 +100,7 @@ index fd4cc9a121..e93a91d870 100644
    }
  }
  
-@@ -401,6 +390,7 @@ void BrowserNativeWidgetMac::OnWidgetDestroyed(views::Widget* widget) {
+@@ -401,6 +391,7 @@ void BrowserNativeWidgetMac::OnWidgetDestroyed(views::Widget* widget) {
    browser_view_ = nullptr;
    last_theme_color_.reset();
    last_is_vertical_tabs_.reset();
@@ -107,7 +108,7 @@ index fd4cc9a121..e93a91d870 100644
    has_multiple_profiles_open_ = false;
    last_is_glass_eligible_ = false;
    glass_eligibility_subscription_ = {};
-@@ -1024,6 +1014,7 @@ void BrowserNativeWidgetMac::RemoveGlassBackground(
+@@ -1024,6 +1015,7 @@ void BrowserNativeWidgetMac::RemoveGlassBackground(
    }
    last_theme_color_.reset();
    last_is_vertical_tabs_.reset();
@@ -115,7 +116,66 @@ index fd4cc9a121..e93a91d870 100644
    has_multiple_profiles_open_ = false;
  }
  
-@@ -1210,28 +1201,46 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
+@@ -1168,30 +1160,36 @@ void BrowserNativeWidgetMac::UpdateBackgroundGeometry() {
+   }
+ 
+   if (opaque_background_view_) {
+-    int opaque_x = 0;
+-    int opaque_y = 0;
+-    int opaque_width = content_width;
+-    int opaque_height = content_height;
+-    NSAutoresizingMaskOptions opaque_mask = 0;
+-
+-    // Compute the bounds for the opaque view which is basically covers
+-    // the remaining portion of the window that isn't occupied by glass.
+-    // Unlike glass view, opaque view must resize in both directions.
+-    if (target_width.has_value()) {
+-      opaque_width = std::max(0, content_width - glass_width);
+-      opaque_x = base::i18n::IsRTL() ? 0 : glass_width;
+-      opaque_mask = NSViewWidthSizable | NSViewHeightSizable;
+-    }
++    // Perch: when the glass effect spans the entire window (neither width nor
++    // height restricted), hide opaque_background_view_ completely so it does
++    // not sit behind NSGlassEffectView and block macOS desktop vibrancy.
++    if (!target_width.has_value() && !target_height.has_value()) {
++      opaque_background_view_.hidden = YES;
++      opaque_background_view_.frame = NSZeroRect;
++    } else {
++      opaque_background_view_.hidden = NO;
++      int opaque_x = 0;
++      int opaque_y = 0;
++      int opaque_width = content_width;
++      int opaque_height = content_height;
++      NSAutoresizingMaskOptions opaque_mask = 0;
++
++      if (target_width.has_value()) {
++        opaque_width = std::max(0, content_width - glass_width);
++        opaque_x = base::i18n::IsRTL() ? 0 : glass_width;
++        opaque_mask = NSViewWidthSizable | NSViewHeightSizable;
++      }
+ 
+-    if (target_height.has_value()) {
+-      opaque_height = std::max(0, content_height - glass_height);
+-      opaque_y = 0;
+-      opaque_mask = NSViewWidthSizable | NSViewHeightSizable;
+-    }
++      if (target_height.has_value()) {
++        opaque_height = std::max(0, content_height - glass_height);
++        opaque_y = 0;
++        opaque_mask = NSViewWidthSizable | NSViewHeightSizable;
++      }
+ 
+-    opaque_background_view_.frame =
+-        NSMakeRect(opaque_x, opaque_y, opaque_width, opaque_height);
+-    opaque_background_view_.autoresizingMask = opaque_mask;
++      opaque_background_view_.frame =
++          NSMakeRect(opaque_x, opaque_y, opaque_width, opaque_height);
++      opaque_background_view_.autoresizingMask = opaque_mask;
++    }
+   }
+ }
+ 
+@@ -1210,28 +1208,46 @@ void BrowserNativeWidgetMac::UpdateBackgroundColor() {
    const bool are_multiple_profiles_open =
        glass_frame_service && glass_frame_service->HasMultipleOpenProfiles();
  
@@ -151,15 +211,15 @@ index fd4cc9a121..e93a91d870 100644
 -  tint_view_.layer.backgroundColor =
 -      [NSColor colorWithSRGBRed:r green:g blue:b alpha:tint_opacity].CGColor;
 +  if (is_fullscreen) {
-+    // Perch: in macOS Full Screen there is no desktop behind the window, so
-+    // layer a subtle frosted ambient sheen over the smoked glass base so the
-+    // chrome, glass border and side panel stay visibly glassy.
-+    const CGFloat lift = is_dark ? 0.055 : 0.04;
++    // Perch: keep NSGlassEffectView active in fullscreen with a softer frosted
++    // tint so ambient luminance and specular depth stay visibly glassy.
++    const CGFloat lift = is_dark ? 0.045 : 0.03;
 +    const CGFloat fr = std::min<CGFloat>(1.0, r + lift);
 +    const CGFloat fg = std::min<CGFloat>(1.0, g + lift);
 +    const CGFloat fb = std::min<CGFloat>(1.0, b + lift);
++    const CGFloat fs_alpha = is_dark ? 0.56 : 0.58;
 +    tint_view_.layer.backgroundColor =
-+        [NSColor colorWithSRGBRed:fr green:fg blue:fb alpha:0.86].CGColor;
++        [NSColor colorWithSRGBRed:fr green:fg blue:fb alpha:fs_alpha].CGColor;
 +  } else {
 +    tint_view_.layer.backgroundColor =
 +        [NSColor colorWithSRGBRed:r green:g blue:b alpha:tint_opacity].CGColor;
@@ -168,7 +228,7 @@ index fd4cc9a121..e93a91d870 100644
    if (opaque_background_view_) {
      opaque_background_view_.layer.backgroundColor =
 diff --git a/chrome/browser/ui/views/frame/browser_root_view.cc b/chrome/browser/ui/views/frame/browser_root_view.cc
-index 7639114f74..77f390177e 100644
+index 7639114f74..0bc92b4989 100644
 --- a/chrome/browser/ui/views/frame/browser_root_view.cc
 +++ b/chrome/browser/ui/views/frame/browser_root_view.cc
 @@ -52,6 +52,7 @@
@@ -179,7 +239,19 @@ index 7639114f74..77f390177e 100644
  #include "ui/compositor/layer_tree_owner.h"
  #include "ui/compositor/paint_recorder.h"
  #include "ui/views/view.h"
-@@ -455,14 +456,15 @@ void BrowserRootView::PaintChildren(const views::PaintInfo& paint_info) {
+@@ -429,6 +430,11 @@ void BrowserRootView::PaintChildren(const views::PaintInfo& paint_info) {
+       !browser_view_->ShouldDrawTabStrip() || browser_view_->IsFullscreen()) {
+     return;
+   }
++  // Perch: in glass mode the opaque rounded toolbar meets the glassy tab strip
++  // directly without a full-width seam line across the glass shell/side panel.
++  if (features::IsGlassFrameEnabled()) {
++    return;
++  }
+ 
+   views::View* tab_strip_view =
+       browser_view_->tab_strip_view()->GetTabStripView();
+@@ -455,14 +461,15 @@ void BrowserRootView::PaintChildren(const views::PaintInfo& paint_info) {
    const int width = std::round(browser_bounds.width() * scale);
  
    canvas->UndoDeviceScaleFactor();
@@ -203,7 +275,7 @@ index 7639114f74..77f390177e 100644
  
  BrowserRootView::DropTarget* BrowserRootView::GetDropTarget(
 diff --git a/chrome/browser/ui/views/frame/contents_container_outline.cc b/chrome/browser/ui/views/frame/contents_container_outline.cc
-index d4cf5067cc..5d7f6fcb0b 100644
+index d4cf5067cc..a416876201 100644
 --- a/chrome/browser/ui/views/frame/contents_container_outline.cc
 +++ b/chrome/browser/ui/views/frame/contents_container_outline.cc
 @@ -10,6 +10,7 @@
@@ -214,7 +286,7 @@ index d4cf5067cc..5d7f6fcb0b 100644
  #include "ui/compositor/layer.h"
  #include "ui/gfx/canvas.h"
  #include "ui/gfx/geometry/rect.h"
-@@ -126,21 +127,31 @@ void ContentsContainerOutline::UpdateState(bool is_active,
+@@ -126,26 +127,57 @@ void ContentsContainerOutline::UpdateState(bool is_active,
  
  void ContentsContainerOutline::OnPaint(gfx::Canvas* canvas) {
    // Draw the bordering stroke.
@@ -250,6 +322,32 @@ index d4cf5067cc..5d7f6fcb0b 100644
    if (!hide_mini_toolbar) {
      CHECK(mini_toolbar_.get());
      mini_toolbar_size = gfx::SizeF(mini_toolbar_->size());
+   }
+ 
++  if (single_glass_frame) {
++    // Perch: flush top seam meeting the opaque toolbar/bookmarks card, with
++    // 12px rounded bottom corners inside the 6px frosted glass frame.
++    SkPathBuilder path;
++    path.moveTo(local_bounds.x(), local_bounds.y());
++    path.lineTo(local_bounds.right(), local_bounds.y());
++    path.lineTo(local_bounds.right(), local_bounds.bottom() - corner_radius);
++    path.arcTo(
++        SkVector(corner_radius, corner_radius), 0.0f,
++        SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
++        SkPoint(local_bounds.right() - corner_radius, local_bounds.bottom()));
++    path.lineTo(local_bounds.x() + corner_radius, local_bounds.bottom());
++    path.arcTo(
++        SkVector(corner_radius, corner_radius), 0.0f,
++        SkPathBuilder::kSmall_ArcSize, SkPathDirection::kCW,
++        SkPoint(local_bounds.x(), local_bounds.bottom() - corner_radius));
++    path.close();
++    canvas->DrawPath(path.detach(), flags);
++    return;
++  }
++
+   SkPath path =
+       GetPath(local_bounds, corner_radius, kCornerRadius, mini_toolbar_size);
+ 
 diff --git a/chrome/browser/ui/views/frame/contents_container_view.cc b/chrome/browser/ui/views/frame/contents_container_view.cc
 index 413b2f626d..cbeceaf160 100644
 --- a/chrome/browser/ui/views/frame/contents_container_view.cc
@@ -318,10 +416,10 @@ index 8936f80f44..ab826ba6e2 100644
      return false;
    }
 diff --git a/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm b/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm
-index d626d56a17..49e3fa4edf 100644
+index d626d56a17..6d9cbee1fc 100644
 --- a/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm
 +++ b/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm
-@@ -14,6 +14,10 @@
+@@ -14,12 +14,26 @@
  #include "chrome/browser/themes/theme_service_factory.h"
  #include "chrome/browser/ui/views/frame/browser_frame_view_mac.h"
  #include "chrome/browser/ui/views/frame/browser_view.h"
@@ -332,20 +430,64 @@ index d626d56a17..49e3fa4edf 100644
  #include "chrome/browser/ui/web_modal/browser_window_modal_dialog_delegate.h"
  #include "components/web_modal/web_contents_modal_dialog_host.h"
  #include "ui/base/clipboard/clipboard_format_type.h"
-@@ -112,7 +116,23 @@ void TabContainerOverlayViewMac::OnPaintBackground(gfx::Canvas* canvas) {
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/views/widget/sublevel_manager.h"
+ 
++API_AVAILABLE(macos(26.0))
++@interface PerchOverlayGlassView : NSGlassEffectView
++@end
++
++@implementation PerchOverlayGlassView
++- (NSView*)hitTest:(NSPoint)point {
++  return nil;
++}
++@end
++
+ // static
+ std::unique_ptr<OverlayWidgetMac> OverlayWidgetMac::Create(
+     BrowserView* browser_view,
+@@ -57,9 +71,22 @@ std::unique_ptr<OverlayWidgetMac> OverlayWidgetMac::Create(
+   // equality when determining whether the overlay should be moved offscreen
+   // (e.g., if "Always Show Toolbar in Full Screen" is disabled), and rely on
+   // these sizes being equal when the view is not obscured or otherwise hidden.
+-  overlay_widget->GetNativeWindow()
+-      .GetNativeNSWindow()
+-      .contentView.clipsToBounds = YES;
++  NSWindow* overlay_ns_window =
++      overlay_widget->GetNativeWindow().GetNativeNSWindow();
++  overlay_ns_window.contentView.clipsToBounds = YES;
++  if (@available(macOS 26.0, *)) {
++    [overlay_ns_window setOpaque:NO];
++    [overlay_ns_window setBackgroundColor:[[NSColor windowBackgroundColor]
++                                              colorWithAlphaComponent:0.001]];
++    NSView* overlay_content = [overlay_ns_window contentView];
++    NSGlassEffectView* glass =
++        [[PerchOverlayGlassView alloc] initWithFrame:overlay_content.bounds];
++    glass.wantsLayer = YES;
++    glass.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
++    glass.style = NSGlassEffectViewStyleRegular;
++    glass.tintColor = [NSColor clearColor];
++    [overlay_content addSubview:glass positioned:NSWindowBelow relativeTo:nil];
++  }
+   overlay_widget->SetNativeWindowProperty(BrowserView::kBrowserViewKey,
+                                           browser_view);
+ 
+@@ -112,7 +139,25 @@ void TabContainerOverlayViewMac::OnPaintBackground(gfx::Canvas* canvas) {
    SkColor frame_color =
        browser_view_->browser_widget()->GetFrameView()->GetFrameColor(
            BrowserFrameActiveState::kUseCurrent);
 -  canvas->DrawColor(frame_color);
-+  // Perch: keep the immersive fullscreen strip softly frosted & luminous
-+  // rather than flat opaque black.
++  // Perch: translucent frosted gradient over the overlay NSGlassEffectView so
++  // the fullscreen tab strip and toolbar stay glassy like Aside.
 +  const bool is_dark = color_utils::IsDark(frame_color);
-+  const SkColor top =
-+      is_dark ? color_utils::AlphaBlend(SK_ColorWHITE, frame_color, 0.08f)
-+              : color_utils::AlphaBlend(SK_ColorWHITE, frame_color, 0.20f);
-+  const SkColor bottom =
++  const SkColor top_base =
++      is_dark ? color_utils::AlphaBlend(SK_ColorWHITE, frame_color, 0.09f)
++              : color_utils::AlphaBlend(SK_ColorWHITE, frame_color, 0.22f);
++  const SkColor bot_base =
 +      is_dark ? color_utils::AlphaBlend(SK_ColorWHITE, frame_color, 0.03f)
 +              : color_utils::AlphaBlend(SK_ColorBLACK, frame_color, 0.02f);
++  const SkColor top = SkColorSetA(top_base, is_dark ? 0x90 : 0x96);
++  const SkColor bottom = SkColorSetA(bot_base, is_dark ? 0x86 : 0x90);
 +  SkPoint pts[2] = {SkPoint::Make(0, 0),
 +                    SkPoint::Make(0, static_cast<float>(height()))};
 +  SkColor4f colors[2] = {SkColor4f::FromColor(top),
@@ -358,7 +500,7 @@ index d626d56a17..49e3fa4edf 100644
    ThemeService* theme_service = ThemeServiceFactory::GetForProfile(
        browser_view_->browser()->GetProfile());
 diff --git a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
-index 224deb83f3..2a693df836 100644
+index 224deb83f3..3b6b6d60f4 100644
 --- a/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 +++ b/chrome/browser/ui/views/frame/layout/browser_view_tabbed_layout_impl.cc
 @@ -324,7 +324,8 @@ BrowserViewTabbedLayoutImpl::CalculateSeparatorInfo() const {
@@ -371,7 +513,69 @@ index 224deb83f3..2a693df836 100644
        info.adjust_for_missing_separator =
            info.shadow_box && would_have_separator;
        break;
-@@ -1782,7 +1783,7 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1055,6 +1056,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+                     bottom_corner_visible);
+   }
+ 
++  // Perch: in horizontal-tab glass mode, inset the opaque top container by the
++  // same 6px left/right margin as MultiContentsView so toolbar + bookmarks +
++  // web viewport align flush as one continuous rounded card inside the glass
++  // frame (zero 6px overhang into the left border or glass chat side panel).
++  const bool glass_inset_top_container =
++      in_glass_mode() &&
++      layout_data_->tab_strip_type == TabStripType::kHorizontal &&
++      !IsParentedTo(views().horizontal_tab_strip_region_view,
++                    views().top_container);
++  constexpr int kPerchGlassFrameInset = 6;
++
+   // When the tabstrip isn't at the top or in constrained widths, the top
+   // container is laid out before all side panels.
+   if (horizontal_layout.force_top_container_to_top &&
+@@ -1062,14 +1074,19 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+     auto& top_container_layout =
+         layout.AddChild(views().top_container, gfx::Rect());
+ 
++    BrowserLayoutParams top_parent_params = params;
++    if (glass_inset_top_container) {
++      top_parent_params.Inset(gfx::Insets::VH(0, kPerchGlassFrameInset));
++    }
++
+     // Calculate the params for laying out the top container.
+     auto top_container_params =
+-        params.InLocalCoordinates(params.visual_client_area);
++        top_parent_params.InLocalCoordinates(top_parent_params.visual_client_area);
+ 
+     const gfx::Rect top_container_local_bounds = CalculateTopContainerLayout(
+         top_container_layout, top_container_params, needs_exclusion);
+-    top_container_layout.bounds =
+-        GetTopContainerBoundsInParent(top_container_local_bounds, params);
++    top_container_layout.bounds = GetTopContainerBoundsInParent(
++        top_container_local_bounds, top_parent_params);
+     params.SetTop(top_container_layout.bounds.bottom());
+ 
+     // Possibly bump the leading margin of the top container out to cover the
+@@ -1197,11 +1214,17 @@ BrowserViewTabbedLayoutImpl::CalculateProposedLayout(
+       IsParentedTo(views().top_container, views().browser_view)) {
+     auto& top_container_layout =
+         layout.AddChild(views().top_container, gfx::Rect());
++    BrowserLayoutParams top_parent_params = params;
++    if (glass_inset_top_container) {
++      top_parent_params.Inset(gfx::Insets::VH(0, kPerchGlassFrameInset));
++    }
+     const gfx::Rect top_container_local_bounds = CalculateTopContainerLayout(
+         top_container_layout,
+-        params.InLocalCoordinates(params.visual_client_area), needs_exclusion);
+-    top_container_layout.bounds =
+-        GetTopContainerBoundsInParent(top_container_local_bounds, params);
++        top_parent_params.InLocalCoordinates(
++            top_parent_params.visual_client_area),
++        needs_exclusion);
++    top_container_layout.bounds = GetTopContainerBoundsInParent(
++        top_container_local_bounds, top_parent_params);
+     params.SetTop(top_container_layout.bounds.bottom());
+   }
+ 
+@@ -1782,7 +1805,7 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      views().vertical_tab_strip_region_view->UpdatePanelClipAndOpacity();
  
    } else if (layout_data_->tab_strip_type == TabStripType::kHorizontal &&
@@ -380,25 +584,69 @@ index 224deb83f3..2a693df836 100644
      frame_color.opacity = 0.0f;
    }
  
-@@ -1911,7 +1912,17 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1867,21 +1890,27 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+       const gfx::Rect tabstrip_bounds =
+           views().horizontal_tab_strip_region_view->GetBoundsInScreen();
+       if (toolbar_bounds.y() <= tabstrip_bounds.bottom()) {
+-        // Trailing curve is always shown for normal horizontal tabstrip when
+-        // the two are vertically adjacent. Perch: not when a side panel runs
+-        // up beside the toolbar; the toolbar meets the panel square.
+-        if (!PerchSidePanelBesideToolbar()) {
+-          toolbar_corners[CornerOrientation::kTopTrailing].type =
+-              CustomCornersBackground::CornerType::kRoundedWithBackground;
+-        }
+-
+-        // If there is anything on the leading side or the first tab is not
+-        // selected, then the corner radius is shown, otherwise we hide the
+-        // corner radius. (Don't show if the left edges don't line up.)
+-        if (!delegate().IsActiveTabAtLeadingWindowEdge() &&
+-            toolbar_bounds.x() <= tabstrip_bounds.x()) {
++        // Perch: in glass mode the opaque toolbar + bookmarks + web page form
++        // one rounded card sitting inside the translucent glass shell (Aside
++        // parity), so both top corners of the toolbar round softly against the
++        // glassy tab strip and chat side panel.
++        if (in_glass_mode()) {
+           toolbar_corners[CornerOrientation::kTopLeading].type =
+               CustomCornersBackground::CornerType::kRoundedWithBackground;
++          toolbar_corners[CornerOrientation::kTopLeading].radius = 12;
++          toolbar_corners[CornerOrientation::kTopTrailing].type =
++              CustomCornersBackground::CornerType::kRoundedWithBackground;
++          toolbar_corners[CornerOrientation::kTopTrailing].radius = 12;
++        } else {
++          if (!PerchSidePanelBesideToolbar()) {
++            toolbar_corners[CornerOrientation::kTopTrailing].type =
++                CustomCornersBackground::CornerType::kRoundedWithBackground;
++          }
++          if (!delegate().IsActiveTabAtLeadingWindowEdge() &&
++              toolbar_bounds.x() <= tabstrip_bounds.x()) {
++            toolbar_corners[CornerOrientation::kTopLeading].type =
++                CustomCornersBackground::CornerType::kRoundedWithBackground;
++          }
+         }
+       }
+       break;
+@@ -1911,7 +1940,20 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
  
    // Set up top container cutouts. These need to be updated whether or not glass
    // is active for the current window.
 +  const bool high_contrast =
 +      views().browser_view->GetNativeTheme()->preferred_contrast() ==
 +      ui::NativeTheme::PreferredContrast::kMore;
++  // Perch: keep the toolbar + bookmarks bar solid opaque (Aside parity) while
++  // the tab strip, 6px outer viewport border (main_background), and chat side
++  // panel remain translucent glass over macOS NSGlassEffectView.
 +  const float glass_chrome_alpha =
 +      (in_glass_mode() && !high_contrast) ? 0.0f : 1.0f;
    if (features::IsGlassFrameEnabled()) {
 +    toolbar_background->SetPrimaryColor(CustomCorners::ColorChoiceWithAlpha(
-+        CustomCorners::ToolbarTheme(), glass_chrome_alpha));
++        CustomCorners::ToolbarTheme(), 1.0f));
 +    top_container_background->SetPrimaryColor(
 +        CustomCorners::ColorChoiceWithAlpha(CustomCorners::ToolbarTheme(),
-+                                            glass_chrome_alpha));
++                                            1.0f));
      if (!is_fullscreen(layout_data_->window_state)) {
        toolbar_background->SetCutoutFrom(top_container_cutout_views);
        // Cut the toolbar corners out of the top container itself.
-@@ -1997,6 +2008,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
+@@ -1997,6 +2039,8 @@ void BrowserViewTabbedLayoutImpl::DoPostLayoutVisualAdjustments(
      // Do the main area cutouts. These adjustments need to be made regardless of
      // whether the current window is in glass mode.
      if (features::IsGlassFrameEnabled()) {
@@ -407,8 +655,70 @@ index 224deb83f3..2a693df836 100644
        main_background->SetCutoutFrom(main_background_cutout_views);
        main_background->SetCornerColor(frame_color);
      }
+diff --git a/chrome/browser/ui/views/frame/multi_contents_background_view.cc b/chrome/browser/ui/views/frame/multi_contents_background_view.cc
+index 56e57faa10..d9418a5e5c 100644
+--- a/chrome/browser/ui/views/frame/multi_contents_background_view.cc
++++ b/chrome/browser/ui/views/frame/multi_contents_background_view.cc
+@@ -4,10 +4,28 @@
+ 
+ #include "chrome/browser/ui/views/frame/multi_contents_background_view.h"
+ 
++#include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/glass_frame_service.h"
+ #include "chrome/browser/ui/views/frame/themed_background.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/compositor/layer_solid_color.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
++#include "ui/native_theme/native_theme.h"
++
++namespace {
++bool IsPerchGlassShell(const views::View* view, BrowserView* browser_view) {
++  if (!browser_view || !browser_view->browser()) {
++    return false;
++  }
++  if (view->GetNativeTheme()->preferred_contrast() ==
++      ui::NativeTheme::PreferredContrast::kMore) {
++    return false;
++  }
++  auto* const glass_service = GlassFrameService::GetInstance();
++  return glass_service &&
++         glass_service->IsBrowserWindowEligible(browser_view->browser());
++}
++}  // namespace
+ 
+ MultiContentsBackgroundView::MultiContentsBackgroundView(
+     BrowserView* browser_view)
+@@ -43,10 +61,16 @@ void MultiContentsBackgroundView::OnThemeChanged() {
+ 
+ void MultiContentsBackgroundView::OnPaint(gfx::Canvas* canvas) {
+   CHECK(layer()->AsTextured());
++  if (IsPerchGlassShell(this, browser_view_)) {
++    return;
++  }
+   ThemedBackground::PaintBackground(canvas, this, browser_view_);
+ }
+ 
+ ui::LayerType MultiContentsBackgroundView::CalculateLayerType() const {
++  if (IsPerchGlassShell(this, browser_view_)) {
++    return ui::LAYER_SOLID_COLOR;
++  }
+   const bool has_custom_image =
+       !ThemedBackground::GetBackgroundColor(this, browser_view_).has_value();
+   return has_custom_image ? ui::LAYER_TEXTURED : ui::LAYER_SOLID_COLOR;
+@@ -54,6 +78,11 @@ ui::LayerType MultiContentsBackgroundView::CalculateLayerType() const {
+ 
+ void MultiContentsBackgroundView::UpdateSolidLayerColor() {
+   CHECK(layer()->AsSolidColor());
++  if (IsPerchGlassShell(this, browser_view_)) {
++    layer()->AsSolidColor()->SetColor(SkColor4f::FromColor(SK_ColorTRANSPARENT));
++    layer()->SetFillsBoundsOpaquely(false);
++    return;
++  }
+   if (auto color = ThemedBackground::GetBackgroundColor(this, browser_view_)) {
+     layer()->AsSolidColor()->SetColor(SkColor4f::FromColor(*color));
+   }
 diff --git a/chrome/browser/ui/views/frame/multi_contents_view.cc b/chrome/browser/ui/views/frame/multi_contents_view.cc
-index a756f076ff..873084226c 100644
+index a756f076ff..9a0377bcef 100644
 --- a/chrome/browser/ui/views/frame/multi_contents_view.cc
 +++ b/chrome/browser/ui/views/frame/multi_contents_view.cc
 @@ -20,6 +20,7 @@
@@ -462,7 +772,7 @@ index a756f076ff..873084226c 100644
      child_layouts.emplace_back(contents_separators_.top_separator.get(), false,
                                 gfx::Rect());
      child_layouts.emplace_back(contents_separators_.leading_separator.get(),
-@@ -796,13 +814,22 @@ int MultiContentsView::GetMinViewSize(gfx::Rect available_space) const {
+@@ -796,13 +814,26 @@ int MultiContentsView::GetMinViewSize(gfx::Rect available_space) const {
  
  void MultiContentsView::UpdateContentsBorderAndOverlay() {
    const bool is_in_split = IsInSplitView();
@@ -471,7 +781,11 @@ index a756f076ff..873084226c 100644
 +      browser_view_->GetIsNormalType() && glass_service &&
 +      glass_service->IsBrowserWindowEligible(browser_view_->browser()) &&
 +      browser_view_->IsToolbarVisible();
-+  constexpr gfx::RoundedCornersF kPerchGlassViewportRadii{12.0f};
++  // Perch: square top corners join flush against the 6px-inset opaque toolbar
++  // and bookmarks bar above; 12px bottom corners mirror the toolbar's 12px top
++  // corners to form one unified card inside the 6px frosted glass frame.
++  constexpr gfx::RoundedCornersF kPerchGlassViewportRadii{0.0f, 0.0f, 12.0f,
++                                                          12.0f};
    for (auto& contents_container_view : contents_container_views_) {
      const bool is_active =
          contents_container_view->contents_view() == GetActiveContentsView();
@@ -487,7 +801,7 @@ index a756f076ff..873084226c 100644
          is_in_split, is_active, is_active && active_contents_view_highlighted_);
    }
 diff --git a/chrome/browser/ui/views/frame/themed_background.cc b/chrome/browser/ui/views/frame/themed_background.cc
-index 169aee34fb..929e03a117 100644
+index 169aee34fb..696ff4eafa 100644
 --- a/chrome/browser/ui/views/frame/themed_background.cc
 +++ b/chrome/browser/ui/views/frame/themed_background.cc
 @@ -9,7 +9,9 @@
@@ -500,54 +814,6 @@ index 169aee34fb..929e03a117 100644
  #include "chrome/browser/ui/views/tabs/tab_strip.h"
  #include "chrome/grit/theme_resources.h"
  #include "ui/base/theme_provider.h"
-@@ -103,6 +105,25 @@ void ThemedBackground::PaintThemeAlignedImage(gfx::Canvas* canvas,
-                        SkTileMode::kRepeat, SkTileMode::kMirror);
- }
- 
-+namespace {
-+bool IsPerchGlassBackground(const views::View* view,
-+                            const BrowserView* browser_view) {
-+  if (!browser_view || !browser_view->browser()) {
-+    return false;
-+  }
-+  if (view->GetNativeTheme()->preferred_contrast() ==
-+      ui::NativeTheme::PreferredContrast::kMore) {
-+    return false;
-+  }
-+  auto* const glass_service = GlassFrameService::GetInstance();
-+  return glass_service &&
-+         glass_service->IsBrowserWindowEligible(
-+             const_cast<BrowserWindowInterface*>(
-+                 static_cast<const BrowserWindowInterface*>(
-+                     browser_view->browser())));
-+}
-+}  // namespace
-+
- void ThemedBackground::PaintBackground(gfx::Canvas* canvas,
-                                        const views::View* view,
-                                        const BrowserView* browser_view,
-@@ -110,6 +131,11 @@ void ThemedBackground::PaintBackground(gfx::Canvas* canvas,
-   bool painted =
-       PaintThemeCustomImage(canvas, view, browser_view, theme_choice);
-   if (!painted) {
-+    // Perch: let the full-window macOS glass backdrop shine cleanly through
-+    // the bookmarks bar, content frame border, and chat side panel.
-+    if (IsPerchGlassBackground(view, browser_view)) {
-+      return;
-+    }
-     canvas->DrawColor(view->GetColorProvider()->GetColor(
-         GetThemeChoiceInfo(theme_choice, view).second));
-   }
-@@ -124,6 +150,9 @@ std::optional<SkColor> ThemedBackground::GetBackgroundColor(
-   const bool will_be_painted =
-       WillPaintCustomImage(view, theme_choice_info.first);
-   if (!will_be_painted) {
-+    if (IsPerchGlassBackground(view, browser_view)) {
-+      return SK_ColorTRANSPARENT;
-+    }
-     return view->GetColorProvider()->GetColor(theme_choice_info.second);
-   }
- 
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 index 179f197a18..6218e7d68e 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
@@ -601,10 +867,18 @@ index 179f197a18..6218e7d68e 100644
    SchedulePaint();
  }
 diff --git a/chrome/browser/ui/views/side_panel/side_panel.cc b/chrome/browser/ui/views/side_panel/side_panel.cc
-index 98f4c8b879..4301a702a3 100644
+index 98f4c8b879..54f994c268 100644
 --- a/chrome/browser/ui/views/side_panel/side_panel.cc
 +++ b/chrome/browser/ui/views/side_panel/side_panel.cc
-@@ -97,10 +97,10 @@ gfx::Insets GetBorderInsets() {
+@@ -28,6 +28,7 @@
+ #include "chrome/browser/ui/views/animations/side_panel_animations.h"
+ #include "chrome/browser/ui/views/chrome_layout_provider.h"
+ #include "chrome/browser/ui/views/frame/browser_view.h"
++#include "chrome/browser/ui/views/frame/glass_frame_service.h"
+ #include "chrome/browser/ui/views/frame/themed_background.h"
+ #include "chrome/browser/ui/views/side_panel/side_panel_animation_content_view.h"
+ #include "chrome/browser/ui/views/side_panel/side_panel_resize_area.h"
+@@ -97,10 +98,10 @@ gfx::Insets GetBorderInsets() {
  // colour so it meets the toolbar's bottom rule, rather than showing whatever
  // is behind the panel. `top_inset` is the unpainted space for the header.
  std::unique_ptr<views::Border> CreatePerchPanelBorder(int top_inset) {
@@ -619,6 +893,30 @@ index 98f4c8b879..4301a702a3 100644
  }
  
  SidePanel::HorizontalAlignment GetHorizontalAlignment(
+@@ -133,11 +134,22 @@ class ContentParentBackground : public views::Background {
+   }
+ 
+   void Paint(gfx::Canvas* canvas, views::View* view) const override {
++    // Perch: keep the chat side panel transparent in glass mode so the full
++    // macOS NSGlassEffectView vibrancy shines vividly through it (Aside parity).
++    if (browser_view_ && browser_view_->browser() &&
++        view->GetNativeTheme()->preferred_contrast() !=
++            ui::NativeTheme::PreferredContrast::kMore) {
++      if (auto* const glass_service = GlassFrameService::GetInstance();
++          glass_service &&
++          glass_service->IsBrowserWindowEligible(browser_view_->browser())) {
++        return;
++      }
++    }
+     SkPath path = SkPath::RRect(gfx::RoundedRectToSkRRect(
+         view->GetLocalBounds(), get_rounded_corners_callback_.Run()));
+     canvas->ClipPath(path, /*do_anti_alias=*/true);
+ 
+-      ThemedBackground::PaintBackground(canvas, view, browser_view_);
++    ThemedBackground::PaintBackground(canvas, view, browser_view_);
+   }
+ 
+  private:
 diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
 index 0868a56c5d..7ea649fbe3 100644
 --- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc

@@ -52,52 +52,58 @@ export function ChatRail({ chats, now = Date.now(), drawer = false }: { readonly
   const list = pinnedFirst(results ?? chats ?? []);
   return (
     <nav class={drawer ? "rail drawer" : "rail"} id="chat-rail" aria-label="Chats" onMouseLeave={() => setTip(null)}>
-      <label class="rail-search">
-        <Icon of={Search} />
-        <input
-          type="search"
-          aria-label="Search chats"
-          placeholder="Search chats"
-          value={query}
-          onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
-          onKeyDown={(e) => e.key === "Escape" && setQuery("")}
-        />
-      </label>
-      <button type="button" class="row act" onClick={() => act(() => api.newChat())}>
-        <Icon of={SquarePen} />New chat
-      </button>
-      <button type="button" class="row act" onClick={() => act(() => api.openPage("settings"))}>
-        <Icon of={Settings} />Settings
-      </button>
-      <h2 class="rail-lbl" id="rail-chats">{results ? "Results" : "Chats"}</h2>
-      <ul class="rail-list" aria-labelledby="rail-chats">
-        {list.map((c) => (
-          <li key={c.id}>
-            <button
-              type="button"
-              class="row"
-              aria-label={label(c)}
-              onClick={() => act(() => api.openChat(c.id))}
-              onMouseEnter={(e) => {
-                const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-                setTip({ chat: c, top: r.top, left: r.right + 12 });
-              }}
-              onMouseLeave={() => setTip(null)}
-            >
-              <span class="rail-t">{c.title}</span>
-              {c.pinned && <Icon of={Pin} size={14} />}
-              {c.status === "running" ? (
-                <span class="rail-mark live" aria-hidden="true" />
-              ) : c.status === "waiting" ? null : c.failed ? (
-                <span class="rail-mark err" aria-hidden="true">!</span>
-              ) : c.unread ? (
-                <span class="rail-mark new" aria-hidden="true" />
-              ) : null}
-            </button>
-          </li>
-        ))}
-        {list.length === 0 && (results ?? chats) && <li class="rail-empty">{results ? "No chats match" : "No chats yet"}</li>}
-      </ul>
+      <div class="rail-top">
+        <button type="button" class="row act rail-new" onClick={() => act(() => api.newChat())}>
+          <Icon of={SquarePen} />New chat
+        </button>
+      </div>
+      <div class="rail-scroll">
+        <h2 class="rail-lbl" id="rail-chats">{results ? "Results" : "Chats"}</h2>
+        <ul class="rail-list" aria-labelledby="rail-chats">
+          {list.map((c) => (
+            <li key={c.id}>
+              <button
+                type="button"
+                class="row"
+                aria-label={label(c)}
+                onClick={() => act(() => api.openChat(c.id))}
+                onMouseEnter={(e) => {
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setTip({ chat: c, top: r.top, left: r.right + 12 });
+                }}
+                onMouseLeave={() => setTip(null)}
+              >
+                <span class="rail-t">{c.title}</span>
+                {c.pinned && <Icon of={Pin} size={14} />}
+                {c.status === "running" ? (
+                  <span class="rail-mark live" aria-hidden="true" />
+                ) : c.status === "waiting" ? null : c.failed ? (
+                  <span class="rail-mark err" aria-hidden="true">!</span>
+                ) : c.unread ? (
+                  <span class="rail-mark new" aria-hidden="true" />
+                ) : null}
+              </button>
+            </li>
+          ))}
+          {list.length === 0 && (results ?? chats) && <li class="rail-empty">{results ? "No chats match" : "No chats yet"}</li>}
+        </ul>
+      </div>
+      <div class="rail-foot">
+        <label class="rail-search">
+          <Icon of={Search} />
+          <input
+            type="search"
+            aria-label="Search chats"
+            placeholder="Search chats"
+            value={query}
+            onInput={(e) => setQuery((e.currentTarget as HTMLInputElement).value)}
+            onKeyDown={(e) => e.key === "Escape" && setQuery("")}
+          />
+        </label>
+        <button type="button" class="row act rail-settings" onClick={() => act(() => api.openPage("settings"))}>
+          <Icon of={Settings} />Settings
+        </button>
+      </div>
       {tip && (
         <div class="rail-tip" role="tooltip" style={{ top: `${tip.top}px`, left: `${tip.left}px` }}>
           <strong>{tip.chat.title}</strong>

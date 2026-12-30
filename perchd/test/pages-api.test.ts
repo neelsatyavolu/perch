@@ -259,9 +259,15 @@ test("new tab page: layout, chats, suggestions; navigation is not perchd's yet",
   expect((await api.searchChats("cheap FLIGHT")).map((c) => c.title)).toEqual(["Flights to Lisbon"]);
   expect((await fails(api.searchChats(42 as never))).status).toBe(400);
 
-  expect((await api.listSuggestions()).map((s) => s.id)).toEqual(["setup-import", "setup-memory", "setup-routines"]);
+  expect((await api.listSuggestions()).map((s) => s.id)).toEqual([
+    "setup-import", "setup-memory", "setup-routines",
+    "task-unread-mail", "task-today-calendar", "task-open-tabs",
+  ]);
   await api.dismissSuggestion("setup-memory");
-  expect((await api.listSuggestions()).map((s) => s.id)).toEqual(["setup-import", "setup-routines"]);
+  expect((await api.listSuggestions()).map((s) => s.id)).toEqual([
+    "setup-import", "setup-routines",
+    "task-unread-mail", "task-today-calendar", "task-open-tabs", "task-week-ahead",
+  ]);
   expect((await fails(api.dismissSuggestion("not an id!"))).status).toBe(400);
 
   // The browser opens chats and runs searches; perchd doesn't know these.
@@ -615,7 +621,10 @@ test("import: browsers found, progress as job events, then the suggestion goes a
   expect(await api.getJob(id)).toEqual(live.at(-1)!);
   expect(await api.getJob("job-unknown")).toBeNull();
   expect((await fails(api.getJob(42 as never))).status).toBe(400);
-  expect((await api.listSuggestions()).map((s) => s.id)).toEqual([]);
+  const afterImport = await api.listSuggestions();
+  expect(afterImport.some((s) => s.id === "setup-import")).toBe(false);
+  expect(afterImport.length).toBe(6);
+  expect(afterImport.every((s) => s.kind === "task")).toBe(true);
 });
 
 test("import: the browser used most recently comes first, Comet and Atlas included", async () => {

@@ -14,7 +14,7 @@ const SECTIONS: readonly NtpSection[] = ["recent", "suggested"];
 const MODES: readonly PermissionMode[] = ["ask", "guard", "skip"];
 const STEPS: readonly OnboardingStep[] = ["appearance", "models", "import", "memory"];
 const MAX_CHATS = 200;
-const SHOWN_SUGGESTIONS = 3;
+const SHOWN_SUGGESTIONS = 6;
 
 const SETUP: readonly (Suggestion & { readonly needed: (s: Setup) => boolean })[] = [
   {
@@ -28,6 +28,63 @@ const SETUP: readonly (Suggestion & { readonly needed: (s: Setup) => boolean })[
   {
     id: "setup-routines", kind: "setup", title: "Make a routine", detail: "A task Perch runs for you on a schedule, like a morning summary of your inbox.",
     icon: "routines", action: { type: "open", page: "routines" }, needed: (s) => s.routines === 0,
+  },
+];
+
+const TASKS: readonly Suggestion[] = [
+  {
+    id: "task-unread-mail", kind: "task", title: "Summarize unread mail",
+    detail: "Scan your inbox for unread messages, group by urgency, and flag what needs a reply.",
+    icon: "mail",
+    action: { type: "ask", prompt: "Check my inbox for unread messages, summarize them grouped by what needs a reply versus FYI, and call out any deadlines." },
+  },
+  {
+    id: "task-today-calendar", kind: "task", title: "Brief me on today",
+    detail: "Check your calendar for the rest of the day and flag upcoming prep or clashes.",
+    icon: "calendar",
+    action: { type: "ask", prompt: "Look at my calendar for today and tomorrow, summarize upcoming events, and highlight any conflicts or prep I should do first." },
+  },
+  {
+    id: "task-open-tabs", kind: "task", title: "Triage my open tabs",
+    detail: "Group what you have open right now, spot duplicates, and pull out key takeaways.",
+    icon: "task",
+    action: { type: "ask", prompt: "Review my currently open tabs, group them by topic, point out duplicates or stale tabs I can close, and summarize the important ones." },
+  },
+  {
+    id: "task-week-ahead", kind: "task", title: "Plan the week ahead",
+    detail: "Pull upcoming events, deadlines, and open threads into one checklist for the week.",
+    icon: "calendar",
+    action: { type: "ask", prompt: "Check my calendar and inbox for deadlines and events over the next 7 days, and put together a prioritized checklist for the week." },
+  },
+  {
+    id: "task-draft-replies", kind: "task", title: "Draft pending replies",
+    detail: "Find recent messages waiting on you and draft concise responses to review.",
+    icon: "mail",
+    action: { type: "ask", prompt: "Find recent emails or messages that are waiting on a reply from me, and draft concise replies for me to review before sending." },
+  },
+  {
+    id: "task-compare-tabs", kind: "task", title: "Compare open tabs",
+    detail: "Turn the products, docs, or options you are weighing into a side-by-side table.",
+    icon: "task",
+    action: { type: "ask", prompt: "Compare the products, articles, or options across my open tabs in a concise table with pros, cons, pricing, and a clear recommendation." },
+  },
+  {
+    id: "task-track-orders", kind: "task", title: "Track orders & receipts",
+    detail: "Pull recent shipping updates, delivery dates, and receipts from your inbox.",
+    icon: "mail",
+    action: { type: "ask", prompt: "Search my inbox for recent orders, shipping confirmations, and receipts, and list each item's status and expected delivery date." },
+  },
+  {
+    id: "task-research-brief", kind: "task", title: "Research a topic deeply",
+    detail: "Read across primary sources and write a concise, cited brief with key trade-offs.",
+    icon: "task",
+    action: { type: "ask", prompt: "Ask me what topic to research, then gather primary sources across the web and write a concise, cited brief covering key findings and trade-offs." },
+  },
+  {
+    id: "task-automate-habit", kind: "task", title: "Find tasks to automate",
+    detail: "Spot things you check repeatedly and turn them into scheduled Perch routines.",
+    icon: "routines",
+    action: { type: "ask", prompt: "Look at my recent chats and open tabs, suggest 3 recurring tasks worth automating as scheduled Perch routines, and help me set up the one I pick." },
   },
 ];
 
@@ -123,9 +180,10 @@ export function ntpPages(deps: PagesDeps): Methods<
     async listSuggestions() {
       const s = await setup();
       const { dismissed } = await deps.state.get();
-      return SETUP.filter((x) => x.needed(s) && !dismissed.includes(x.id))
-        .slice(0, SHOWN_SUGGESTIONS)
+      const setupCards = SETUP.filter((x) => x.needed(s) && !dismissed.includes(x.id))
         .map(({ needed: _, ...card }) => card);
+      const taskCards = TASKS.filter((x) => !dismissed.includes(x.id));
+      return [...setupCards, ...taskCards].slice(0, SHOWN_SUGGESTIONS);
     },
     async dismissSuggestion([id]) {
       const clean = v.id(id, "id");

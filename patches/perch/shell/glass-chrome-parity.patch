@@ -1,4 +1,78 @@
 # Perch: full-window frosted glass chrome, 1px tab pill border, 6px unified rounded toolbar+viewport card, opaque toolbar/bookmarks bar, vivid glass side panel, and fullscreen glass (Aside parity).
+diff --git a/chrome/browser/resources/omnibox_popup/app.css b/chrome/browser/resources/omnibox_popup/app.css
+index f67085268d..7e61921c84 100644
+--- a/chrome/browser/resources/omnibox_popup/app.css
++++ b/chrome/browser/resources/omnibox_popup/app.css
+@@ -25,7 +25,18 @@
+ }
+ 
+ :host([has-visible-matches_]) .dropdownContainer {
+-  padding-bottom: 8px;
++  padding-top: 6px;
++  padding-bottom: 6px;
++  border-radius: 12px;
++  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.34),
++              inset 0 0 0 1px var(--color-menu-border);
++}
++
++@media (prefers-color-scheme: dark) {
++  :host([has-visible-matches_]) .dropdownContainer {
++    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14),
++                inset 0 0 0 1px var(--color-menu-border);
++  }
+ }
+ 
+ /**
+diff --git a/chrome/browser/resources/omnibox_popup/omnibox_popup.html b/chrome/browser/resources/omnibox_popup/omnibox_popup.html
+index 1d24270f6c..215821d8c9 100644
+--- a/chrome/browser/resources/omnibox_popup/omnibox_popup.html
++++ b/chrome/browser/resources/omnibox_popup/omnibox_popup.html
+@@ -16,7 +16,8 @@
+     }
+ 
+     body {
+-      background-color: var(--color-omnibox-results-background);
++      /* Perch: transparent over RoundedOmniboxResultsFrame's Liquid Glass tint. */
++      background-color: transparent;
+       height: auto;
+       margin: 0;
+       overflow: hidden;
+diff --git a/chrome/browser/resources/omnibox_popup/omnibox_popup_document_style.css b/chrome/browser/resources/omnibox_popup/omnibox_popup_document_style.css
+index 95547f1f99..5027d5044d 100644
+--- a/chrome/browser/resources/omnibox_popup/omnibox_popup_document_style.css
++++ b/chrome/browser/resources/omnibox_popup/omnibox_popup_document_style.css
+@@ -16,7 +16,8 @@ html {
+ }
+ 
+ body {
+-  background-color: var(--color-omnibox-results-background);
++  /* Perch: transparent over RoundedOmniboxResultsFrame's Liquid Glass tint. */
++  background-color: transparent;
+   height: auto;
+   margin: 0;
+ }
+diff --git a/chrome/browser/resources/omnibox_popup/omnibox_popup_shared_style.css b/chrome/browser/resources/omnibox_popup/omnibox_popup_shared_style.css
+index d4e18154c2..0ce3fe1780 100644
+--- a/chrome/browser/resources/omnibox_popup/omnibox_popup_shared_style.css
++++ b/chrome/browser/resources/omnibox_popup/omnibox_popup_shared_style.css
+@@ -31,7 +31,7 @@
+   --color-searchbox-background: var(--color-omnibox-results-background);
+   --color-searchbox-foreground: var(--color-omnibox-text);
+   --color-searchbox-results-background-hovered: var(--color-omnibox-results-background-hover-overlay);
+-  --color-searchbox-results-background-selected: var(--color-omnibox-results-background-selected);
++  --color-searchbox-results-background-selected: var(--color-menu-item-background-highlighted);
+   --color-searchbox-results-button-hover: var(--color-omnibox-results-button-ink-drop-row-hovered);
+   --color-searchbox-results-focus-indicator: var(--color-omnibox-results-focus-indicator);
+   --color-searchbox-results-foreground: var(--color-omnibox-text);
+@@ -44,7 +44,7 @@
+   --color-searchbox-results-action-chip: var(--color-omnibox-results-button-border);
+   --color-searchbox-results-action-chip-icon: var(--color-omnibox-results-button-icon);
+   --color-searchbox-results-action-chip-icon-selected: var(--color-omnibox-results-button-icon-selected);
+-  --color-searchbox-results-background: var(--color-omnibox-results-background);
++  --color-searchbox-results-background: transparent;
+   --color-searchbox-results-button-selected-hover: var(--color-omnibox-results-button-ink-drop-row-selected);
+   --color-searchbox-results-dim-selected: var(--color-omnibox-results-text-dimmed-selected);
+   --color-searchbox-results-foreground-dimmed: var(--color-omnibox-results-text-dimmed);
 diff --git a/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc b/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc
 index 18a885d04d..a68f635f20 100644
 --- a/chrome/browser/ui/views/bookmarks/bookmark_bar_view.cc
@@ -1471,7 +1545,7 @@ index 66b5ec2944..0eb723412a 100644
    // IDR_THEME_TOOLBAR does not exist; otherwise returns a nullptr.
    static std::optional<SkColor> GetBackgroundColor(
 diff --git a/chrome/browser/ui/views/location_bar/location_bar_view.cc b/chrome/browser/ui/views/location_bar/location_bar_view.cc
-index 179f197a18..6218e7d68e 100644
+index 179f197a18..ca187f44a1 100644
 --- a/chrome/browser/ui/views/location_bar/location_bar_view.cc
 +++ b/chrome/browser/ui/views/location_bar/location_bar_view.cc
 @@ -61,6 +61,7 @@
@@ -1482,16 +1556,44 @@ index 179f197a18..6218e7d68e 100644
  #include "chrome/browser/ui/views/location_bar/content_setting_image_view.h"
  #include "chrome/browser/ui/views/location_bar/location_bar_layout.h"
  #include "chrome/browser/ui/views/location_bar/location_bar_util.h"
-@@ -1474,6 +1475,18 @@ void LocationBarView::RefreshBackground() {
+@@ -79,6 +80,7 @@
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_content.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_view_views.h"
++#include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
+ #include "chrome/browser/ui/views/page_action/page_action_container_view.h"
+ #include "chrome/browser/ui/views/page_action/page_action_view_params.h"
+ #include "chrome/browser/ui/views/page_info/page_info_bubble_specification.h"
+@@ -1353,6 +1355,14 @@ void LocationBarView::SetPermissionPromptShowing(bool showing) {
+ }
+ 
+ bool LocationBarView::ShouldUsePopupOpenAppearance() const {
++  // Perch: on macOS Liquid Glass the autocomplete dropdown floats cleanly below
++  // the address bar rather than wrapping over it, so keep the focused address
++  // bar steady without jumping or hiding its focus appearance.
++  if (RoundedOmniboxResultsFrame::UsePerchGlassPopup() &&
++      GetOmniboxController()->popup_state_manager()->popup_state() !=
++          OmniboxPopupState::kAim) {
++    return false;
++  }
+   // The full popup covers the location bar, so the native look underneath
+   // isn't visible while it's on screen, and any frame where it isn't on screen
+   // shows a normal focused omnibox instead of a hollow one. The AIM popup
+@@ -1474,9 +1484,38 @@ void LocationBarView::RefreshBackground() {
    SkColor normal = color_provider->GetColor(kColorLocationBarBackground);
    SkColor hovered =
        color_provider->GetColor(kColorLocationBarBackgroundHovered);
-+  if (!high_contrast && browser_) {
++  const bool is_dark = color_utils::IsDark(normal);
++  bool perch_glass = false;
++  if (!high_contrast && browser_ &&
++      SkColorGetA(color_provider->GetColor(ui::kColorMenuBackground)) !=
++          SK_AlphaOPAQUE) {
 +    if (auto* const glass = GlassFrameService::GetInstance();
 +        glass && glass->IsBrowserWindowEligible(browser_)) {
 +      // Perch: blend the resting address bar directly into the frosted glass
-+      // toolbar (Aside parity) and lift gently on hover.
-+      const bool is_dark = color_utils::IsDark(normal);
++      // toolbar and lift into a sheer frosted glass pill on hover/focus rather
++      // than snapping to an opaque dark gray/black box.
++      perch_glass = true;
 +      normal = SK_ColorTRANSPARENT;
 +      hovered =
 +          SkColorSetA(is_dark ? SK_ColorWHITE : SK_ColorBLACK,
@@ -1500,20 +1602,52 @@ index 179f197a18..6218e7d68e 100644
 +  }
  
    background_color_ = gfx::Tween::ColorValueBetween(opacity, normal, hovered);
-   if (is_caret_visible) {
-@@ -1515,12 +1528,17 @@ void LocationBarView::RefreshBackground() {
+-  if (is_caret_visible) {
++  if (perch_glass) {
++    if (is_caret_visible) {
++      background_color_ =
++          SkColorSetA(SK_ColorWHITE, is_dark ? 0x18 : 0x68);
++    } else if (input_in_progress) {
++      const SkColor typed_normal =
++          SkColorSetA(SK_ColorWHITE, is_dark ? 0x12 : 0x4E);
++      const SkColor typed_hover =
++          SkColorSetA(SK_ColorWHITE, is_dark ? 0x1A : 0x68);
++      background_color_ =
++          gfx::Tween::ColorValueBetween(opacity, typed_normal, typed_hover);
++    }
++  } else if (is_caret_visible) {
+     // Match the background color to the popup if the Omnibox is visibly
+     // focused.
+     background_color_ =
+@@ -1498,6 +1537,9 @@ void LocationBarView::RefreshBackground() {
+         is_caret_visible
+             ? color_provider->GetColor(kColorOmniboxResultsBackground)
+             : color_provider->GetColor(kColorLocationBarBorder);
++  } else if (perch_glass && (is_caret_visible || input_in_progress)) {
++    border_color = is_dark ? SkColorSetA(SK_ColorWHITE, 0x28)
++                           : SkColorSetA(SK_ColorBLACK, 0x1A);
+   } else if (!is_caret_visible && input_in_progress) {
+     // Under CR23 guidelines, if the (regular contrast) Omnibox is unfocused,
+     // but still contains in-progress user input, a unique border color will be
+@@ -1515,12 +1557,23 @@ void LocationBarView::RefreshBackground() {
    }
  
    // Keep the views::Textfield in sync. It needs an opaque background to
 -  // correctly enable subpixel AA.
 -  omnibox_view_->SetBackgroundColor(background_color_);
 +  // correctly enable subpixel AA, but when the bar's background is translucent
-+  // (glass rest/hover), painting it a second time inside the textfield creates
-+  // a nested pill over the text region.
++  // (glass rest/hover/focus), painting it a second time inside the textfield
++  // creates a nested pill over the text region.
 +  const SkColor child_bg = SkColorGetA(background_color_) == SK_AlphaOPAQUE
 +                               ? background_color_
 +                               : SK_ColorTRANSPARENT;
 +  omnibox_view_->SetBackgroundColor(child_bg);
++  if (ime_inline_autocomplete_view_) {
++    ime_inline_autocomplete_view_->SetBackground(
++        child_bg == SK_ColorTRANSPARENT
++            ? nullptr
++            : views::CreateSolidBackground(child_bg));
++  }
  
    // The divider between indicators and request chips should have the same color
    // as the omnibox.
@@ -1522,6 +1656,298 @@ index 179f197a18..6218e7d68e 100644
  
    SchedulePaint();
  }
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter.cc
+index 753589cec4..740b3f9d07 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter.cc
+@@ -13,6 +13,7 @@
+ #include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_content.h"
++#include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
+ #include "components/omnibox/common/omnibox_features.h"
+ 
+ OmniboxPopupPresenter::OmniboxPopupPresenter(
+@@ -46,7 +47,7 @@ std::unique_ptr<OmniboxPopupWebUIBaseContent>
+ OmniboxPopupPresenter::CreateWebUIContent() {
+   return std::make_unique<OmniboxPopupWebUIContent>(
+       this, location_bar(), controller(),
+-      /*include_location_bar_cutout=*/true,
++      /*include_location_bar_cutout=*/ShouldShowLocationBarCutout(),
+       /*wants_focus=*/false, /*set_content_url=*/true);
+ }
+ 
+@@ -87,7 +88,7 @@ void OmniboxPopupPresenter::WidgetDestroyed() {
+ }
+ 
+ bool OmniboxPopupPresenter::ShouldShowLocationBarCutout() const {
+-  return true;
++  return !RoundedOmniboxResultsFrame::UsePerchGlassPopup();
+ }
+ 
+ bool OmniboxPopupPresenter::ShouldReceiveFocus() const {
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
+index cd2395036d..e2a38afea8 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.cc
+@@ -39,6 +39,7 @@
+ 
+ #if BUILDFLAG(IS_MAC)
+ #include "chrome/browser/ui/views/omnibox/omnibox_popup_native_widget_mac.h"
++#include "ui/views/controls/menu/menu_host_glass_mac.h"
+ #endif
+ 
+ namespace omnibox {
+@@ -388,6 +389,21 @@ void OmniboxPopupPresenterBase::SynchronizePopupBounds() {
+     // so width is specified exactly; then only height adjusts dynamically.
+     gfx::Rect widget_bounds = location_bar_->BoundsInScreen();
+ 
++    if (RoundedOmniboxResultsFrame::UsePerchGlassPopup() &&
++        !ShouldShowLocationBarCutout() && !delegate().is_full_webui_omnibox()) {
++      // Perch: float the Liquid Glass dropdown cleanly below the address bar,
++      // aligned flush horizontally with native macOS shadow (no Views shadow
++      // margin).
++      widget_bounds.set_y(widget_bounds.bottom() +
++                          RoundedOmniboxResultsFrame::kPerchGlassVerticalGap);
++      widget_bounds.set_width(
++          std::max(minimum_size_.width(), widget_bounds.width()));
++      widget_bounds.set_height(
++          std::max(minimum_size_.height(), std::max(1, content_height_)));
++      widget_->SetBounds(widget_bounds);
++      return;
++    }
++
+     widget_bounds.Inset(
+         -RoundedOmniboxResultsFrame::GetLocationBarAlignmentInsets());
+     if (ShouldShowLocationBarCutout()) {
+@@ -580,6 +596,12 @@ void OmniboxPopupPresenterBase::EnsureWidgetCreated() {
+       &OmniboxPopupPresenterBase::OnWidgetClosed, base::Unretained(this)));
+ 
+   widget_->Init(std::move(params));
++#if BUILDFLAG(IS_MAC)
++  if (RoundedOmniboxResultsFrame::UsePerchGlassPopup()) {
++    views::ApplyPerchMenuGlass(
++        widget_.get(), RoundedOmniboxResultsFrame::kPerchGlassCornerRadius);
++  }
++#endif
+   widget_->SetNativeWindowProperty(
+       views::kWidgetIdentifierKey,
+       const_cast<void*>(omnibox::kOmniboxWebUIPopupWidgetId));
+diff --git a/chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.cc b/chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.cc
+index 761c36885b..f5e2f4fb7a 100644
+--- a/chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.cc
++++ b/chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.cc
+@@ -54,6 +54,7 @@
+ #include "ui/views/accessibility/view_accessibility.h"
+ #include "ui/views/controls/menu/menu_item_view.h"
+ #include "ui/views/controls/menu/menu_runner.h"
++#include "ui/views/controls/webview/web_contents_set_background_color.h"
+ #include "ui/views/focus/focus_manager.h"
+ #include "ui/views/focus/focus_search.h"
+ #include "ui/views/layout/layout_provider.h"
+@@ -149,6 +150,10 @@ void OmniboxPopupWebUIBaseContent::AddedToWidget() {
+ 
+ gfx::RoundedCornersF OmniboxPopupWebUIBaseContent::GetRoundedCornerRadii()
+     const {
++  if (RoundedOmniboxResultsFrame::UsePerchGlassPopup()) {
++    const float r = RoundedOmniboxResultsFrame::kPerchGlassCornerRadius;
++    return gfx::RoundedCornersF(r, r, r, r);
++  }
+   const float corner_radius =
+       views::LayoutProvider::Get()->GetCornerRadiusMetric(
+           ChromeShapeContextTokens::kOmniboxExpandedRadius);
+@@ -169,12 +174,18 @@ void OmniboxPopupWebUIBaseContent::OnLocationBarBoundsChanged() {
+   is_window_resizing_ = (location_bar_width != last_location_bar_width_);
+   last_location_bar_width_ = location_bar_width;
+ 
++  const bool perch_floating_glass =
++      RoundedOmniboxResultsFrame::UsePerchGlassPopup() &&
++      !is_full_webui_omnibox();
+   int width =
+       location_bar_width +
+-      (is_full_webui_omnibox()
+-           ? FullWebUIOmniboxFrame::GetLocationBarAlignmentInsets().width()
+-           : RoundedOmniboxResultsFrame::GetLocationBarAlignmentInsets()
+-                 .width());
++      (perch_floating_glass
++           ? 0
++           : (is_full_webui_omnibox()
++                  ? FullWebUIOmniboxFrame::GetLocationBarAlignmentInsets()
++                        .width()
++                  : RoundedOmniboxResultsFrame::GetLocationBarAlignmentInsets()
++                        .width()));
+ 
+   if (popup_presenter_) {
+     width = std::max(width, popup_presenter_->get_minimum_size().width());
+@@ -187,6 +198,9 @@ void OmniboxPopupWebUIBaseContent::OnLocationBarBoundsChanged() {
+     }
+   }
+ 
++  // Guard against pre-layout 0 width (Blink auto-size DCHECKs !min_size.IsEmpty()).
++  width = std::max(1, width);
++
+   // Update the auto-resize limits for WebUI so that the WebUI updates
+   // immediately. If deferred, WebUI content relying on '100%' would render
+   // using the outdated width. This causes the WebUI to be smaller or bigger
+@@ -260,6 +274,18 @@ void OmniboxPopupWebUIBaseContent::ShowUI() {
+         base::StrCat({GetMetricPrefix(), ".CrashRecovery"}), false);
+   }
+   SetWebContents(contents_wrapper_->web_contents());
++#if BUILDFLAG(IS_MAC)
++  if (RoundedOmniboxResultsFrame::UsePerchGlassPopup()) {
++    if (content::WebContents* wc = contents_wrapper_->web_contents()) {
++      views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(
++          wc, SK_ColorTRANSPARENT);
++      wc->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
++      if (auto* rwhv = wc->GetRenderWidgetHostView()) {
++        rwhv->SetBackgroundColor(SK_ColorTRANSPARENT);
++      }
++    }
++  }
++#endif
+ 
+   // Pre-initialize the presenter's content height and preferred size from
+   // RenderWidgetHostView when Full WebUI is enabled.
+@@ -473,6 +499,18 @@ void OmniboxPopupWebUIBaseContent::LoadContent() {
+       EscClosesUI());
+   contents_wrapper_->SetHost(weak_factory_.GetWeakPtr());
+   SetWebContents(contents_wrapper_->web_contents());
++#if BUILDFLAG(IS_MAC)
++  if (RoundedOmniboxResultsFrame::UsePerchGlassPopup()) {
++    if (content::WebContents* wc = contents_wrapper_->web_contents()) {
++      views::WebContentsSetBackgroundColor::CreateForWebContentsWithColor(
++          wc, SK_ColorTRANSPARENT);
++      wc->SetPageBaseBackgroundColor(SK_ColorTRANSPARENT);
++      if (auto* rwhv = wc->GetRenderWidgetHostView()) {
++        rwhv->SetBackgroundColor(SK_ColorTRANSPARENT);
++      }
++    }
++  }
++#endif
+   if (popup_presenter_->ShouldEvictOnHide()) {
+     if (auto* rwhv =
+             contents_wrapper_->web_contents()->GetRenderWidgetHostView()) {
+diff --git a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+index 199b252f46..bef769a936 100644
+--- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
++++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.cc
+@@ -24,8 +24,11 @@
+ #include "ui/base/metadata/metadata_header_macros.h"
+ #include "ui/base/metadata/metadata_impl_macros.h"
+ #include "ui/base/pointer/touch_ui_controller.h"
++#include "ui/base/ui_base_features.h"
++#include "ui/color/color_id.h"
+ #include "ui/compositor/layer.h"
+ #include "ui/gfx/geometry/rounded_corners_f.h"
++#include "ui/native_theme/native_theme.h"
+ #include "ui/views/bubble/bubble_border.h"
+ #include "ui/views/layout/layout_provider.h"
+ #include "ui/views/metadata/view_factory.h"
+@@ -235,8 +238,12 @@ RoundedOmniboxResultsFrame::RoundedOmniboxResultsFrame(
+     LocationBar* location_bar,
+     bool forward_mouse_events)
+     : contents_(contents), forward_mouse_events_(forward_mouse_events) {
+-  const int corner_radius = views::LayoutProvider::Get()->GetCornerRadiusMetric(
+-      ChromeShapeContextTokens::kOmniboxExpandedRadius);
++  const bool perch_glass = UsePerchGlassPopup();
++  const int corner_radius =
++      perch_glass
++          ? kPerchGlassCornerRadius
++          : views::LayoutProvider::Get()->GetCornerRadiusMetric(
++                ChromeShapeContextTokens::kOmniboxExpandedRadius);
+   auto* webui_content = GetOmniboxPopupWebUIBaseContent();
+   // When the page paints the popup's shadow, this frame must not paint a
+   // background, rounded corners or a shadow: the renderer draws all of them,
+@@ -244,11 +251,15 @@ RoundedOmniboxResultsFrame::RoundedOmniboxResultsFrame(
+   draw_shadow_in_webui_ =
+       webui_content && webui_content->ShouldDrawShadowInWebUI();
+   const bool masks_to_bounds =
+-      webui_content && webui_content->ShouldSizeWebViewToPreferredHeight();
++      perch_glass ||
++      (webui_content && webui_content->ShouldSizeWebViewToPreferredHeight());
+   // Skipped entirely when the WebUI paints the background itself.
+   std::unique_ptr<views::Background> background;
+   if (!draw_shadow_in_webui_) {
+-    background = views::CreateSolidBackground(kColorOmniboxResultsBackground);
++    const ui::ColorId bg_id =
++        perch_glass ? static_cast<ui::ColorId>(ui::kColorMenuBackground)
++                    : static_cast<ui::ColorId>(kColorOmniboxResultsBackground);
++    background = views::CreateSolidBackground(bg_id);
+   }
+   // Host the contents in its own View to simplify layout and customization.
+   auto contents_host_builder =
+@@ -280,7 +291,7 @@ RoundedOmniboxResultsFrame::RoundedOmniboxResultsFrame(
+   auto contents_host = std::move(contents_host_builder).Build();
+   contents_host->AddChildViewRaw(contents_.get());
+ 
+-  if (!draw_shadow_in_webui_) {
++  if (!draw_shadow_in_webui_ && !perch_glass) {
+     SetElevation(kDefaultElevation);
+   }
+ 
+@@ -289,6 +300,19 @@ RoundedOmniboxResultsFrame::RoundedOmniboxResultsFrame(
+ 
+ RoundedOmniboxResultsFrame::~RoundedOmniboxResultsFrame() = default;
+ 
++// static
++bool RoundedOmniboxResultsFrame::UsePerchGlassPopup() {
++#if BUILDFLAG(IS_MAC)
++  if (!features::IsGlassFrameEnabled()) {
++    return false;
++  }
++  return ui::NativeTheme::GetInstanceForNativeUi()->preferred_contrast() !=
++         ui::NativeTheme::PreferredContrast::kMore;
++#else
++  return false;
++#endif
++}
++
+ // static
+ void RoundedOmniboxResultsFrame::OnBeforeWidgetInit(
+     views::Widget::InitParams* params,
+@@ -305,6 +329,14 @@ void RoundedOmniboxResultsFrame::OnBeforeWidgetInit(
+ #endif
+   params->name = "RoundedOmniboxResultsFrameWindow";
+ 
++  if (UsePerchGlassPopup()) {
++    // Perch: use macOS native drop shadow and rounded corners around
++    // NSGlassEffectView instead of a Views BubbleBorder shadow margin.
++    params->shadow_type = views::Widget::InitParams::ShadowType::kDrop;
++    params->rounded_corners = gfx::RoundedCornersF(kPerchGlassCornerRadius);
++    return;
++  }
++
+   // Since we are drawing the shadow in Views via the BubbleBorder, we never
+   // want our widget to have its own window-manager drawn shadow.
+   params->shadow_type = views::Widget::InitParams::ShadowType::kNone;
+@@ -363,6 +395,10 @@ void RoundedOmniboxResultsFrame::SetCutoutVisibility(bool visible) {
+ }
+ 
+ void RoundedOmniboxResultsFrame::SetElevation(int elevation) {
++  if (UsePerchGlassPopup()) {
++    SetBorder(nullptr);
++    return;
++  }
+   const int corner_radius = views::LayoutProvider::Get()->GetCornerRadiusMetric(
+       ChromeShapeContextTokens::kOmniboxExpandedRadius);
+   auto border = std::make_unique<views::BubbleBorder>(
+diff --git a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
+index 5e581378f2..54ad857ea9 100644
+--- a/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
++++ b/chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h
+@@ -56,6 +56,12 @@ class RoundedOmniboxResultsFrame : public views::View {
+ 
+   static constexpr int kDefaultElevation = 16;
+ 
++  // Perch: macOS Liquid Glass floating autocomplete dropdown corner radius and
++  // helper predicate.
++  static constexpr int kPerchGlassCornerRadius = 12;
++  static constexpr int kPerchGlassVerticalGap = 6;
++  static bool UsePerchGlassPopup();
++
+   // Updates whether mouse events should be forwarded to the underlying
+   // location bar.
+   void set_forward_mouse_events(bool forward) {
 diff --git a/chrome/browser/ui/views/side_panel/side_panel.cc b/chrome/browser/ui/views/side_panel/side_panel.cc
 index 98f4c8b879..54f994c268 100644
 --- a/chrome/browser/ui/views/side_panel/side_panel.cc
@@ -1750,3 +2176,21 @@ index b9f1a31538..ac6346b2f2 100644
    }
    ToolbarButton::OnPaintBackground(canvas);
  }
+diff --git a/ui/webui/resources/cr_components/searchbox/searchbox_match.css b/ui/webui/resources/cr_components/searchbox/searchbox_match.css
+index dd991e078e..604ceda84a 100644
+--- a/ui/webui/resources/cr_components/searchbox/searchbox_match.css
++++ b/ui/webui/resources/cr_components/searchbox/searchbox_match.css
+@@ -72,10 +72,10 @@
+ }
+ 
+ :host(:not([is-lens-searchbox_])) .container:not(.actions) {
+-  /* Perch: rows are inset with an even 8px radius (DESIGN.md), not half
+-     pills against a focus bar. */
++  /* Perch: rows are inset with an even 8px radius inside the 12px Liquid Glass
++     dropdown, not half pills against a focus bar. */
+   margin-inline: 8px;
+-  border-radius: 4px;
++  border-radius: 8px;
+ }
+ 
+ :host-context([has-secondary-side]):host-context([can-show-secondary-side]) .container:not(.actions) {

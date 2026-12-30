@@ -254,11 +254,15 @@ void AddPerchMixer(ui::ColorProvider* provider,
   }
 
   // The address bar's suggestions: an elevated surface, rows that step up on
-  // hover and selection, ink and mute text, and URLs in mute.
+  // hover and selection, ink and mute text, and URLs in mute. Keep the base,
+  // hovered, and selected color IDs opaque for Chromium's contrast DCHECKs;
+  // translucent glass overlays come from HoverOverlay and MenuItemHighlighted.
   const SkColor row_hover = Over(t->hair, t->raised);
   const SkColor row_selected = Over(t->hair, t->raised);
   m[kColorOmniboxResultsBackground] = {t->raised};
   m[kColorOmniboxResultsBackgroundHovered] = {row_hover};
+  m[kColorOmniboxResultsBackgroundHoverOverlay] = {
+      high_contrast ? row_hover : SkColorSetA(t->ink, t->dark ? 0x13 : 0x0C)};
   m[kColorOmniboxResultsBackgroundSelected] = {row_selected};
   m[kColorOmniboxResultsFocusIndicator] = {accent};
   for (ui::ColorId id : std::initializer_list<ui::ColorId>{
@@ -360,14 +364,15 @@ void AddPerchMixer(ui::ColorProvider* provider,
     m[id] = {t->card};
   }
   m[ui::kColorBubbleBorder] = {strong_on_card};
-  // Menus and bubbles are frosted glass: the macOS menu material under a Perch
-  // tint, with ink-tinted rows, separators and a hairline edge. The tint is
-  // strong enough (about 55%) that text stays readable over a bright page, as
-  // in the downloads bubble over a photo.
-  m[ui::kColorMenuBackground] = {SkColorSetA(t->raised, 0x8C)};
+  // Menus, bubbles, and the omnibox dropdown are frosted glass: macOS Liquid
+  // Glass under a translucent Perch tint (opaque in Contrast mode).
+  m[ui::kColorMenuBackground] = {
+      high_contrast ? t->raised : SkColorSetA(t->raised, t->dark ? 0x7A : 0x80)};
   m[ui::kColorMenuItemBackgroundHighlighted] = {SkColorSetA(t->ink, 0x1A)};
   m[ui::kColorMenuSeparator] = {SkColorSetA(t->ink, 0x14)};
-  m[ui::kColorMenuBorder] = {SkColorSetA(t->ink, 0x1F)};
+  m[ui::kColorMenuBorder] = {
+      high_contrast ? strong_on_card
+                    : SkColorSetA(t->ink, t->dark ? 0x22 : 0x1A)};
 
   // The surface audit (2026-11-08): buttons, switches, checkboxes, badges,
   // errors, toasts, promos, tab details, popup chips, the sidebar and split
@@ -435,7 +440,9 @@ void AddPerchMixer(ui::ColorProvider* provider,
   m[kColorNewTabButtonInkDropFrameInactive] = {t->hair_strong};
   m[kColorTabGroupTabStripFrameActiveBlue] = {tint};
   m[kColorTabGroupTabStripFrameInactiveBlue] = {tint};
-  m[kColorOmniboxResultsButtonBorder] = {strong_on_card};
+  m[kColorOmniboxResultsButtonBorder] = {
+      high_contrast ? strong_on_card
+                    : SkColorSetA(t->ink, t->dark ? 0x22 : 0x18)};
   m[kColorOmniboxAnswerIconGM3Background] = {Over(t->hair_strong, t->raised)};
   m[kColorOmniboxAnswerIconGM3Foreground] = {t->ink};
   // The panel's edge reads like the toolbar's rule over the page beside it.

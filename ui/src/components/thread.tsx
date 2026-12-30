@@ -1,11 +1,9 @@
-/** The conversation: messages, the run in progress, and the approval card as the only status while it is up. */
+/** The conversation: messages and the run in progress. An approval shows in its dock below (dock.tsx). */
 
 import { Fragment, type VNode } from "preact";
 import { useCallback, useEffect, useLayoutEffect, useRef } from "preact/hooks";
 import type { ArtifactMeta, ChatMessage } from "../api/types";
 import type { ChatView } from "../state/chat";
-import { ApprovalCard } from "./approval";
-import { PerchMark } from "./icon";
 import type { Client } from "../api/client";
 import { FileCard } from "./files";
 import { LiveRun, Message, dayLabel, liveOrder, newDay, reducedMotion } from "./message";
@@ -33,18 +31,19 @@ export function shownAlready(live: string, answer: string): number {
 type ThreadProps = {
   client: Client;
   view: ChatView;
-  onDecide: (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true) => Promise<void> | void;
   onOpenArtifact: (meta: ArtifactMeta) => void;
   onBranch?: (message: ChatMessage) => void;
   selectedArtifact?: string | null;
   /** Called with the scroll position, for side chats that come back where they were. */
   onScroll?: (top: number) => void;
   error?: string | null;
-  /** Shown when the chat has no messages; "" shows nothing, as while the chat is still loading. */
-  empty: VNode | string;
+  /** Shown when the chat has no messages; null shows nothing, as while the chat is still loading. */
+  empty: VNode | null;
+  /** Shows the tab the task works in (LiveRun). */
+  onWatch?: () => void;
 };
 
-export function Thread({ client, view, onDecide, onOpenArtifact, onBranch, selectedArtifact, onScroll, error, empty }: ThreadProps) {
+export function Thread({ client, view, onOpenArtifact, onBranch, selectedArtifact, onScroll, error, empty, onWatch }: ThreadProps) {
   const box = useRef<HTMLDivElement>(null);
   const pad = useRef<HTMLDivElement>(null);
   const pinned = useRef(true);
@@ -160,7 +159,7 @@ export function Thread({ client, view, onDecide, onOpenArtifact, onBranch, selec
       class="thread"
       ref={box}
       aria-live="polite"
-      // A reply typing in is read once it is done, not a few letters at a time; an approval card is read at once.
+      // A reply typing in is read once it is done, not a few letters at a time; an approval is read at once.
       aria-busy={Boolean(run && !run.approval)}
       onWheel={() => void (moved.current = true)}
       onTouchMove={() => void (moved.current = true)}
@@ -171,20 +170,14 @@ export function Thread({ client, view, onDecide, onOpenArtifact, onBranch, selec
         onScroll?.(Math.round(el.scrollTop));
       }}
     >
-      {messages.length === 0 && !run && empty ? (
-        <div class="empty">
-          <PerchMark size={32} bare />
-          {typeof empty === "string" ? <p>{empty}</p> : empty}
-        </div>
-      ) : null}
+      {messages.length === 0 && !run && empty}
       {messages.map((m, i) => (
         <Fragment key={m.id}>
           {newDay(m.time, messages[i - 1]?.time) && dayLabel(m.time) && <p class="day">{dayLabel(m.time)}</p>}
           <Message message={m} artifact={artifact} onBranch={onBranch} typeFrom={fresh.current?.id === m.id ? fresh.current.from : undefined} />
         </Fragment>
       ))}
-      {run && <LiveRun key={run.runId} text={run.text} steps={run.steps} marks={run.marks} waiting={Boolean(run.approval)} since={run.startedAt} />}
-      {run?.approval && <ApprovalCard key={run.approval.id} card={run.approval} onDecide={(ok, login, always) => onDecide(run.approval!.id, ok, login, always)} />}
+      {run && <LiveRun key={run.runId} text={run.text} steps={run.steps} marks={run.marks} waiting={Boolean(run.approval)} since={run.startedAt} page={messages.findLast((m) => m.role === "user")?.context} onWatch={onWatch} />}
       {error && (
         <div class="note error" role="alert">
           {error}

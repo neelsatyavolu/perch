@@ -41,6 +41,25 @@ async function waitFor<T>(check: () => T | undefined, ms = 2000): Promise<T> {
   }
 }
 
+test("a page opened mid-task learns where each step came in the text", async () => {
+  let go!: () => void;
+  const wait = new Promise<void>((r) => (go = r));
+  const runs = manager(async function* (): AsyncIterable<StepEvent> {
+    yield { type: "text", delta: "First." };
+    yield { type: "step", label: "Open one" };
+    yield { type: "text", delta: " Then." };
+    yield { type: "step", label: "Open two" };
+    await wait;
+    yield { type: "final", text: "Done." };
+  });
+  const chat = await chats.create({});
+  await runs.send(chat.id, "Go");
+  const run = await waitFor(() => (runs.snapshot(chat.id)?.steps.length === 2 ? runs.snapshot(chat.id)! : undefined));
+  expect(run.marks!.map((at, i) => run.text.slice(run.marks![i - 1] ?? 0, at))).toEqual(["First.", " Then."]);
+  go();
+  await runs.idle();
+});
+
 test("text streams, steps collect and the reply is saved", async () => {
   let seen: RunnerInput | undefined;
   const runs = manager(async function* (input): AsyncIterable<StepEvent> {
@@ -86,6 +105,41 @@ test("an approval waits for the user and the card names the action", async () =>
   expect(answer).toBe(true);
   expect(of("run.approval.resolved")[0]).toMatchObject({ approvalId: ask.card.id, approved: true });
   expect(chats.get(chat.id)!.messages.at(-1)!.text).toBe("Sent.");
+});
+
+test("a page the user took out isn't named to the agent, even in a chat that shares all open tabs", async () => {
+  const tasks: string[] = [];
+  const runs = new RunManager({
+    chats, artifacts, emit: (e) => events.push(e), artifactUrl: () => "",
+    tabs: () => [{ id: "t1", windowId: "w1", title: "Payslip", url: "https://pay.example/slip" }],
+    runner: async function* (input) { tasks.push(input.task); yield { type: "final", text: "4" }; },
+  } as ConstructorParameters<typeof RunManager>[0]);
+  const chat = await chats.create({ settings: { scope: "all" } });
+  await runs.send(chat.id, "What is 2 + 2?");
+  await runs.idle();
+  await runs.send(chat.id, "And 3 + 3?", undefined, { noPage: true });
+  await runs.idle();
+  expect(tasks[0]).toContain("pay.example");
+  expect(tasks[1]).not.toContain("pay.example");
+});
+
+test("text changed on the card goes back to the step that asked, and time at the card is not counted as work", async () => {
+  const { takeEdit } = await import("../src/agent/edited-text");
+  const typeReq: ApprovalRequest = { call: { id: "c", name: "type", args: { ref: "e2", text: "3 works", submit: true } }, target: { role: "textbox", name: "Message" }, kind: "risky", site: "mail.example", summary: "" };
+  let typed: string | undefined;
+  const runs = manager(async function* (input) {
+    if (await input.approve(typeReq)) typed = takeEdit(typeReq);
+    yield { type: "final", text: "Sent." };
+  });
+  const chat = await chats.create({});
+  await runs.send(chat.id, "Reply to Maya");
+  const { card } = await waitFor(() => of("run.approval")[0]);
+  expect(card).toMatchObject({ body: "3 works", editable: true });
+  await Bun.sleep(1100);
+  runs.decide(card.id, true, undefined, false, "4 works");
+  await runs.idle();
+  expect(typed).toBe("4 works");
+  expect(chats.get(chat.id)!.messages.at(-1)!.seconds).toBe(0);
 });
 
 test("cancel stops the run, declines a waiting approval and marks the reply stopped", async () => {

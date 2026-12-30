@@ -160,6 +160,13 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     artifactScheme: browser.features.has("perch-artifact"),
     // A tab an agent works in shows its chat: Perch's own agents' tabs, and outside agents' (CLI, MCP).
     agentChatFor: (targetId) => app.chats.list().find((c) => link.targets(c.id).includes(targetId))?.id,
+    watch: async (chatId) => {
+      // The newest tab an agent of this chat owns; the chat's own tab is the user's and is already theirs to see.
+      const agent = link.targets(chatId).toReversed().map((id) => daemon.manager.owner(id)).find((s) => s !== undefined);
+      if (!agent) return false;
+      await daemon.manager.focus(agent);
+      return true;
+    },
   });
   services.attach(app);
   // A chat on a model Perch calls itself works in the chat's daemon session, like a CLI agent.

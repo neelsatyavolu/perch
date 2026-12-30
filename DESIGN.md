@@ -23,7 +23,7 @@ Perch follows `~/DESIGN.md` (Ledger) and the unslop rules (unslop by Damir Sokol
 | Dark and light | Ten themes and six accents (below), including Sakura mode | People live in a browser; it should feel like theirs |
 | One accent use list | Accent marks: the perch dot, focus rings, text selection, the search engine chip, links in chat, the active artifact | Same restraint, named for browser surfaces |
 
-Everything else carries over: Newsreader / Geist / Geist Mono, weights 400 and 500, the 4px grid, radii (controls, rows and chips 8, panels, menus, dialogs and cards 12, the composer and the new tab address box 16, pills full; owner's Aside-parity layout, 2026-11-11). The native chrome (toolbar buttons, menu rows, menus) stays tighter: 4 for buttons and rows, 6 for menus and bubbles, three text roles plus `stone`, hairlines for depth, the single easing curve, no gradients, glows, glass (menus aside) or emoji.
+Everything else carries over: Newsreader / Geist / Geist Mono, weights 400 and 500, the 4px grid, radii (controls, rows and chips 8, panels, menus, dialogs and cards 12, the new tab address box 16, the composer and the approval that takes its place 20, pills full; owner's Aside-parity layout, 2026-11-11). The native chrome (toolbar buttons, menu rows, menus) stays tighter: 4 for buttons and rows, 6 for menus and bubbles, three text roles plus `stone`, hairlines for depth, the single easing curve, no gradients, glows, glass (menus aside) or emoji.
 
 ## Themes
 
@@ -76,8 +76,8 @@ State colours: ok `#4FBF85`, warn `#D9A23A`, danger `#EE5A4B` on dark themes, `#
 - **Tabs**: flexible width, 72 to 220px, shrinking as tabs are added; a 16px close button shows on hover, focus and the active tab; a 1×16px hairline separates inactive tabs. A browser menu button (28×28) ends the toolbar. Agent tabs sit in a tab group labelled "Agent" (20px chip, 8px radius, accent tint).
 - **Switches**: on uses the primary button's colours (`btn-bg` track, `btn-fg` knob; white knob on Paper), so a page of switches doesn't fill with the accent.
 - **Sleeping tabs** (memory saver): title in mute colour with a 12px moon icon. Never lowered opacity: a sleeping tab must stay readable (AA) and clickable.
-- **The perch dot**: 6px accent circle. On a tab the agent is using and in the sidebar header while a task runs, breathing (opacity 1 to 0.35, 2.4s). While a task waits for approval it is still: one static dot on the profile button, and nothing breathes. It appears nowhere else; cards and hints say the state in words.
-- **Approval card**: card surface, hairline-strong border, 12px radius. It shows exactly what will be sent; the confirm button names the action ("Send message", "Pay $42.18").
+- **The perch dot**: 6px accent circle. On a tab the agent is using and in the sidebar header while a task runs, breathing (opacity 1 to 0.35, 2.4s). While a task waits for approval it is still: one static dot on the profile button, and nothing breathes. In a chat it also marks the current step (8px), or the working row when no site is known. It appears nowhere else; cards and hints say the state in words.
+- **Approval card**: takes the composer's place at the foot of the chat, on the composer's surface, 20px radius, 16px padding. In order: what and where, who it goes to, exactly what will be sent (editable when it is text being typed), then the answers side by side, 36px high. The confirm button names the action ("Send message", "Pay $42.18") and the other one answers it ("Don't send"). Long text scrolls inside, so the answers are always in view. "Don't ask again" is a checkbox that goes with the answer. Focus never lands on the confirm button by itself, and someone already typing keeps the composer beside the card.
 
 ## New tab page
 
@@ -88,9 +88,12 @@ State colours: ok `#4FBF85`, warn `#D9A23A`, danger `#EE5A4B` on dark themes, `#
 
 ## Chat
 
-- Replies have copy, branch and a timestamp on hover. The composer's mode, tab scope and model are real controls (24px, elevated fill, 8px radius), not captions.
-- While an approval card is up it is the only status in the thread: no separate "working" row. The card uses the elevated surface with a hairline, no shadow.
-- Full-page chat: chat list 200px (collapses below 1100px), conversation at least 480px, artifact pane 360px and resizable.
+- **A new chat** starts with two or three tasks that fit the open page, each a row that sends itself, then the latest chats.
+- **The user's message** is a soft ink tint, 18px radius with a 6px corner by the edge, no outline. Replies have no box. Replies have copy, branch and a timestamp on hover.
+- **Work** is a list of steps in plain words: a green check for done, the perch dot for current. Under it one row says the site and the time so far, with Watch when the work is on another site. A finished reply folds its steps into one line with how long they took ("7 steps in 26 seconds"); a stopped or failed one has no check.
+- **The composer** is one box: the page it uses (which can be taken out), the text, then attach, one settings button and one round button. The settings button names the mode and the model, and opens one sheet: when Perch asks, model, effort, Fast mode. A narrow panel folds Ask and Guard to the shield; Skip confirmation is always spelled out.
+- While an approval is up it is the only status in the thread: no separate "working" row.
+- Full-page chat: chat list 248px (collapses below 1100px) grouped Needs you, Pinned, Earlier, each row with its last message; conversation 640px wide and at least 480px, artifact pane 360px and resizable.
 
 ## Sakura mode
 

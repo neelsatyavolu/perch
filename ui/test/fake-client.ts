@@ -54,7 +54,7 @@ export function fakeClient(): FakeClient {
       return record("patchChat", [id, patch], next);
     },
     deleteChat: (id: string) => record("deleteChat", [id], { removed: id }),
-    send: (id: string, text: string, context?: TabInfo, extras?: { files?: string[]; mentions?: string[]; when?: "queue" | "steer" }) =>
+    send: (id: string, text: string, context?: TabInfo, extras?: { files?: string[]; mentions?: string[]; when?: "queue" | "steer"; noPage?: true }) =>
       record("send", extras ? [id, text, context, extras] : [id, text, context], { runId: "r1", message: { id: `m${++n}`, role: "user" as const, text, time: new Date().toISOString() } }),
     tabs: () => record("tabs", [], [...windows.values()].flatMap((w) => (w.tab ? [w.tab] : []))),
     cancel: (id: string) => record("cancel", [id], { stopped: true, unsent: [] as string[] }),
@@ -65,7 +65,8 @@ export function fakeClient(): FakeClient {
     artifact: (id: string) => record("artifact", [id], { meta: { id, chatId: "", title: "", kind: "markdown" as const, version: 1, versions: 1, updatedAt: "", url: "" }, content: "# doc" }),
     artifactFile: (id: string, version?: number) => record("artifactFile", [id, version], new Blob([new Uint8Array([0x89, 0x50])], { type: "image/png" })),
     saveArtifact: () => Promise.reject(new Error("not used")),
-    decide: (approvalId: string, approved: boolean) => record("decide", [approvalId, approved], { ok: true as const }),
+    decide: (approvalId: string, approved: boolean, _login?: unknown, _always?: true, text?: string) => record("decide", text === undefined ? [approvalId, approved] : [approvalId, approved, text], { ok: true as const }),
+    watch: (id: string) => record("watch", [id], { shown: true }),
     windowState: (windowId: string) => record("windowState", [windowId], windows.get(windowId) ?? { windowId, tab: null, chatId: null }),
     tabChat: (tabId: string) => record("tabChat", [tabId], payload([...chatsById.values()].find((c) => c.tab?.id === tabId))),
     openSideChat: (tabId: string, windowId: string, chatId?: string) => {

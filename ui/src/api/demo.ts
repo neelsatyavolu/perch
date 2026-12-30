@@ -165,6 +165,7 @@ export function createDemoClient(windowId: string): Client {
     renameArtifact: () => Promise.reject(new ApiError("This demo has no artifacts", 404)),
     deleteArtifact: () => Promise.reject(new ApiError("This demo has no artifacts", 404)),
     downloadArtifact: () => Promise.reject(new ApiError("This demo has no artifacts", 404)),
+    watch: () => ok({ shown: false }),
     decide: (approvalId, approved) => attempt(() => {
       const current = run;
       if (!current?.approval || current.approval.id !== approvalId) throw new ApiError("That approval is no longer waiting", 404);

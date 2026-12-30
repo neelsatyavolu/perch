@@ -160,7 +160,7 @@ for (const { theme, accent } of pairs) {
       bg: getComputedStyle(document.body).backgroundColor,
       accent: getComputedStyle(document.documentElement).getPropertyValue('--accent').trim(),
       confirm: document.querySelector('.approve .btn.primary').textContent,
-      chip: document.querySelector('.chip-t').textContent,
+      chip: document.querySelector('.page-n').textContent,
       dot: !!document.querySelector('.side-h .dot:not(.live)'),
       url: location.href,
     }))()`);

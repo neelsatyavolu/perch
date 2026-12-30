@@ -3,10 +3,11 @@
 import { Fragment, type VNode } from "preact";
 import { memo } from "./memo";
 import { useEffect, useRef, useState } from "preact/hooks";
-import type { ChatMessage } from "../api/types";
+import type { ChatMessage, TabInfo } from "../api/types";
 import { Icon } from "./icon";
 import { Markdown } from "./markdown";
 import { copyText } from "./copy-text";
+import { SiteIcon, webHost } from "./site";
 
 /** A step as saved; chats from before step details have plain labels. */
 type StepLike = string | { label: string; detail?: string; output?: string };
@@ -18,9 +19,11 @@ function StepRow({ step, current }: { step: StepItem; current?: boolean }) {
   const [open, setOpen] = useState(false);
   const more = Boolean(step.detail || step.output);
   const cls = current ? "step current" : "step";
-  if (!more) return <li class={cls}><span class="step-l"><span title={step.label}>{step.label}</span></span></li>;
+  const mark = <span class="step-m" aria-hidden="true">{current ? <span class="dot live" /> : <Icon name="check" size={14} />}</span>;
+  if (!more) return <li class={cls}>{mark}<span class="step-l"><span title={step.label}>{step.label}</span></span></li>;
   return (
     <li class={cls}>
+      {mark}
       <button type="button" class="step-l more" aria-expanded={open} onClick={() => setOpen(!open)}>
         <span title={step.label}>{step.label}</span>
         <Icon name="down" size={12} />
@@ -53,16 +56,24 @@ export function StepList({ steps, notes = [], live = false }: { steps: StepItem[
   );
 }
 
-/** A finished reply's steps, folded into "7 steps" until opened. */
-export function Steps({ steps: raw, open: initial = false }: { steps: StepLike[]; open?: boolean }) {
+/** A length of time in words: "26 seconds", "2 min 5 s". */
+export function duration(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  if (s < 60) return `${s} ${s === 1 ? "second" : "seconds"}`;
+  return s < 3600 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${Math.floor(s / 3600)} h ${Math.floor((s % 3600) / 60)} min`;
+}
+
+/** Steps folded into "7 steps in 26 seconds" until opened; `done` puts a check before them. */
+export function Steps({ steps: raw, open: initial = false, seconds, done = false }: { steps: StepLike[]; open?: boolean; seconds?: number; done?: boolean }) {
   const [open, setOpen] = useState(initial);
   if (!raw.length) return null;
   const steps = raw.map(asStep);
   return (
     <div class="steps-wrap">
       <button type="button" class="steps" aria-expanded={open} onClick={() => setOpen(!open)}>
+        {done && <span class="step-m"><Icon name="check" size={14} /></span>}
+        <span>{`${steps.length} ${steps.length === 1 ? "step" : "steps"}${seconds ? ` in ${duration(seconds)}` : ""}`}</span>
         <Icon name="right" size={14} />
-        <span>{`${steps.length} ${steps.length === 1 ? "step" : "steps"}`}</span>
       </button>
       {open && <StepList steps={steps} />}
     </div>
@@ -221,7 +232,7 @@ export const Message = memo(function Message({ message, artifact, onBranch, type
   }
   return (
     <div class="reply" data-id={message.id}>
-      <Steps steps={message.steps ?? []} />
+      <Steps steps={message.steps ?? []} seconds={message.seconds} done={!message.stopped && !message.error} />
       {typed && <Markdown text={typed} renderArtifact={noInline} />}
       {files.length > 0 && <div class="reply-files">{files.map((id) => <Fragment key={id}>{artifact(id)}</Fragment>)}</div>}
       {message.stopped && <div class="note">Stopped</div>}
@@ -246,9 +257,10 @@ export const Message = memo(function Message({ message, artifact, onBranch, type
 /** Steps shown while a run works; earlier ones fold behind "Show N earlier steps". */
 const LIVE_STEPS = 6;
 
-function elapsed(ms: number): string {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return s < 60 ? `${s}s` : `${Math.floor(s / 60)}m ${s % 60}s`;
+/** The site a task is on: the last address a step opened, else the page the message was sent from. */
+export function workSite(steps: readonly StepLike[], page?: TabInfo | null): string {
+  const opened = steps.map((s) => webHost(asStep(s).detail)).filter(Boolean).at(-1);
+  return opened ?? webHost(page?.url);
 }
 
 /** The text since the last step, typing out; a new one starts with each step. */
@@ -258,12 +270,24 @@ function LiveText({ text }: { text: string }) {
 }
 
 /**
- * The run in progress: how long it has worked, its steps as a list with the current one marked and
- * what the agent said before each step above it, then what it has said since the last step. Older
+ * The run in progress: its steps as a list, done ones checked and the current one marked, with what
+ * the agent said before each step above it, then what it has said since the last step, then where
+ * it is working and for how long. Older
  * steps fold away once the list gets long. While an approval waits, every step folds into one line
- * so the card is what the eye lands on.
+ * so the approval is what the eye lands on.
  */
-export function LiveRun({ text, steps: raw, marks, waiting, since }: { text: string; steps: StepLike[]; marks?: readonly number[]; waiting: boolean; since?: string }) {
+type LiveRunProps = {
+  text: string;
+  steps: StepLike[];
+  marks?: readonly number[];
+  waiting: boolean;
+  since?: string;
+  /** The page the message was sent from. */
+  page?: TabInfo | null;
+  /** Shows the tab the task works in; left out when that is the page the user is on. */
+  onWatch?: () => void;
+};
+export function LiveRun({ text, steps: raw, marks, waiting, since, page, onWatch }: LiveRunProps) {
   const start = useRef(since ? Date.parse(since) || Date.now() : Date.now());
   const [now, setNow] = useState(Date.now());
   const [all, setAll] = useState(false);
@@ -273,15 +297,10 @@ export function LiveRun({ text, steps: raw, marks, waiting, since }: { text: str
   }, []);
   const steps = raw.map(asStep);
   const { notes, tail } = liveOrder(text, steps.length, marks);
+  const site = workSite(steps, page);
   const hidden = all ? 0 : Math.max(0, steps.length - LIVE_STEPS);
   return (
     <div class="reply live">
-      {/* While an approval card is up it is the only status. The perch dot is in the header only. */}
-      {!waiting && (
-        <div class="work" role="status">
-          <span>Working for {elapsed(now - start.current)}</span>
-        </div>
-      )}
       {waiting ? (
         <Steps steps={steps} />
       ) : (
@@ -299,6 +318,21 @@ export function LiveRun({ text, steps: raw, marks, waiting, since }: { text: str
       )}
       {/* With a card waiting, what the agent said shows whole at once, never half typed above the decision. */}
       {waiting ? tail.trim() && <Markdown text={tail} /> : <LiveText key={steps.length} text={tail} />}
+      {/* While an approval waits it is the only status. */}
+      {!waiting && (
+        <div class="work">
+          {site ? <SiteIcon site={site} page={page} /> : <span class="dot live" />}
+          <span class="work-t">
+            <span class="work-s">{site ? `Working on ${site}` : "Working"}</span>
+            <span>{duration((now - start.current) / 1000)} so far</span>
+          </span>
+          {onWatch && (
+            <button type="button" class="btn small" title="Show the tab Perch is working in" onClick={onWatch}>
+              Watch
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

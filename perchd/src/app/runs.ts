@@ -16,7 +16,9 @@ import { describeApproval } from "./approval-card";
 import { parseArtifactBlocks, type ArtifactRecord, type ArtifactStore } from "./artifacts";
 import type { ChatStore } from "./chats";
 import type { AppEvent, ApprovalCard, ArtifactMeta, Chat, ChatMessage, ChatSettings, ChatStatus, ChatSummary, QueuedMessage, RunSnapshot, ScheduledMessage, Step, TabInfo } from "./protocol";
+import { plainPreview } from "./preview";
 import { buildTask } from "./transcript";
+import { rememberEdit } from "../agent/edited-text";
 import { rememberTypedLogin, type TypedLogin } from "../agent/typed-logins";
 import { clipMiddle, type Transcript } from "../agent/debug-transcript";
 import type { TranscriptWriter } from "./debug-transcripts";
@@ -69,7 +71,7 @@ export type RunDeps = {
 
 /** What a message brings beyond its text: attached files (resolved to paths) and @ tabs. */
 /** `mode` runs this message under another mode (a scheduled message the user pre-approved); `scheduled` marks it; `outside`: an outside client sent it (`perch exec`), not the user in Perch. */
-export type SendExtras = { files?: { id: string; name: string; path: string }[]; mentions?: TabInfo[]; mode?: Mode; scheduled?: boolean; outside?: boolean };
+export type SendExtras = { files?: { id: string; name: string; path: string }[]; mentions?: TabInfo[]; mode?: Mode; scheduled?: boolean; outside?: boolean; /** The user took the open page out of this message: no tab is named to the agent but those they point to. */ noPage?: boolean };
 
 /** A message needs words or at least one attached file. */
 function checkNotEmpty(text: string, extras: SendExtras): void {
@@ -85,10 +87,10 @@ export class AppError extends Error {
   }
 }
 
-type Pending = { card: ApprovalCard; resolve: (approved: boolean) => void; done?: Promise<void> };
+type Pending = { card: ApprovalCard; request?: ApprovalRequest; resolve: (approved: boolean) => void; done?: Promise<void> };
 /** `holdBack`: the user asked for the work without the final submit or send ("complete it without submitting"). */
 type Run = {
-  runId: string; chatId: string; controller: AbortController; text: string; steps: Step[]; pending: Pending | null; done: Promise<void>; startedAt: string; holdBack?: boolean;
+  runId: string; chatId: string; controller: AbortController; text: string; steps: Step[]; marks: number[]; pending: Pending | null; done: Promise<void>; startedAt: string; holdBack?: boolean;
   /** The user's own messages in the chat, the current one last, and the reply it answers: what Guard's second look reads. `settled` holds the steps already allowed (guard-gate.ts). */
   asks?: string[]; replyTo?: string; settled?: Set<string>;
   /** An outside agent's work, listed as it reports it (observeStep); `quiet` ends it after a pause, and `ended` settles `done`. `intro` is its first message. */
@@ -96,10 +98,18 @@ type Run = {
   transcript?: TranscriptWriter;
   /** An outside client's task (`perch exec`): it ends without the finish chime, as observed work does. */
   outside?: boolean;
+  /** Time spent waiting for the user at approval cards, left out of how long the task worked. */
+  waitedMs?: number;
 };
 
 /** "without submitting", "don't send it", "do not turn it in": the user wants the last step left to them. */
 const HOLD_BACK = /\b(without|don'?t|do not|never|not|no)\b[^.\n]{0,24}?\b(submit(ting)?|turn(ing)? (it |this |them )?in|hand(ing)? (it |this |them )?in|send(ing)?|post(ing)?|publish(ing)?)\b/i;
+/** Adds a step, and where in the text it came. */
+function addStep(run: Run, step: Step): void {
+  run.steps = [...run.steps, step];
+  run.marks = [...run.marks, run.text.length];
+}
+
 /** The final steps a held-back run leaves to the user. */
 const FINAL_STEP = /\b(submit|turn in|hand in|send|post|publish|go live|push live|make live|deploy)\b/i;
 /** How many of the user's messages, newest last, Guard's second look reads. */
@@ -160,15 +170,16 @@ export class RunManager {
 
   status(chatId: string): ChatStatus {
     const run = this.runs.get(chatId);
-    if (!run) return this.held.has(chatId) ? "waiting" : "idle";
-    return run.pending ? "waiting" : "running";
+    // A card held for an outside agent waits even while that agent's list of steps is open.
+    if (run?.pending || this.held.has(chatId)) return "waiting";
+    return run ? "running" : "idle";
   }
 
   snapshot(chatId: string): RunSnapshot | null {
     const run = this.runs.get(chatId);
     const queued = this.queued(chatId);
     // A card held for an outside agent shows alongside the steps it has listed (observeStep).
-    if (run) return { runId: run.runId, chatId, text: run.text, steps: run.steps, approval: run.pending?.card ?? this.held.get(chatId)?.card ?? null, startedAt: run.startedAt, ...(queued.length ? { queued } : {}) };
+    if (run) return { runId: run.runId, chatId, text: run.text, steps: run.steps, marks: run.marks, approval: run.pending?.card ?? this.held.get(chatId)?.card ?? null, startedAt: run.startedAt, ...(queued.length ? { queued } : {}) };
     const held = this.held.get(chatId);
     return held ? { runId: held.card.runId, chatId, text: "", steps: [], approval: held.card } : null;
   }
@@ -226,7 +237,7 @@ export class RunManager {
       // `done` stays open until the list ends: waiting on a settled promise in a loop (idleFor) would spin forever.
       let ended!: () => void;
       const done = new Promise<void>((resolve) => (ended = resolve));
-      const started: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done, startedAt: message.time, observed: true, ended, intro };
+      const started: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], marks: [], pending: null, done, startedAt: message.time, observed: true, ended, intro };
       run = started;
       this.runs.set(chatId, started);
       void this.deps.chats.update(chatId, (c) => ({ ...c, messages: [...c.messages, message] })).then((updated) => {
@@ -236,7 +247,7 @@ export class RunManager {
       });
     }
     if (run.steps.length < MAX_OBSERVED_STEPS) {
-      run.steps = [...run.steps, step];
+      addStep(run, step);
       this.deps.emit({ type: "run.step", chatId, runId: run.runId, label: step.label, ...(step.detail ? { detail: step.detail } : {}) });
     }
     clearTimeout(run.quiet);
@@ -269,7 +280,7 @@ export class RunManager {
       updatedAt: chat.updatedAt,
       tab: chat.tab,
       status,
-      preview: (last?.text ?? "").replace(/\[\[artifact:[^\]]+\]\]/g, "").replace(/\s+/g, " ").trim().slice(0, 140),
+      preview: plainPreview(last?.text ?? ""),
       ...(chat.pinned ? { pinned: true as const } : {}),
       ...(outside ? { outside: true as const } : {}),
       ...(!outside && reply && status === "idle" && (!chat.readAt || reply.time > chat.readAt) ? { unread: true as const } : {}),
@@ -313,12 +324,12 @@ export class RunManager {
     const tab = context?.targetId ? context : undefined;
     const holdBack = HOLD_BACK.test(text);
     const replyTo = chat.messages.at(-1)?.role === "user" ? undefined : chat.messages.at(-1)?.text;
-    const built = buildTask({ history: chat.messages, text: text.trim() ? text : FILES_ONLY_ASK, scope: chat.settings.scope, tab: context, tabs: this.deps.tabs(), incognito: chat.incognito === true, inTab: Boolean(tab), mentions, files });
+    const built = buildTask({ history: chat.messages, text: text.trim() ? text : FILES_ONLY_ASK, scope: extras.noPage ? "current" : chat.settings.scope, tab: context, tabs: this.deps.tabs(), incognito: chat.incognito === true, inTab: Boolean(tab), mentions, files });
     // The run is registered before anything is awaited, so a second message sent meanwhile is
     // queued behind it rather than started beside it. `done` stays open until the run ends:
     // waiting on a settled promise in a loop (idleFor) would spin forever.
     let started!: (done?: Promise<void>) => void;
-    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(replyTo ? { replyTo } : {}), ...(holdBack ? { holdBack } : {}), ...(extras.outside ? { outside: true } : {}) };
+    const run: Run = { runId: crypto.randomUUID(), chatId, controller: new AbortController(), text: "", steps: [], marks: [], pending: null, done: new Promise<void>((resolve) => (started = resolve)), startedAt: new Date().toISOString(), asks: [...chat.messages.filter((m) => m.role === "user").map((m) => m.text), text].slice(-MAX_ASKS), ...(replyTo ? { replyTo } : {}), ...(holdBack ? { holdBack } : {}), ...(extras.outside ? { outside: true } : {}) };
     this.runs.set(chatId, run);
     let task: string;
     try {
@@ -452,15 +463,16 @@ export class RunManager {
   /**
    * The user's answer to an approval card. False when the card is not waiting any more. `login` is
    * what they typed into a sign-in card that asked for one; `always` also allows the card's site
-   * from now on, when the card offered that.
+   * from now on, when the card offered that; `text` is the card's text as they changed it.
    */
-  decide(approvalId: string, approved: boolean, login?: TypedLogin, always = false): boolean {
+  decide(approvalId: string, approved: boolean, login?: TypedLogin, always = false, text?: string): boolean {
     const held = [...this.held.values()].find((p) => p.card.id === approvalId);
     const run = held ? undefined : [...this.runs.values()].find((r) => r.pending?.card.id === approvalId);
     const card = held?.card ?? run?.pending?.card;
     if (!card) return false;
     // The login goes to the sign_in call that asked, before it is let go; never into the chat.
     if (approved && login && card.login) rememberTypedLogin(card.login.loginKey, login);
+    if (approved && text !== undefined && card.editable && run?.pending?.request) rememberEdit(run.pending.request, text);
     // The rule is for later steps; this one is answered either way, so a failed save loses only the rule.
     if (approved && always && card.alwaysSite) void this.deps.allowSite?.(card.alwaysSite).catch(() => undefined);
     if (held) held.resolve(approved);
@@ -519,7 +531,7 @@ export class RunManager {
       // The user said not to submit: that step is left for them, without a card.
       if (run.holdBack && request.kind !== "read" && FINAL_STEP.test(`${request.target?.name ?? ""} ${request.summary}`)) {
         const label = `Left "${request.target?.name || "the final step"}" for you`;
-        run.steps = [...run.steps, { label }];
+        addStep(run, { label });
         this.deps.emit({ type: "run.step", chatId: run.chatId, runId: run.runId, label });
         return false;
       }
@@ -536,7 +548,7 @@ export class RunManager {
 
   /** Lists a step Guard let through without a card, and why. */
   private noteStep(run: Run, label: string): void {
-    run.steps = [...run.steps, { label }];
+    addStep(run, { label });
     run.transcript?.record({ kind: "approval", label, approved: true });
     this.deps.emit({ type: "run.step", chatId: run.chatId, runId: run.runId, label });
   }
@@ -549,12 +561,15 @@ export class RunManager {
   /** Shows the approval card and waits for the user's answer. */
   private askUser(run: Run, request: ApprovalRequest): Promise<boolean> {
     const card = describeApproval(request, { id: crypto.randomUUID(), chatId: run.chatId, runId: run.runId });
+    const asked = Date.now();
     return new Promise<boolean>((resolve) => {
       run.pending = {
         card,
+        request,
         resolve: (approved) => {
           if (run.pending?.card.id !== card.id) return;
           run.pending = null;
+          run.waitedMs = (run.waitedMs ?? 0) + Date.now() - asked;
           run.transcript?.record({ kind: "approval", label: card.title, approved });
           this.deps.emit({ type: "run.approval.resolved", chatId: run.chatId, runId: run.runId, approvalId: card.id, approved });
           this.announce(run.chatId);
@@ -594,7 +609,7 @@ export class RunManager {
           if (event.delta) this.deps.emit({ type: "run.text", chatId: run.chatId, runId: run.runId, delta: event.delta });
         } else if (event.type === "step") {
           const step: Step = { label: event.label, ...(event.detail ? { detail: event.detail } : {}) };
-          run.steps = [...run.steps, step];
+          addStep(run, step);
           this.deps.emit({ type: "run.step", chatId: run.chatId, runId: run.runId, label: step.label, ...(step.detail ? { detail: step.detail } : {}) });
         } else if (event.type === "step_output") {
           const last = run.steps.at(-1);
@@ -665,6 +680,8 @@ export class RunManager {
       text,
       time: new Date().toISOString(),
       ...(run.steps.length ? { steps: run.steps } : {}),
+      // An outside agent's list ends after a quiet spell, so its length says nothing about the work.
+      ...(run.observed ? {} : { seconds: Math.max(0, Math.round((Date.now() - Date.parse(run.startedAt) - (run.waitedMs ?? 0)) / 1000)) }),
       ...(ids.length ? { artifacts: ids } : {}),
       ...(stopped ? { stopped: true } : error ? { error } : {}),
     };

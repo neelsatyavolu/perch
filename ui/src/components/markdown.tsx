@@ -111,7 +111,7 @@ function cells(line: string): string[] {
 }
 
 /** Cells this short (dates, names, amounts) stay on one line; longer ones wrap between words. */
-const SHORT_CELL = 24;
+const SHORT_CELL = 12;
 
 function cellClass(text: string): string | undefined {
   return text.length <= SHORT_CELL ? "short" : undefined;

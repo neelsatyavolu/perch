@@ -4,9 +4,9 @@ import type { AppEvent, ArtifactMeta, Chat, ChatSummary, QueuedMessage, RunSnaps
 
 /**
  * A run on screen. `marks[i]`: how long `text` was when step i came, so what the agent said between
- * steps shows in order with them. A step with no mark (a snapshot from perchd has none) counts as 0.
+ * steps shows in order with them. A step with no mark counts as 0.
  */
-export type RunView = RunSnapshot & { marks?: readonly number[] };
+export type RunView = RunSnapshot;
 
 /** `queued`: messages sent while the task ran, waiting to go out as the next turns. */
 export type ChatView = { chat: Chat | null; run: RunView | null; artifacts: ArtifactMeta[]; queued: readonly QueuedMessage[] };

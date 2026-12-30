@@ -47,5 +47,5 @@ test("every theme gets the side, fill and current-row steps", () => {
   const paper = blocks.find((b) => b.startsWith('"paper"'))!;
   expect(paper).toContain("--side: var(--raised)");
   expect(blocks.find((b) => b.startsWith('"sakura"'))!).toContain("--side: var(--raised)");
-  expect(css).toContain("--r-control: 8px; --r-panel: 12px; --r-chip: 8px; --r-composer: 16px;");
+  expect(css).toContain("--r-control: 8px; --r-panel: 12px; --r-chip: 8px; --r-composer: 20px;");
 });

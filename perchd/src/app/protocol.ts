@@ -48,6 +48,8 @@ export type ChatMessage = {
   /** Tabs the user named with @. */
   mentions?: TabInfo[];
   steps?: Step[];
+  /** How long the task worked, in seconds, without the time a card waited for the user. */
+  seconds?: number;
   /** A message the chat sent itself at a scheduled time (scheduled.ts), not typed just now. */
   scheduled?: true;
   artifacts?: string[];
@@ -128,6 +130,8 @@ export type ApprovalCard = {
   kind: "change" | "risky" | "payment";
   /** The exact text that goes out, when there is one. */
   body?: string;
+  /** The user may change `body` before allowing it; their text goes back with the answer and is what goes out. */
+  editable?: true;
   fields?: { label: string; value: string }[];
   /** The confirm button's label names the action: "Send", "Pay $42.18". Never "OK" or "Confirm". */
   confirm: string;
@@ -172,7 +176,8 @@ export type AppEvent =
 /** A run in progress, for a page that opens while it runs. */
 /** `startedAt`: when the run began, for the chat's "Working for…" clock. */
 /** `queued`: messages the user sent while it ran, waiting their turn. */
-export type RunSnapshot = { runId: string; chatId: string; text: string; steps: Step[]; approval: ApprovalCard | null; startedAt?: string; queued?: QueuedMessage[] };
+/** `marks[i]`: how long `text` was when step i came, so a page opened mid-task keeps what was said between steps in place. */
+export type RunSnapshot = { runId: string; chatId: string; text: string; steps: Step[]; marks?: readonly number[]; approval: ApprovalCard | null; startedAt?: string; queued?: QueuedMessage[] };
 
 /** A message sent while the chat's task runs, sent as the next turn once the task ends. */
 export type QueuedMessage = { id: string; text: string; time: string };

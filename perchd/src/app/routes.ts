@@ -30,6 +30,8 @@ export type RouteContext = {
   files: FileRegistry;
   /** Debug transcripts (debug-transcripts.ts), removed with their chat. */
   transcripts?: TranscriptStore;
+  /** Shows the user the tab a chat's agent works in. */
+  watch?: (chatId: string) => Promise<boolean>;
 };
 
 type Handler = (ctx: RouteContext, params: string[], body: unknown, query: URLSearchParams) => Promise<unknown> | unknown;
@@ -184,7 +186,7 @@ export const ROUTES: Route[] = [
   }),
   route("POST", "/api/chats/:id/messages", (ctx, [id], body) => {
     const o = v.object(body);
-    v.onlyKeys(o, ["text", "context", "files", "mentions", "when"]);
+    v.onlyKeys(o, ["text", "context", "files", "mentions", "when", "noPage"]);
     const files = o.files === undefined ? [] : v.list(o.files, "files", 20).map((f, i) => ctx.files.resolve(v.id(f, `files[${i}]`)));
     // A mention names a tab the browser reported; a page never invents one.
     const mentions = o.mentions === undefined ? [] : v.list(o.mentions, "mentions", 10).map((t, i) => {
@@ -195,7 +197,7 @@ export const ROUTES: Route[] = [
     // While a task runs: "queue" sends this once it ends, "steer" stops it and sends this now.
     const when = o.when === undefined ? "now" : v.oneOf(o.when, "when", ["now", "queue", "steer"] as const);
     const send = when === "queue" ? ctx.runs.enqueue.bind(ctx.runs) : when === "steer" ? ctx.runs.steer.bind(ctx.runs) : ctx.runs.send.bind(ctx.runs);
-    return send(id!, v.text(o.text, "text", 50_001), o.context === undefined ? undefined : reported(ctx, v.tabInfo(o.context, "context")), { files, mentions });
+    return send(id!, v.text(o.text, "text", 50_001), o.context === undefined ? undefined : reported(ctx, v.tabInfo(o.context, "context")), { files, mentions, ...(o.noPage === undefined ? {} : { noPage: v.bool(o.noPage, "noPage") }) });
   }),
   route("DELETE", "/api/chats/:id/queue/:id", (ctx, [id, queued]) => ({ removed: ctx.runs.unqueue(chatOf(ctx, id!).id, v.id(queued, "queued")) })),
   route("POST", "/api/chats/:id/queue/:id/steer", (ctx, [id, queued]) => ctx.runs.steerQueued(chatOf(ctx, id!).id, v.id(queued, "queued"))),
@@ -222,6 +224,8 @@ export const ROUTES: Route[] = [
   // The @ menu: every tab the browser reported, without its CDP target.
   route("GET", "/api/tabs", (ctx) => ctx.windows.tabs().map(({ targetId: _, ...tab }) => tab)),
   route("POST", "/api/chats/:id/cancel", (ctx, [id]) => ctx.runs.stop(chatOf(ctx, id!).id)),
+  // Brings the tab this chat's agent works in to the front; false when it has none of its own.
+  route("POST", "/api/chats/:id/watch", async (ctx, [id]) => ({ shown: (await ctx.watch?.(chatOf(ctx, id!).id)) ?? false })),
   route("POST", "/api/chats/:id/branch", (ctx, [id], body) => {
     const o = v.object(body);
     v.onlyKeys(o, ["messageId"]);
@@ -292,7 +296,7 @@ export const ROUTES: Route[] = [
   }),
   route("POST", "/api/approvals/:id", (ctx, [id], body) => {
     const o = v.object(body);
-    v.onlyKeys(o, ["approved", "login", "always"]);
+    v.onlyKeys(o, ["approved", "login", "always", "text"]);
     // A login typed into a sign-in card: checked for shape, used once to fill the page, never logged.
     let login: { username: string; password: string } | undefined;
     if (o.login !== undefined) {
@@ -301,7 +305,9 @@ export const ROUTES: Route[] = [
       login = { username: v.text(l.username, "username", 1024), password: v.text(l.password, "password", 1024) };
     }
     const always = o.always === undefined ? false : v.bool(o.always, "always");
-    if (!ctx.runs.decide(id!, v.bool(o.approved, "approved"), login, always)) throw new AppError("This approval is no longer waiting", 409);
+    // The card's text as the user changed it, typed in place of the agent's.
+    const text = o.text === undefined ? undefined : v.text(o.text, "text", 50_000);
+    if (!ctx.runs.decide(id!, v.bool(o.approved, "approved"), login, always, text)) throw new AppError("This approval is no longer waiting", 409);
     return { ok: true };
   }),
   route("GET", "/api/windows/:id", (ctx, [id]) => ctx.windows.state(id!)),

@@ -21,6 +21,9 @@ export function createClient(api: string, token: string, deps: Deps = {}) {
       method,
       headers: { authorization: `Bearer ${token}`, ...(body === undefined ? {} : { "content-type": "application/json" }) },
       body: body === undefined ? undefined : JSON.stringify(body),
+    }).catch(() => {
+      // Nothing is listening: Perch's agent is starting, or restarting after a crash.
+      throw new ApiError("Perch is still starting. Try again in a moment", 0);
     });
     if (!res.ok) {
       const message = await res
@@ -47,13 +50,14 @@ export function createClient(api: string, token: string, deps: Deps = {}) {
     deleteChat: (id: string) => call<{ removed: string }>("DELETE", `/api/chats/${encodeURIComponent(id)}`),
     /** `files` are attachment ids from the browser's file panel; `mentions` are tab ids picked with @. */
     /** `when`, while a task runs: "queue" sends it once the task ends, "steer" stops the task and sends it now. */
-    send: (id: string, text: string, context?: TabInfo, extras: { files?: string[]; mentions?: string[]; when?: "queue" | "steer" } = {}) =>
+    send: (id: string, text: string, context?: TabInfo, extras: { files?: string[]; mentions?: string[]; when?: "queue" | "steer"; noPage?: true } = {}) =>
       call<{ runId: string; message: ChatMessage } | { queued: QueuedMessage }>("POST", `/api/chats/${encodeURIComponent(id)}/messages`, {
         text,
         ...(context ? { context } : {}),
         ...(extras.files?.length ? { files: extras.files } : {}),
         ...(extras.mentions?.length ? { mentions: extras.mentions } : {}),
         ...(extras.when ? { when: extras.when } : {}),
+        ...(extras.noPage ? { noPage: true } : {}),
       }),
     unqueue: (id: string, queuedId: string) => call<{ removed: boolean }>("DELETE", `/api/chats/${encodeURIComponent(id)}/queue/${encodeURIComponent(queuedId)}`),
     sendQueuedNow: (id: string, queuedId: string) => call<{ runId: string; message: ChatMessage }>("POST", `/api/chats/${encodeURIComponent(id)}/queue/${encodeURIComponent(queuedId)}/steer`, {}),
@@ -86,10 +90,12 @@ export function createClient(api: string, token: string, deps: Deps = {}) {
     saveArtifact: (chatId: string, a: { title: string; kind: ArtifactKind; content: string; language?: string; mime?: string }) => call<ArtifactMeta>("POST", `/api/chats/${encodeURIComponent(chatId)}/artifacts`, a),
     /**
      * `login`: what the person typed into a sign-in card that asked for one; it fills the page, never the chat.
-     * `always`: also stop asking on the card's site (`alwaysSite`).
+     * `always`: also stop asking on the card's site (`alwaysSite`). `text`: an editable card's text as they changed it.
      */
-    decide: (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true) =>
-      call<{ ok: true }>("POST", `/api/approvals/${encodeURIComponent(approvalId)}`, { approved, ...(login ? { login } : {}), ...(always ? { always } : {}) }),
+    decide: (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true, text?: string) =>
+      call<{ ok: true }>("POST", `/api/approvals/${encodeURIComponent(approvalId)}`, { approved, ...(login ? { login } : {}), ...(always ? { always } : {}), ...(text !== undefined ? { text } : {}) }),
+    /** Brings the tab the chat's agent works in to the front; `shown` is false when it has none of its own. */
+    watch: (id: string) => call<{ shown: boolean }>("POST", `/api/chats/${encodeURIComponent(id)}/watch`, {}),
     windowState: (windowId: string) => call<WindowState>("GET", `/api/windows/${encodeURIComponent(windowId)}`),
     tabChat: (tabId: string) => call<ChatPayload>("GET", `/api/tabs/${encodeURIComponent(tabId)}/chat`),
     openSideChat: (tabId: string, windowId: string, chatId?: string, settings?: Partial<ChatSettings>) =>

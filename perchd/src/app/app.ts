@@ -50,6 +50,8 @@ export type AppOptions = {
   artifactScheme?: boolean;
   /** The chat whose agent opened the tab with this target id, if one did. */
   agentChatFor?: (targetId: string) => string | undefined;
+  /** Brings the tab a chat's agent works in to the front; false when there is none. */
+  watch?: (chatId: string) => Promise<boolean>;
 };
 
 /** What the pages API gets from the app: its chats, runs, an event to the pages, and the new-chat defaults. */
@@ -257,6 +259,7 @@ export async function startApp(opts: AppOptions): Promise<App> {
     uiDir: opts.uiDir,
     ctx: {
       chats, artifacts, runs, windows, info, artifactServer, pages, files, transcripts,
+      ...(opts.watch ? { watch: opts.watch } : {}),
       get models() {
         return models().map((m) => m.id);
       },

@@ -15,6 +15,8 @@ import { enterField } from "./enter-field";
 import { recentLayout } from "../page/layout";
 import { linkedAddress, pageContext, uploadKind } from "./page-facts";
 import { carriesData, isLocalHost, judge, needsApproval, OFF_PAGE, type Effect, type Judgement, type Kind, type Mode, type PageContext, type SiteRule, type Target } from "./permissions";
+import { takeEdit } from "./edited-text";
+import { pageTotal } from "./approval-facts";
 import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, lookalikes, runTool, sameTarget, type ToolContext, type ToolResult } from "./tools";
 
 export type ApprovalRequest = {
@@ -30,6 +32,8 @@ export type ApprovalRequest = {
   effect?: Effect;
   /** The card may offer to always allow this site: no rule covers it yet, and one would settle this. */
   siteChoice?: true;
+  /** A payment's total as the page shows it, for the card only: never in the audit log or for the model. */
+  total?: string;
 };
 
 export type CallPolicy = {
@@ -111,8 +115,10 @@ export async function prepareCall(ctx: ToolContext, opts: CallPolicy, call: Tool
   // A fill's card names the login or card (masked); it goes to the user only, never into the audit detail or the model.
   const summary = fill ? (decision === "ask" ? await fillSummary(ctx, call.name, site) : "") : destination ? `Open ${destination.slice(0, MAX_SHOWN_URL)}` : `${verb(call)} ${detail} on ${site}`;
   const byMode = decision === "ask" && !siteRule && !mustAsk && !fill;
+  const total = decision === "ask" && kind === "payment" && !fill && !page.passwordChange ? await pageTotal(ctx) : undefined;
   const request: ApprovalRequest = {
     call, target, kind, site, summary,
+    ...(total ? { total } : {}),
     ...(askLogin ? { askLogin: true as const } : {}),
     ...(byMode && opts.mode === "guard" && kind === "risky" ? { guardOnly: true as const } : {}),
     ...(judged.effect ? { effect: judged.effect } : {}),
@@ -164,10 +170,14 @@ export async function finishCall(ctx: ToolContext, opts: CallPolicy, prepared: E
   // While a card waited, the page may have redrawn itself: the approved element, not its old ref, is what counts.
   // With two of them (a Pay button per invoice), or on another address, the one left may be a different record's.
   const same = approved && prepared.page.aloneAt !== undefined && prepared.page.aloneAt === (await ctx.tab?.url().catch(() => undefined));
-  const call = same ? await sameTarget(ctx, prepared.call, prepared.target) : prepared.call;
+  const aimed = same ? await sameTarget(ctx, prepared.call, prepared.target) : prepared.call;
+  // The person may have changed the text on the card: theirs goes out, and the agent is told what it was.
+  const edit = approved ? takeEdit(prepared.request) : undefined;
+  const call = edit === undefined ? aimed : { ...aimed, args: { ...aimed.args, text: edit } };
   const result = await withheld(ctx, opts, call, await runTool(ctx, call));
-  await opts.audit.append({ ...prepared.entry, approved, result: result.isError ? "error" : "ok" });
-  return result;
+  const entry = edit === undefined ? prepared.entry : { ...prepared.entry, detail: `${prepared.entry.detail ?? ""} · changed by the user to: ${edit}` };
+  await opts.audit.append({ ...entry, approved, result: result.isError ? "error" : "ok" });
+  return edit === undefined || result.isError ? result : { ...result, content: `The user changed the text before approving. What was typed: ${JSON.stringify(edit)}\n${result.content}` };
 }
 
 /** What a call returned, unless it ended on a site the user keeps the agent off: a switched tab, a redirect, a link. */

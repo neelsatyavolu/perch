@@ -3,6 +3,7 @@
  * that names the action ("Send", "Pay $42.18", "Delete 3 emails"), never "OK" or "Confirm".
  */
 
+import { editable } from "../agent/edited-text";
 import type { ApprovalRequest } from "../agent/session";
 import type { ApprovalCard } from "./protocol";
 
@@ -29,6 +30,7 @@ export function describeApproval(req: ApprovalRequest, ids: Ids): ApprovalCard {
     confirm: cut(confirm),
     danger: req.kind === "payment" || DESTRUCTIVE.test(confirm),
     ...(req.siteChoice ? { alwaysSite: req.site } : {}),
+    ...(editable(req) ? { editable: true as const } : {}),
     ...extra,
   });
   switch (req.call.name) {
@@ -41,7 +43,7 @@ export function describeApproval(req: ApprovalRequest, ids: Ids): ApprovalCard {
     case "click": {
       const confirm = !name || GENERIC.test(name) ? `Click "${name || "this"}"` : sentenceCase(name);
       const fields = formFields(req.summary);
-      return card(`Click ${what || "an element"}`, confirm, fields.length ? { fields } : {});
+      return card(req.total ? `Pay ${req.total}` : `Click ${what || "an element"}`, confirm, fields.length ? { fields } : {});
     }
     case "press":
       return card(`Press ${a.key}${what ? ` in ${what}` : ""}`, `Press ${a.key}`);

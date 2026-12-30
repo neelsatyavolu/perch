@@ -11,6 +11,7 @@ import { basename, dirname, join, resolve } from "node:path";
 import type { Browser } from "../browser/browser";
 import { SubProfileManager } from "../browser/subprofiles";
 import { PageTimeoutError, STOPPED_RESPONDING, Tab } from "../browser/tab";
+import { formValues } from "./approval-facts";
 import { botBlockAdvisory, detectBotBlock } from "./bot-detect";
 import { discoverWebMcp, formatWebMcpNote, type WebMcpTool } from "../page/webmcp";
 import { redactSecrets } from "../models/http";
@@ -509,15 +510,7 @@ export async function approvalDetail(ctx: ToolContext, call: ToolCall): Promise<
   if (call.name !== "click" || !ctx.tab || typeof a.ref !== "string" || !REF.test(a.ref)) return "";
   const question = ctx.tab.lastCancelled;
   const ok = a.confirm ? `and press OK on ${question ? `"${question.length > 200 ? `${question.slice(0, 199)}…` : question}"` : "the dialog it opens"}` : "";
-  const fields = await ctx.tab
-    .evaluate<string>(`(() => {
-      const isSecret = (el) => el.type === 'password' || /(^|\\s)(cc-|one-time-code|current-password|new-password)/i.test(el.getAttribute('autocomplete') || '');
-      const form = document.activeElement && document.activeElement.form || document.forms[0];
-      if (!form) return '';
-      return [...form.elements].filter((el) => el.name && el.type !== 'hidden' && el.type !== 'submit' && el.value)
-        .slice(0, 8).map((el) => (el.labels && el.labels[0] ? el.labels[0].innerText.trim() : el.name) + ': ' + (isSecret(el) ? '••••' : String(el.value).slice(0, 120))).join('; ');
-    })()`)
-    .catch(() => "");
+  const fields = await formValues(ctx, call);
   return [fields ? `with ${fields}` : "", ok].filter(Boolean).join(" ");
 }
 

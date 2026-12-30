@@ -1,6 +1,6 @@
 /*
- * Perch's chat pages. Sizes follow DESIGN.md and the aside-parity spec: headers 44, list rows 32,
- * controls 28 in the composer, radii 8 (controls, rows), 12 (cards, menus, panels) and 16 (composer),
+ * Perch's chat pages. Sizes follow DESIGN.md and the aside-parity spec: headers 48, list rows 32,
+ * controls 28 in the composer, radii 8 (controls, rows), 12 (cards, menus, panels) and 20 (composer, approval),
  * a 4px grid. Surfaces step side, card, fill. Colours come only from tokens.css.
  */
 
@@ -65,8 +65,6 @@ svg.i { stroke: currentColor; fill: none; stroke-width: 1.5; stroke-linecap: rou
 .pill-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pill-t > svg { vertical-align: -2px; margin-right: 4px; }
 .pill > svg { flex: none; }
-.under > .menu-wrap { flex: none; }
-.under > .menu-wrap:last-child { flex: 0 1 auto; }
 
 /* The perch dot: the only looping animation, and only while a task really runs */
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; display: inline-block; }
@@ -91,7 +89,6 @@ header .menu.end { transform-origin: top right; }
 @keyframes panel-in-l { from { opacity: 0; transform: translateX(-10px); } to { opacity: 1; transform: none; } }
 @keyframes panel-in-r { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
 @keyframes unveil { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
-@keyframes tip-in { from { opacity: 0; transform: translateX(-4px) scale(0.985); } to { opacity: 1; transform: none; } }
 @keyframes chip-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes icon-pop { from { opacity: 0; transform: scale(0.75); } to { opacity: 1; transform: none; } }
@@ -106,9 +103,6 @@ header .menu.end { transform-origin: top right; }
 .menu .opt-hint { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: 12px; font-family: var(--sans); }
 .menu .opt-label > .pmark { vertical-align: -2px; margin-right: 8px; color: var(--ink); }
 svg.pmark { flex: none; }
-/* A menu whose hints are sentences puts each under its label instead of cutting it off (the permission modes). */
-.menu.stacked li[role="option"] { flex-wrap: wrap; row-gap: 0; padding: 4px 8px; }
-.menu.stacked .opt-hint { flex: 1 0 100%; max-width: none; padding-left: 22px; white-space: normal; line-height: 16px; }
 .menu-group { color: var(--mute); font-size: 12px; padding: 8px 8px 2px; }
 .menu li.menu-empty { color: var(--mute); cursor: default; }
 /* The model picker (model-menu.tsx): search on top, providers that open their models, Settings last. */
@@ -121,33 +115,33 @@ svg.pmark { flex: none; }
 .mm ul.mm-back { animation: mm-back 150ms var(--ease) both; }
 .mm li.mm-provider, .mm li.mm-head { color: var(--ink); }
 .mm li.mm-sep { height: 1px; margin: 4px; background: var(--hair); }
-/* The effort picker (effort-menu.tsx): a slider with a stop per effort, labels under the stops, and for a
-   ChatGPT model the Fast mode switch under a hairline. The track is a rule; the chosen part is ink, not the accent. */
-/* In the composer it hangs from the composer's right edge, just above the row of pills, so it keeps its
-   width in a 320px side chat instead of running off the left edge from the pill near the send button. */
-.composer .eff-wrap { position: static; }
-.composer .menu.eff-pop { bottom: 42px; right: 8px; max-width: calc(100% - 16px); }
-.menu.eff-pop { width: 280px; max-width: calc(100vw - 24px); padding: 10px 12px 12px; overflow: visible; }
-.eff-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--mute); }
-.eff-now { color: var(--ink); font-weight: 500; }
-.eff-slider { position: relative; height: 28px; margin-top: 4px; border-radius: 6px; touch-action: none; cursor: default; }
-.eff-slider:focus { outline: none; }
-.eff-slider:focus-visible .eff-knob { outline: 2px solid var(--accent); outline-offset: 2px; }
-.eff-track { position: absolute; top: 13px; left: var(--from); right: calc(100% - var(--to)); height: 2px; border-radius: 1px; background: var(--hair-strong); }
-.eff-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--share) * 100%); background: var(--ink); border-radius: 1px; transition: width var(--t-hover) var(--ease); }
-.eff-stop { position: absolute; top: 11px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--hair-strong); }
-.eff-stop.on { background: var(--ink); }
-.eff-knob { position: absolute; top: 7px; left: var(--at); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--btn-bg); box-shadow: 0 0 0 2px var(--raised);
-  transition: left var(--t-hover) var(--ease); }
-.eff-labels { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); font-size: 12px; line-height: 14px; color: var(--mute); }
-.eff-labels > span { display: flex; justify-content: center; text-align: center; padding-top: 2px; cursor: default; }
-.eff-labels > span > span { flex: none; max-width: 48px; }
-.eff-labels > span:hover { color: var(--body); }
-.eff-labels > span.now { color: var(--ink); font-weight: 500; }
-.eff-fast { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); }
-.eff-fast-t { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--ink); }
-.eff-fast-h { color: var(--mute); font-size: 12px; line-height: 16px; }
-.eff-fast-mark { color: var(--mute); }
+/* The chat's settings (settings-menu.tsx): one sheet as wide as the composer, just above it. */
+.composer .crow > .set-wrap { position: static; min-width: 0; flex: 0 1 auto; }
+.set-btn { gap: 6px; max-width: 100%; }
+.set-mode { flex: none; }
+.set-model { color: var(--ink); }
+/* Nearly solid: this much small text has to read over whatever is under it. */
+.composer .menu.set-pop { background: color-mix(in srgb, var(--raised) 97%, transparent); left: 0; right: 0; bottom: calc(100% + 8px); max-width: 420px; max-height: none; overflow: visible; padding: 12px; border-radius: var(--r-composer); display: grid; gap: 16px; transform-origin: bottom left; }
+/* In a short window the sheet scrolls rather than running off the top. */
+@media (max-height: 640px) { .composer .menu.set-pop { max-height: calc(100vh - 170px); overflow-y: auto; } }
+.set-pop fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.set-pop legend { padding: 0 8px 4px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
+.set-hint { display: block; margin: 0; color: var(--mute); font-size: 12px; line-height: 17px; font-weight: 400; }
+.set-opt { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: var(--r-panel); color: var(--ink); font-size: 14px; line-height: 20px; transition: background var(--t-hover) var(--ease); }
+.set-opt > span { flex: 1; min-width: 0; }
+.set-opt:hover { background: var(--hover); }
+.set-opt.on { background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.set-opt input, .approve .always input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
+.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px; color: var(--ink); font-size: 14px; line-height: 20px; }
+.set-row > span:first-child { min-width: 0; }
+.composer .set-row .pill { height: 32px; padding: 0 10px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; }
+.set-effort > .set-hint { padding: 6px 8px 0; }
+.seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.seg.two { display: grid; grid-template-columns: repeat(3, 1fr); }
+.seg label { position: relative; flex: 1 1 auto; height: 28px; display: grid; place-items: center; padding: 0 6px; border-radius: var(--r-control); color: var(--mute); font-size: 13px; white-space: nowrap; transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
+.seg label:hover { color: var(--ink); }
+.seg label.on { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); font-weight: 500; }
+.seg label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
 .switch { width: 36px; height: 20px; border-radius: 10px; background: var(--hair-strong); border: 0; padding: 0; position: relative; flex: none; transition: background var(--t-hover) var(--ease); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); transition: transform var(--t-hover) var(--ease); }
 .switch:hover { background: color-mix(in srgb, var(--hair-strong) 80%, var(--ink)); }
@@ -159,7 +153,7 @@ svg.pmark { flex: none; }
 .mm li[aria-selected="true"] svg.i { color: var(--ink); }
 
 /* Thread and messages */
-.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 12px 24px; display: flex; flex-direction: column; gap: 16px; font-size: 14px; line-height: 22px;
+.thread { flex: 1; min-height: 0; overflow-y: auto; padding: 8px 16px 24px; display: flex; flex-direction: column; gap: 16px; font-size: 14px; line-height: 22px;
   /* The headers have no rule, so text scrolling under them fades out over 8px instead of being sliced. */
   -webkit-mask-image: linear-gradient(to bottom, transparent, #000 8px); mask-image: linear-gradient(to bottom, transparent, #000 8px); }
 .day { align-self: center; color: var(--mute); font-size: 12px; line-height: 16px; margin: 0; padding: 8px 0 0; font-variant-numeric: tabular-nums; }
@@ -168,7 +162,7 @@ svg.pmark { flex: none; }
 .me-actions { opacity: 0; transition: opacity var(--t-hover) var(--ease); }
 .me-actions .ib { width: 24px; height: 24px; }
 .me-row:hover .me-actions, .me-row:focus-within .me-actions { opacity: 1; }
-.me { min-width: 0; background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-specular); color: var(--ink); padding: 8px 12px; border-radius: var(--r-panel); line-height: 20px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.me { min-width: 0; background: color-mix(in srgb, var(--ink) 10%, transparent); color: var(--ink); padding: 10px 14px; border-radius: 18px 18px 6px 18px; line-height: 21px; white-space: pre-wrap; overflow-wrap: anywhere; }
 :root[data-theme="contrast"] .me { box-shadow: inset 0 0 0 1px var(--hair-strong); }
 .reply { color: var(--body); display: flex; flex-direction: column; gap: 12px; min-width: 0; }
 .reply .meta-row { opacity: 0; transition: opacity var(--t-hover) var(--ease); }
@@ -179,26 +173,48 @@ svg.pmark { flex: none; }
 .meta-row .ib { width: 24px; height: 24px; }
 .note { color: var(--mute); font-size: 13px; }
 .note.error { color: var(--danger); }
-.empty { margin: auto; max-width: 320px; text-align: center; color: var(--mute); display: grid; justify-items: center; gap: 12px; font-size: 13px; }
-.empty svg.mark { opacity: 0.34; transition: opacity var(--t-panel) var(--ease); }
-.empty p { margin: 0; text-wrap: balance; }
+/* A chat with nothing in it yet (start.tsx): tasks to start with, then the latest chats. */
+.start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.start section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.start h2 { margin: 0 0 2px; padding: 0 8px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
+.start > .note { margin: 0; padding: 0 8px; line-height: 19px; }
+.starter { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-panel); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--ink); font-size: 14px; line-height: 20px; text-align: left; transition: background var(--t-hover) var(--ease); }
+.starter:disabled { opacity: 0.5; }
+.starter:hover:not(:disabled) { background: var(--glass-card-hover); }
+.starter > span { flex: 1; min-width: 0; }
+.starter-sub { display: block; color: var(--mute); font-size: 12px; line-height: 18px; }
+.starter > svg { color: var(--mute); }
+.start-card { display: grid; justify-items: start; gap: 12px; padding: 14px; border-radius: var(--r-panel); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--ink); font-size: 14px; line-height: 20px; }
+.start-card p { margin: 0; }
+.start .recent { height: 34px; padding: 0 8px; }
+/* Beside the composer it leads into, rather than adrift in a tall page. */
+.center .start { margin: auto 0 0; }
 /* A flex column so the inline button adds no line-box descender below it. */
 .steps-wrap { display: flex; flex-direction: column; }
 .steps-wrap > .steps { align-self: flex-start; }
-.steps { display: inline-flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13px; background: none; border: 0; padding: 0; text-align: left; max-width: 100%; }
+.steps { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; color: var(--mute); font-size: 13px; background: none; border: 0; padding: 0; text-align: left; max-width: 100%; }
 .steps span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .steps:hover { color: var(--ink); }
-.steps svg.i { margin-left: -2px; transition: transform var(--t-hover) var(--ease); }
-.steps[aria-expanded="true"] svg.i { transform: rotate(90deg); }
-.steplist { display: grid; gap: 4px; margin: 6px 0 0; padding: 0 0 0 20px; list-style: none; color: var(--mute); font-size: 13px; }
+.steps > svg.i { transition: transform var(--t-hover) var(--ease); }
+.steps[aria-expanded="true"] > svg.i { transform: rotate(90deg); }
+.steplist { display: grid; gap: 4px; margin: 6px 0 0; padding: 0; list-style: none; color: var(--mute); font-size: 13px; }
 .steplist:not(.now) { animation: unveil 180ms var(--ease) both; }
-.work { display: flex; align-items: center; gap: 8px; color: var(--mute); font-size: 13px; font-variant-numeric: tabular-nums; }
-.steplist.now { margin: 0; padding: 0 0 0 14px; border-left: 1px solid var(--hair-strong); gap: 6px; }
+/* Where the task is and for how long, with the way to see it. */
+.work { display: flex; align-items: center; gap: 10px; min-height: 48px; padding: 6px 8px 6px 12px; border-radius: var(--r-panel); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--mute); font-size: 12px; line-height: 17px; font-variant-numeric: tabular-nums; }
+.work .fav { width: 20px; height: 20px; }
+.work-t { flex: 1; min-width: 0; display: grid; }
+.work-s { color: var(--ink); font-size: 13px; line-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.steplist.now { margin: 0; gap: 6px; }
+/* The mark column: a check for a step that is done, the breathing dot for the one going on. */
+.step { display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; }
+.step > .step-box { grid-column: 1 / -1; }
+.step-m { width: 16px; height: 22px; display: inline-grid; place-items: center; flex: none; color: var(--ok); }
+:root[data-tone="light"] .step-m { color: color-mix(in srgb, var(--ok) 62%, var(--ink)); }
 .steplist.now li.current { color: var(--ink); }
 /* A long step (a search query, a URL) ends in an ellipsis on one line; its full text is in the title. */
 .steplist > li { min-width: 0; }
 /* What the agent said before a step: it reads as the agent's voice, at the list's size, wrapping. */
-.steplist > li.note { color: var(--body); }
+.steplist > li.note { color: var(--body); padding-left: 24px; }
 .steplist.now > li.note { color: var(--mute); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .steplist.now > li.note.latest { color: var(--ink); }
 .steplist > li.note .md { gap: 6px; }
@@ -290,46 +306,57 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .ctx-menu button.sep { margin-top: 9px; position: relative; }
 .ctx-menu button.sep::before { content: ""; position: absolute; left: 6px; right: 6px; top: -5px; border-top: 1px solid var(--hair); }
 
-/* Approval card: a filled surface with a strong hairline and no shadow while it sits in the thread. One 16px inset and a
-   12px rhythm: what will happen and where, then exactly what goes out, then the decision, which gets 16px of air. */
-.approve { display: grid; gap: 12px; padding: 16px; border: 0; box-shadow: var(--glass-specular); border-radius: var(--r-panel);
-  background: var(--glass-card); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur);
-  container-type: inline-size; animation: card-in 200ms var(--ease) both; transform-origin: top center; }
-.approve > header { display: grid; gap: 4px; min-width: 0; }
-.approve .ah { color: var(--ink); font-weight: 500; font-size: 14px; line-height: 20px; overflow-wrap: anywhere; }
+/* The dock's approval sheet, in the composer's place: what will happen and where, then exactly what goes out, then the
+   decision. Long content scrolls inside, so the answer is always in view. */
+.dock { flex: none; min-height: 0; }
+.ask { margin: 0 12px 12px; }
+.approve { display: flex; flex-direction: column; gap: 12px; max-height: min(66vh, 620px); padding: 16px; border: 0; border-radius: var(--r-composer);
+  background: var(--glass-field); box-shadow: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.22); container-type: inline-size; animation: card-in 200ms var(--ease) both; transform-origin: bottom center; }
+:root[data-tone="light"] .approve { box-shadow: var(--glass-specular), 0 6px 20px rgba(0, 0, 0, 0.06); }
+.approve:focus { outline: none; }
+.approve > :not(.what) { flex: none; }
+.approve > header { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 8px; row-gap: 2px; align-items: start; min-width: 0; }
+.approve > header .fav { width: 20px; height: 20px; margin-top: 1px; }
+.approve > header > :not(.fav) { grid-column: 2; }
+.approve > header > :first-child:not(.fav), .approve > header:not(:has(.fav)) > * { grid-column: 1 / -1; }
+.approve .ah { color: var(--ink); font-weight: 500; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; }
 .approve .meta { color: var(--mute); font-size: 12px; line-height: 16px; overflow-wrap: anywhere; }
-.approve .body { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 24%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font-size: 13px; line-height: 20px;
-  white-space: pre-wrap; overflow-wrap: anywhere; max-height: 240px; overflow-y: auto; }
-.approve .fields { margin: 0; padding: 12px; border-radius: var(--r-control); background: color-mix(in srgb, var(--canvas) 24%, transparent); box-shadow: inset 0 0 0 1px var(--hair); display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13px; }
+.approve .what { display: grid; gap: 12px; min-height: 0; overflow-y: auto; }
+.approve .body { display: block; width: 100%; margin: 0; padding: 10px 12px; border: 0; border-radius: var(--r-panel); background: color-mix(in srgb, var(--canvas) 34%, transparent); box-shadow: inset 0 0 0 1px var(--hair); color: var(--ink); font: inherit; font-size: 14px; line-height: 21px;
+  white-space: pre-wrap; overflow-wrap: anywhere; }
+.approve textarea.body { resize: none; overflow: hidden; outline: none; }
+.approve textarea.body:hover { box-shadow: inset 0 0 0 1px var(--hair-strong); }
+.approve textarea.body:focus { box-shadow: inset 0 0 0 2px var(--accent); }
+.approve .fields { margin: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; font-size: 13px; line-height: 20px; }
 /* Each row's label and value sit in the shared columns, so labels line up at their widest. */
 .approve .fields div { display: contents; }
 .approve .fields dt, .approve .fields dd { min-width: 0; }
-/* A narrow card puts each label above its value rather than squeezing the value. */
-@container (max-width: 360px) {
-  .approve .fields { grid-template-columns: minmax(0, 1fr); gap: 0; }
-  /* Each pair sits in its own div, so the gap goes on every pair after the first (not dt:first-of-type, which every dt is). */
-  .approve .fields div + div dt { margin-top: 8px; }
-}
 .approve .fields dt { color: var(--mute); }
 .approve .fields dd { margin: 0; color: var(--ink); overflow-wrap: anywhere; }
-.approve .act { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
-/* The lasting choice is quieter than this one's answer: a line of text under the buttons. */
-.approve .always { justify-self: start; min-height: 24px; padding: 0; border: 0; background: none; color: var(--mute); font: inherit; font-size: 12px; line-height: 16px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
-.approve .always:hover:not(:disabled) { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.approve .act { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; }
+.approve .act .btn { height: 36px; padding: 0 16px; border-radius: 10px; font-size: 14px; min-width: 0; }
+.approve .act .primary { display: block; overflow: hidden; text-overflow: ellipsis; }
+.approve .act .btn:not(.primary) { background: color-mix(in srgb, var(--ink) 10%, transparent); }
+.approve .act .btn:not(.primary):hover:not(:disabled) { background: color-mix(in srgb, var(--ink) 16%, transparent); }
+/* A long action name takes a row of its own rather than being cut off. */
+@container (max-width: 250px) { .approve .act { grid-template-columns: minmax(0, 1fr); } }
+.approve .always { display: flex; align-items: center; gap: 8px; min-height: 24px; color: var(--body); font-size: 13px; line-height: 18px; overflow-wrap: anywhere; }
+.ask-more { display: flex; justify-content: center; gap: 12px; margin-top: 8px; }
+.ask-more .link-btn { min-height: 24px; padding: 0 6px; }
 /* A sign-in card with nothing saved: the login is typed here and goes only to the page. */
 .approve .login { margin: 0; display: grid; gap: 8px; }
 .approve .login label { display: grid; gap: 4px; font-size: 12px; color: var(--mute); }
-.approve .login input { height: 32px; padding: 0 10px; border: 1px solid var(--hair-strong); border-radius: var(--r-control); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
+.approve .login input { height: 36px; padding: 0 10px; border: 1px solid var(--hair-strong); border-radius: var(--r-control); background: var(--card); color: var(--ink); font: inherit; font-size: 13px; }
 .approve .login input:focus { outline: 2px solid var(--accent); outline-offset: 2px; }
 .approve .login .note { margin: 0; color: var(--mute); font-size: 12px; }
-:root[data-tone="light"] .approve .body, :root[data-tone="light"] .approve .fields { background: rgba(255, 255, 255, 0.30); box-shadow: inset 0 0 0 1px var(--hair); }
+:root[data-tone="light"] .approve .body { background: rgba(255, 255, 255, 0.42); }
 :root[data-tone="light"] .composer .chip { background: rgba(255, 255, 255, 0.42); }
 
 /* Composer: one sculpted frosted box; soft accent halo on focus matching the unified glass preview. */
 .composer-block { flex: none; }
 .composer { margin: 0 12px 12px; border-radius: var(--r-composer); background: var(--glass-field);
-  box-shadow: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.22); padding: 12px 10px 8px 12px;
-  display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; container-type: inline-size;
+  box-shadow: var(--glass-specular), 0 10px 28px rgba(0, 0, 0, 0.22); padding: 10px 10px 8px 14px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; container-type: inline-size;
   transition: background var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
 :root[data-tone="light"] .composer { box-shadow: var(--glass-specular), 0 6px 20px rgba(0, 0, 0, 0.06); }
 .composer:has(.field:focus) {
@@ -347,32 +374,23 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .composer .crow > .ib:not(.send):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 /* The attach button is only disabled outside the Perch build, which its title says; it keeps the pills' colour. */
 .composer .crow > .ib.attach:disabled { opacity: 1; }
-/* The effort pill shows its word, or a gauge once the composer is narrow (its title still names the level). */
-.eff-i { display: none; }
-/* The model name keeps its room: in the default 400px side chat the effort word folds to a gauge, and below
-   about 360px the Ask or Guard word folds to its shield too (the titles still name both). A folded pill
-   drops its chevron so it never sits alone. */
-@container (max-width: 364px) {
-  .eff-t { display: none; }
-  .eff-i { display: inline-flex; vertical-align: middle; }
-  .crow .pill:has(.eff-t) > svg:last-child { display: none; }
-  .crow .pill:has(.eff-t) { width: 28px; padding: 0; justify-content: center; }
-}
-@container (max-width: 320px) {
+@container (max-width: 270px) {
   .mode-t { display: none; }
-  .crow .pill:has(.mode-t) > svg:last-child { display: none; }
-  .crow .pill:has(.mode-t) { width: 28px; padding: 0; justify-content: center; }
-  .crow .pill:has(.mode-t) .pill-t > svg { margin-right: 0; }
 }
+/* The page messages go with: one quiet line at the top of the box, which can be taken out. */
+.page { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; margin: -2px -4px 0 0; color: var(--mute); font-size: 12px; }
+.page-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.page-n { color: var(--body); }
+.page .ib { width: 24px; height: 24px; }
+button.page { justify-self: start; margin-left: -6px; padding: 0 8px 0 6px; border: 0; border-radius: var(--r-control); background: none; }
+button.page:hover { background: var(--hover); color: var(--ink); }
 .crow > .menu-wrap { flex: none; }
-/* The model name is the last thing to give way: everything else folds before it truncates. */
-.crow > .menu-wrap.model-wrap { flex: 0 1 auto; min-width: 0; }
 .crow > .ib.send { border-radius: 50%; margin-left: 4px; }
 .ib.send > svg.i { animation: icon-pop 140ms var(--ease) both; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 5px; border-radius: var(--r-chip); background: var(--fill); color: var(--body);
   font-size: 12px; justify-self: start; min-width: 0; }
-.chip img.fav { object-fit: contain; background: none; border-radius: 3px; }
-.chip .fav { width: 14px; height: 14px; border-radius: 3px; display: grid; place-items: center; font: 500 9px/1 var(--sans); background: var(--fill-hover); color: var(--ink); flex: none; }
+.fav { width: 16px; height: 16px; border-radius: 4px; display: grid; place-items: center; flex: none; font: 500 10px/1 var(--sans); background: color-mix(in srgb, var(--ink) 14%, transparent); color: var(--ink); }
+img.fav { object-fit: contain; background: none; }
 .chip-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip .d { color: var(--mute); font-family: var(--mono); }
 .field { width: 100%; resize: none; border: 0; outline: none; background: none; color: var(--ink); font-size: 14px; line-height: 20px; padding: 2px 0; min-height: 24px; max-height: 200px; }
@@ -382,7 +400,6 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .ib.send:not(:disabled) { background: var(--btn-bg); color: var(--btn-fg); }
 .ib.send[aria-pressed="true"] { background: var(--accent); color: var(--btn-fg); }
 .ib.send:hover:not(:disabled) { background: color-mix(in srgb, var(--btn-bg) 88%, var(--canvas)); color: var(--btn-fg); }
-.under { display: flex; align-items: center; gap: 4px; padding: 0 12px 12px; color: var(--mute); font-size: 12px; min-width: 0; }
 .composer { position: relative; }
 .me-sched { display: block; font: 12px var(--mono); color: var(--mute); margin-bottom: 4px; }
 .me-files { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
@@ -412,12 +429,11 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .side .thread { animation: fade-in 140ms var(--ease) both; }
 .side .composer { box-shadow: var(--glass-specular), 0 8px 24px rgba(0, 0, 0, 0.18); }
 :root[data-tone="light"] .side .composer { box-shadow: var(--glass-specular), 0 4px 16px rgba(0, 0, 0, 0.06); }
-.side .composer .chip { height: 32px; padding: 0 10px 0 8px; border-radius: 10px; }
-.side-h, .fc-h, .art-h { height: 44px; flex: none; display: flex; align-items: center; gap: 4px; }
+.side-h, .fc-h, .art-h { height: 48px; flex: none; display: flex; align-items: center; gap: 4px; }
 .art-h { border-bottom: 1px solid var(--hair); }
 /* The side chat's header is the panel's only header (the browser draws none): flush to the panel edges,
    the title on the thread's 16px edge, the three buttons packed at the end. */
-.side-h { padding: 0 8px 0 12px; gap: 2px; background: transparent; }
+.side-h { padding: 0 8px 0 16px; gap: 2px; background: transparent; }
 .side-h .dot { margin: 0 4px; }
 .side-h .state { margin-right: 4px; }
 /* In a narrow side chat the title wins: the status keeps its dot (with the words in its title) and the words go to screen readers only. */
@@ -447,7 +463,7 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 
 /* Full-page chat: floats transparently on the unified glass sheet, with matching translucent rails. */
 .full { --mute: var(--mute-glass); height: 100%; display: flex; min-height: 0; background: transparent; }
-.chats { position: relative; width: 224px; flex: none; padding: 10px 8px 16px; display: flex; flex-direction: column; overflow-y: auto; background: color-mix(in srgb, var(--ink) 3%, transparent); border-right: 1px solid var(--hair); animation: panel-in-l var(--t-panel) var(--ease) both; }
+.chats { position: relative; width: 248px; flex: none; padding: 10px 8px 8px; display: flex; flex-direction: column; gap: 8px; background: color-mix(in srgb, var(--ink) 3%, transparent); border-right: 1px solid var(--hair); animation: panel-in-l var(--t-panel) var(--ease) both; }
 :root[data-theme="contrast"] .full, :root[data-theme="contrast"] .center { background: var(--canvas); }
 :root[data-theme="contrast"] .chats { background: var(--side); }
 :root[data-theme="contrast"] .art { background: var(--card); }
@@ -457,7 +473,7 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
   .art { background: var(--card); }
 }
 .chats .empty-note { color: var(--mute); font-size: 13px; padding: 4px 10px; margin: 0; }
-.chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; margin-bottom: 12px; border-radius: var(--r-control); color: var(--mute); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); transition: background var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
+.chats-search { display: flex; align-items: center; gap: 8px; height: 32px; flex: none; padding: 0 10px; border-radius: var(--r-control); color: var(--mute); background: color-mix(in srgb, var(--ink) 5%, transparent); box-shadow: inset 0 0 0 1px var(--hair); transition: background var(--t-hover) var(--ease), box-shadow var(--t-hover) var(--ease); }
 .chats-search:focus-within { background: color-mix(in srgb, var(--ink) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--accent) 68%, transparent); }
 .chats-search input { flex: 1; min-width: 0; padding: 0; border: 0; outline: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; }
 .chats-search input::placeholder { color: var(--mute); }
@@ -471,7 +487,14 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 :root[data-tone="light"] .row.sel { background: color-mix(in srgb, var(--ink) 7%, transparent); }
 :root[data-theme="contrast"] .row.sel { background: var(--nav-on); box-shadow: inset 0 0 0 1px var(--nav-ring); }
 .row.act { color: var(--ink); font-weight: 500; }
-.row.chats-ext { margin-top: 8px; color: var(--mute); font-size: 12px; }
+.new-chat { flex: none; height: 36px; justify-content: flex-start; background: color-mix(in srgb, var(--ink) 9%, transparent); }
+.chats-list { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 12px; margin: 0 -8px; padding: 4px 8px; }
+.chats-list section { display: grid; gap: 1px; }
+.chats-list h2 { margin: 0; padding: 0 10px 2px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
+/* Two lines: the title with its time or state, and the last message under it. */
+.row.chat { height: auto; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 0 8px; padding: 6px 10px; line-height: 19px; }
+.row-p { grid-column: 1 / -1; min-width: 0; color: var(--mute); font-size: 12px; line-height: 17px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.row.chats-ext { color: var(--mute); font-size: 12px; }
 .row.chats-ext > svg { width: 12px; height: 12px; transition: transform var(--t-hover) var(--ease); }
 .row.chats-ext[aria-expanded="true"] > svg { transform: rotate(90deg); }
 .chats-ext-list { display: flex; flex-direction: column; animation: unveil 170ms var(--ease) both; }
@@ -479,14 +502,8 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .row .row-s { flex: none; color: var(--mute); font-size: 12px; font-weight: 400; }
 .row .row-s.err { color: color-mix(in srgb, var(--danger) 80%, var(--ink)); }
 /* On the hover and current-row fills the mute word and the red drop below 4.5:1, so they lift toward ink. */
-.row:is(:hover, .sel) .row-s { color: var(--body); }
+.row:is(:hover, .sel) :is(.row-s, .row-p) { color: var(--body); }
 .row:is(:hover, .sel) .row-s.err { color: color-mix(in srgb, var(--danger) 55%, var(--ink)); }
-/* The hover card is a popup, so it is glass like the menus (no shadow). */
-.chat-tip { position: fixed; z-index: 20; width: 240px; padding: 10px 12px; display: flex; flex-direction: column; gap: 4px; pointer-events: none;
-  background: color-mix(in srgb, var(--raised) 72%, transparent); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
-  border: 1px solid var(--hair-strong); border-radius: var(--r-panel); font-size: 12px; color: var(--mute); animation: tip-in 140ms var(--ease) both; }
-.chat-tip strong { color: var(--ink); font-size: 14px; line-height: 20px; font-weight: 500; }
-.chat-tip .tip-p { font-size: 13px; line-height: 18px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .center { position: relative; flex: 1; min-width: 0; display: flex; flex-direction: column; background: transparent; margin: 0; border-radius: 0; box-shadow: none; overflow: hidden; }
 .fc-h { padding: 0 8px; gap: 2px; container-type: inline-size; }
 /* In a narrow window the chat's title wins: the status keeps its dot (with the words in its title) and the words go to screen readers only. */
@@ -499,13 +516,13 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .fc-h .dot { margin: 0 4px; }
 .title-edit { flex: 1; height: 28px; border: 1px solid var(--hair-strong); border-radius: var(--r-control); background: var(--fill); color: var(--ink); padding: 0 8px; font-size: 14px; }
 .fc-h .btn.small svg.i { width: 14px; height: 14px; }
-.confirm { display: flex; align-items: center; gap: 8px; margin: 0 auto 8px; width: calc(100% - 48px); max-width: 760px; padding: 8px 8px 8px 14px; border-radius: var(--r-panel); font-size: 13px; color: var(--ink); background: var(--glass-card); box-shadow: var(--glass-specular); animation: unveil 180ms var(--ease) both; }
+.confirm { display: flex; align-items: center; gap: 8px; margin: 0 auto 8px; width: calc(100% - 48px); max-width: 640px; padding: 8px 8px 8px 14px; border-radius: var(--r-panel); font-size: 13px; color: var(--ink); background: var(--glass-card); box-shadow: var(--glass-specular); animation: unveil 180ms var(--ease) both; }
 .confirm span { flex: 1; }
-/* One 760px column for the thread and the composer (DESIGN.md minimum 480 still holds). */
-.center .thread { width: 100%; max-width: 808px; margin: 0 auto; padding: 16px 24px 32px; }
-.center .composer-block { width: 100%; max-width: 808px; margin: 0 auto; padding: 0 24px; }
+/* One 640px column for the thread and its dock (DESIGN.md minimum 480 still holds). */
+.center .thread { width: 100%; max-width: 688px; margin: 0 auto; padding: 16px 24px 32px; }
+.center .dock { width: 100%; max-width: 688px; margin: 0 auto; padding: 0 24px; }
+.center .ask { margin: 0 0 16px; }
 .center .composer { margin: 0 0 16px; }
-.center .under { padding: 0 0 12px; }
 
 /* Artifact pane: 360px, resizable, translucent frosted lift over the shared glass sheet */
 .art { position: relative; flex: none; margin: 0; border-radius: 0; border-left: 1px solid var(--hair); box-shadow: none; display: flex; flex-direction: column; background: color-mix(in srgb, var(--ink) 3.5%, transparent); min-height: 0; animation: panel-in-r var(--t-panel) var(--ease) both; }

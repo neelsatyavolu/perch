@@ -4,9 +4,10 @@ import { act } from "preact/test-utils";
 import type { ApprovalCard as Card, ChatMessage, ChatSettings, ModelInfo } from "../src/api/types";
 import { ApprovalCard } from "../src/components/approval";
 import { clampWidth, parseCsv, PANE } from "../src/components/artifact-pane";
-import { ago, ChatList } from "../src/components/chat-list";
+import { ChatList, shortAgo } from "../src/components/chat-list";
 import { chatChoices, chatGroup } from "../src/components/chat-menu";
 import { Composer, PLACEHOLDER } from "../src/components/composer";
+import { Menu } from "../src/components/menu";
 import { fitEffort, matchModels } from "../src/components/model-menu";
 import { PerchDot } from "../src/components/icon";
 import { memo } from "../src/components/memo";
@@ -41,18 +42,24 @@ test("the approval card shows what goes out and its button names the action", as
   expect(buttons.map((b) => b.textContent)).toEqual(["Type and press Enter", "Don’t allow"]);
   expect(buttons.some((b) => /^(ok|confirm)$/i.test(b.textContent ?? ""))).toBe(false);
   await act(async () => buttons[0]!.click());
-  expect(decide).toHaveBeenCalledWith(true, undefined, undefined);
+  expect(decide).toHaveBeenCalledWith(true, undefined, undefined, undefined);
 });
 
-test("a card that offers it can stop asking on its site, and others do not", async () => {
+test("a card that offers it can stop asking on its site, with the answer, and others do not", async () => {
   const decide = mock(async (_ok: boolean, _login?: unknown, _always?: true) => {});
   const el = mount(<ApprovalCard card={{ ...card, alwaysSite: "mail.example" }} onDecide={decide} />);
-  const always = el.querySelector<HTMLButtonElement>("button.always")!;
-  expect(always.textContent).toBe("Always allow on mail.example");
-  await act(async () => always.click());
-  expect(decide).toHaveBeenCalledWith(true, undefined, true);
+  const box = el.querySelector<HTMLInputElement>(".always input")!;
+  expect(el.querySelector(".always")!.textContent).toBe("Don’t ask again on mail.example");
+  await act(async () => box.click());
+  // Ticking it alone answers nothing.
+  expect(decide).not.toHaveBeenCalled();
+  await act(async () => el.querySelector<HTMLElement>(".act .primary")!.click());
+  expect(decide).toHaveBeenLastCalledWith(true, undefined, true, undefined);
+  // Turning the step down never allows the site.
+  await act(async () => el.querySelector<HTMLElement>(".act .btn:not(.primary)")!.click());
+  expect(decide).toHaveBeenLastCalledWith(false, undefined, undefined, undefined);
   act(() => render(<ApprovalCard card={card} onDecide={decide} />, el));
-  expect(el.querySelector("button.always")).toBeNull();
+  expect(el.querySelector(".always")).toBeNull();
 });
 
 test("the approval card leads with what, then where, and its decision buttons are full-size", () => {
@@ -63,7 +70,7 @@ test("the approval card leads with what, then where, and its decision buttons ar
   expect(head.querySelector(".meta .mono")!.textContent).toBe("mail.example");
   expect(el.querySelector(".body")).toBeNull();
   const buttons = [...el.querySelectorAll(".act button")];
-  expect(buttons.map((b) => b.className)).toEqual(["btn primary", "btn outline"]);
+  expect(buttons.map((b) => b.className)).toEqual(["btn primary", "btn"]);
 });
 
 test("a sign-in card with nothing saved asks for the login, and only sends it with Sign in", async () => {
@@ -82,7 +89,7 @@ test("a sign-in card with nothing saved asks for the login, and only sends it wi
   });
   expect(confirm.disabled).toBe(false);
   await act(async () => confirm.click());
-  expect(decide).toHaveBeenCalledWith(true, { username: "grace@example.com", password: "hunter2" }, undefined);
+  expect(decide).toHaveBeenCalledWith(true, { username: "grace@example.com", password: "hunter2" }, undefined, undefined);
   expect(pass!.value).toBe("");
 });
 
@@ -162,13 +169,20 @@ function composer(over: Partial<Parameters<typeof Composer>[0]> = {}) {
   return { el, calls };
 }
 
-test("the composer shows the tab chip, the placeholder and real pickers", () => {
+/** Opens the composer's settings sheet; the summary is what its button says. */
+const openSettings = (el: HTMLElement): HTMLElement => {
+  click(el.querySelector(".set-btn"));
+  return el.querySelector<HTMLElement>(".set-pop")!;
+};
+const summary = (el: HTMLElement) => el.querySelector(".set-btn")!.getAttribute("aria-label");
+const option = (el: HTMLElement, value: string) => el.querySelector<HTMLInputElement>(`input[value="${value}"]`);
+
+test("the composer shows the page it uses, the placeholder, and its settings in one button", () => {
   const { el } = composer();
-  expect(el.querySelector(".chip")!.textContent).toContain("Inbox (3)");
-  expect(el.querySelector(".chip .d")!.textContent).toBe("mail.example");
+  expect(el.querySelector(".page")!.textContent).toContain("Using Inbox (3)");
   expect(el.querySelector("textarea")!.getAttribute("placeholder")).toBe(PLACEHOLDER);
-  const pills = [...el.querySelectorAll(".crow .pill")].map((p) => p.textContent);
-  expect(pills).toEqual(["Guard", "GPT-6 Astra", "High"]);
+  expect([...el.querySelectorAll(".crow .pill")].map((p) => p.textContent)).toEqual(["GuardGPT-6 Astra"]);
+  expect(summary(el)).toBe("Chat settings: Guard, GPT-6 Astra, High effort");
 });
 
 test("Enter sends, Shift+Enter does not, and typing reports the draft", () => {
@@ -199,14 +213,14 @@ test("while a task runs the send button becomes Stop", () => {
   expect(calls.stop).toBe(1);
 });
 
-test("while a task runs, Enter queues a message and ⌘↩ or Steer steers the task with it", () => {
+test("while a task runs, Enter queues a message and ⌘↩ or Send now steers the task with it", () => {
   const sent: { text: string; when?: string }[] = [];
   const { el, calls } = composer({ running: true, draft: "only approved pitches", onSend: (text, extras) => void sent.push({ text, when: extras.when }) });
   const field = el.querySelector("textarea")!;
   act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
   act(() => void field.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", metaKey: true, bubbles: true })));
   click(el.querySelector('[aria-label="Queue message"]'));
-  click([...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Steer") ?? null);
+  click([...el.querySelectorAll("button")].find((b) => b.textContent?.trim() === "Send now") ?? null);
   expect(sent).toEqual([
     { text: "only approved pitches", when: "queue" },
     { text: "only approved pitches", when: "steer" },
@@ -235,18 +249,16 @@ test("waiting messages show above the composer with Send now and Remove", () => 
   expect(removed).toEqual(["q2"]);
 });
 
-test("mode, effort and model pickers change the chat's settings", () => {
+test("the settings sheet changes when Perch asks, the effort and the model", () => {
   const { el, calls } = composer();
-  click(el.querySelector('[aria-label="Permission mode"]'));
-  const options = [...el.querySelectorAll('[role="option"]')];
-  expect(options.map((o) => o.querySelector(".opt-label")!.textContent)).toEqual(["Ask", "Guard", "Skip confirmation"]);
-  click(options[2]!);
+  const sheet = openSettings(el);
+  expect([...sheet.querySelectorAll(".set-opt > span")].map((o) => o.firstChild!.textContent)).toEqual(["Ask", "Guard", "Skip confirmation"]);
+  expect(option(sheet, "guard")!.checked).toBe(true);
+  click(option(sheet, "skip"));
   expect(calls.settings.at(-1)).toEqual({ mode: "skip" });
-  expect(el.querySelector('[aria-label="Tabs the agent may use"]')).toBeNull();
-  click(el.querySelector('[aria-label="Effort"]'));
-  click([...el.querySelectorAll(".eff-labels > span")].find((o) => o.textContent === "Medium")!);
+  click(option(sheet, "medium"));
   expect(calls.settings.at(-1)).toEqual({ effort: "medium" });
-  click(el.querySelector('[aria-label="Model"]'));
+  click(sheet.querySelector('[aria-label="Model"]'));
   // The picker opens on the providers; a provider opens its models.
   expect([...el.querySelectorAll(".mm [role='option']")].map((o) => o.textContent)).toEqual(["ChatGPT", "Claude Code"]);
   click([...el.querySelectorAll(".mm [role='option']")].find((o) => o.textContent === "Claude Code")!);
@@ -257,6 +269,7 @@ test("mode, effort and model pickers change the chat's settings", () => {
 
 test("the model picker searches across providers and works from the keyboard", () => {
   const { el, calls } = composer();
+  openSettings(el);
   click(el.querySelector('[aria-label="Model"]'));
   const search = el.querySelector<HTMLInputElement>(".mm input")!;
   expect(document.activeElement).toBe(search);
@@ -267,7 +280,7 @@ test("the model picker searches across providers and works from the keyboard", (
   expect(calls.settings.at(-1)).toEqual({ model: "opus", effort: "medium" });
   expect(el.querySelector(".mm")).toBeNull();
   click(el.querySelector('[aria-label="Model"]'));
-  const key = (k: string) => act(() => void el.querySelector(".mm input")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+  const key = (k: string) => act(() => void el.querySelector(".mm input")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
   key("ArrowDown");
   key("ArrowRight");
   expect(el.querySelector(".mm-head")!.textContent).toBe("Claude Code");
@@ -275,47 +288,39 @@ test("the model picker searches across providers and works from the keyboard", (
   expect(el.querySelector(".mm-head")).toBeNull();
   key("Escape");
   expect(el.querySelector(".mm")).toBeNull();
+  // Escape closed the model list only; the next one closes the sheet and goes back to its button.
+  expect(el.querySelector(".set-pop")).not.toBeNull();
+  act(() => void el.querySelector(".set-pop")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+  expect(el.querySelector(".set-pop")).toBeNull();
+  expect(document.activeElement).toBe(el.querySelector(".set-btn"));
 });
 
-test("efforts follow the model: the slider has a stop per effort the model takes, and a switch keeps the nearest", () => {
+test("efforts follow the model: the sheet has one choice per effort the model takes, and a switch keeps the nearest", () => {
   const { el } = composer({ models: [{ id: "a", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] }], settings: { ...settings, model: "a" } });
-  click(el.querySelector('[aria-label="Effort"]'));
-  expect([...el.querySelectorAll(".eff-labels > span")].map((o) => o.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
-  expect(el.querySelectorAll(".eff-stop")).toHaveLength(6);
-  expect(el.querySelector(".eff-labels .now")!.textContent).toBe("High");
+  const sheet = openSettings(el);
+  expect([...sheet.querySelectorAll(".seg label")].map((o) => o.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+  expect(sheet.querySelector(".seg .on")!.textContent).toBe("High");
+  expect(option(sheet, "high")!.checked).toBe(true);
   expect(fitEffort(["low", "medium", "high", "xhigh", "max"], "ultra")).toBe("max");
   expect(fitEffort(["medium"], "low")).toBe("medium");
   expect(matchModels(models, "claude code").map((m) => m.id)).toEqual(["opus"]);
 });
 
-test("the effort slider is a slider: arrows, Home and End move it, and Escape closes it", () => {
-  const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
-  const { el, calls } = composer({ models: [{ id: "a", label: "GPT-6 Astra", provider: "ChatGPT", efforts: [...efforts] }], settings: { ...settings, model: "a", effort: "medium" } });
-  click(el.querySelector('[aria-label="Effort"]'));
-  const slider = el.querySelector<HTMLElement>('[role="slider"]')!;
-  expect(document.activeElement).toBe(slider);
-  expect(slider.getAttribute("aria-valuetext")).toBe("Medium");
-  expect(slider.getAttribute("aria-valuenow")).toBe("1");
-  expect(slider.getAttribute("aria-valuemax")).toBe("4");
-  const key = (k: string) => act(() => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
-  key("ArrowRight");
-  expect(calls.settings.at(-1)).toEqual({ effort: "high" });
-  key("ArrowLeft");
-  expect(calls.settings.at(-1)).toEqual({ effort: "low" });
-  key("End");
-  expect(calls.settings.at(-1)).toEqual({ effort: "max" });
-  key("Home");
-  expect(calls.settings.at(-1)).toEqual({ effort: "low" });
-  key("Escape");
-  expect(el.querySelector(".eff-pop")).toBeNull();
-  expect(document.activeElement).toBe(el.querySelector('[aria-label="Effort"]'));
+test("with no model signed in, the sheet offers to sign in", () => {
+  let opened = 0;
+  const { el } = composer({ models: [], host: { openSettings: () => opened++ } });
+  expect(summary(el)).toContain("No model signed in");
+  const sheet = openSettings(el);
+  expect(sheet.querySelector(".seg")).toBeNull();
+  click([...sheet.querySelectorAll("button")].find((b) => b.textContent === "Sign in to a model")!);
+  expect(opened).toBe(1);
 });
 
-test("Fast mode shows in the effort picker only for ChatGPT models, and is kept with the chat", () => {
+test("Fast mode shows in the settings sheet only for ChatGPT models, and is kept with the chat", () => {
   const chatgpt: ModelInfo = { id: "codex:gpt-6-astra", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high"] };
   const claude: ModelInfo = { id: "claude-code:opus", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["low", "medium", "high"] };
   const off = composer({ models: [chatgpt, claude], settings: { ...settings, model: chatgpt.id } });
-  click(off.el.querySelector('[aria-label="Effort"]'));
+  openSettings(off.el);
   const sw = off.el.querySelector<HTMLElement>('[role="switch"]')!;
   expect(sw.getAttribute("aria-checked")).toBe("false");
   expect(document.getElementById(sw.getAttribute("aria-labelledby")!)!.textContent).toBe("Fast mode");
@@ -324,27 +329,28 @@ test("Fast mode shows in the effort picker only for ChatGPT models, and is kept 
   render(null, root);
   root.remove();
   const on = composer({ models: [chatgpt, claude], settings: { ...settings, model: chatgpt.id, fast: true } });
-  expect(on.el.querySelector(".eff-t")!.textContent).toBe("High · Fast");
-  click(on.el.querySelector('[aria-label="Effort"]'));
+  expect(summary(on.el)).toBe("Chat settings: Guard, GPT-6 Astra, High effort, Fast mode");
+  openSettings(on.el);
   click(on.el.querySelector('[role="switch"]'));
   expect(on.calls.settings.at(-1)).toEqual({ fast: false });
   render(null, root);
   root.remove();
   const other = composer({ models: [chatgpt, claude], settings: { ...settings, model: claude.id, fast: true } });
-  click(other.el.querySelector('[aria-label="Effort"]'));
-  expect(other.el.querySelector('[role="slider"]')).not.toBeNull();
+  openSettings(other.el);
+  expect(other.el.querySelector(".seg")).not.toBeNull();
   expect(other.el.querySelector('[role="switch"]')).toBeNull();
-  expect(other.el.querySelector(".eff-t")!.textContent).toBe("High");
+  expect(summary(other.el)).not.toContain("Fast");
 });
 
-test("the picker menu works from the keyboard and closes on Escape", () => {
-  const { el, calls } = composer();
-  click(el.querySelector('[aria-label="Permission mode"]'));
+test("a menu works from the keyboard and closes on Escape", () => {
+  const picked: string[] = [];
+  const el = mount(<Menu<string> label="More" choices={[{ value: "a", label: "A" }, { value: "b", label: "B" }]} selected={["b"]} onPick={(c) => void picked.push(c.value)}>More</Menu>);
+  click(el.querySelector('[aria-label="More"]'));
   const list = el.querySelector('[role="listbox"]')!;
   act(() => void list.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true })));
   act(() => void list.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true })));
-  expect(calls.settings.at(-1)).toEqual({ mode: "ask" });
-  click(el.querySelector('[aria-label="Permission mode"]'));
+  expect(picked).toEqual(["a"]);
+  click(el.querySelector('[aria-label="More"]'));
   act(() => void el.querySelector('[role="listbox"]')!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
   expect(el.querySelector('[role="listbox"]')).toBeNull();
 });
@@ -356,7 +362,7 @@ test("attach and dictate are visible but say why they are off", () => {
   expect(attach.title).toContain("Perch build");
 });
 
-test("the chat list puts pinned chats first, marks unread, failed, selected and running chats, and filters", () => {
+test("the chat list puts chats that need the user first, then pinned ones, previews each, marks unread, failed, selected and running chats, and filters", () => {
   const now = new Date("2026-11-05T12:00:00").getTime();
   const chats = [
     { id: "a", title: "Subscriptions from receipts", updatedAt: new Date("2026-11-05T09:00:00").toISOString(), tab: null, status: "running" as const, preview: "" },
@@ -373,7 +379,8 @@ test("the chat list puts pinned chats first, marks unread, failed, selected and 
   expect(rows()[0]!.getAttribute("aria-label")).toBe("Old, Pinned, Needs your approval");
   expect(el.querySelector(".row.sel")!.textContent).toContain("Subscriptions from receipts");
   expect(el.querySelector(".row.sel .row-s")!.textContent).toBe("Working");
-  expect(rows()[0]!.querySelector(".row-s")!.textContent).toBe("Waiting");
+  expect([...el.querySelectorAll(".chats-list h2")].map((h) => h.textContent)).toEqual(["Needs you", "Earlier"]);
+  expect(rows()[2]!.querySelector(".row-p")!.textContent).toBe("Cheapest is ANA");
   expect(rows()[2]!.querySelector(".row-s")!.textContent).toBe("New");
   expect(rows()[3]!.querySelector(".row-s.err")!.textContent).toBe("Failed");
   click([...el.querySelectorAll(".row.act")].find((r) => r.textContent!.includes("Settings"))!);
@@ -388,12 +395,14 @@ test("the chat list puts pinned chats first, marks unread, failed, selected and 
   expect(rows().map((r) => r.querySelector(".row-t")!.textContent)).toEqual(["Compare SFO to HND fares"]);
 });
 
-test("chat times read as Aside's do", () => {
+test("chat times are short, then a date", () => {
   const now = new Date("2026-11-05T12:00:00Z").getTime();
-  expect(ago("2026-11-05T11:59:30Z", now)).toBe("just now");
-  expect(ago("2026-11-05T11:55:00Z", now)).toBe("5 minutes ago");
-  expect(ago("2026-11-05T09:00:00Z", now)).toBe("3 hours ago");
-  expect(ago("2026-11-04T11:00:00Z", now)).toBe("1 day ago");
+  expect(shortAgo("2026-11-05T11:59:30Z", now)).toBe("now");
+  expect(shortAgo("2026-11-05T11:55:00Z", now)).toBe("5m");
+  expect(shortAgo("2026-11-05T09:00:00Z", now)).toBe("3h");
+  expect(shortAgo("2026-11-04T11:00:00Z", now)).toBe("1d");
+  expect(shortAgo("2026-10-20T12:00:00Z", now)).toMatch(/20/);
+  expect(shortAgo("2025-10-20T12:00:00Z", now)).toMatch(/2025/);
 });
 
 test("the artifact pane keeps its width in range and reads CSV", () => {
@@ -412,8 +421,8 @@ test("system theme follows macOS appearance and Increase Contrast", () => {
 });
 
 test("a working run shows its clock, what the agent said and its steps with the current one marked; approval hides the clock", () => {
-  const working = mount(<LiveRun text="Looking for chinos." steps={["Open shop.example", "Read the page"]} waiting={false} since={new Date(Date.now() - 65_000).toISOString()} />);
-  expect(working.querySelector(".work")?.textContent).toBe("Working for 1m 5s");
+  const working = mount(<LiveRun text="Looking for chinos." steps={[{ label: "Open shop.example", detail: "https://www.shop.example/chinos" }, "Read the page"]} waiting={false} since={new Date(Date.now() - 65_000).toISOString()} />);
+  expect(working.querySelector(".work")?.textContent).toBe("SWorking on shop.example1 min 5 s so far");
   expect(working.textContent).toContain("Looking for chinos.");
   expect([...working.querySelectorAll(".steplist.now li")].map((li) => li.textContent)).toEqual(["Open shop.example", "Read the page"]);
   expect(working.querySelector(".steplist.now li.current")?.textContent).toBe("Read the page");

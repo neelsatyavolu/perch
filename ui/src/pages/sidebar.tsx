@@ -7,14 +7,19 @@
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { ChatPayload, Client } from "../api/client";
-import type { AppInfo, ArtifactMeta, ChatSettings, ChatSummary, TabInfo } from "../api/types";
-import { Composer } from "../components/composer";
+import type { ArtifactMeta, ChatSettings, ChatSummary, TabInfo } from "../api/types";
+import type { SendExtras } from "../components/composer";
+import { Dock } from "../components/dock";
 import { Icon, PerchDot } from "../components/icon";
 import { chatChoices } from "../components/chat-menu";
 import { Menu } from "../components/menu";
+import { webHost } from "../components/site";
+import { Start } from "../components/start";
+import { workSite } from "../components/message";
 import { Thread } from "../components/thread";
 import { applyToList } from "../state/chat";
 import { useChat } from "../state/use-chat";
+import { useInfo } from "../state/use-info";
 import type { PageHost } from "../host/frame-host";
 
 /** What the browser offers the sidebar page; absent in development. */
@@ -23,14 +28,15 @@ export type SidebarHost = PageHost;
 type Props = { client: Client; windowId: string; fallbackTab?: TabInfo | null; host?: SidebarHost };
 
 const SCROLL_SAVE_MS = 500;
-export const SIDEBAR_EMPTY = "Ask Perch about this page, or give it a task on any site you are signed in to.";
 
 /** The header's status words; in a narrow side chat only the dot shows, with these as its tooltip. */
-const STATE_WORDS = { idle: "", running: "Working", waiting: "Waiting for you" } as const;
+const STATE_WORDS = { idle: "", running: "Working", waiting: "Needs you" } as const;
 
 export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
   const chat = useChat(client);
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  /** Tabs whose page the user took out of their messages. */
+  const [withoutPage, setWithoutPage] = useState<readonly string[]>([]);
+  const { info, setInfo, loadInfo } = useInfo(client, chat.setError);
   const [tab, setTab] = useState<TabInfo | null>(null);
   const [recent, setRecent] = useState<ChatSummary[]>([]);
   const [pending, setPending] = useState<Partial<ChatSettings>>({});
@@ -88,6 +94,7 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
 
   /** After the event stream comes back: events sent while it was down are lost, so reload what is shown. */
   const resync = async () => {
+    loadInfo();
     void client.chats().then(setRecent).catch(() => undefined);
     const s = await client.windowState(windowId).catch(() => null);
     if (!s) return;
@@ -101,7 +108,7 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
   };
 
   useEffect(() => {
-    void client.info().then(setInfo).catch((e: Error) => chat.setError(e.message));
+    loadInfo();
     void client.chats().then(setRecent).catch(() => undefined);
     void client
       .windowState(windowId)
@@ -151,6 +158,11 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
   const status = view.run ? (view.run.approval ? "waiting" : "running") : "idle";
   const settings: ChatSettings = view.chat?.settings ?? { ...(info?.defaults ?? { mode: "guard", model: "", effort: "medium", scope: "current" }), ...pending };
   const others = recent.filter((c) => c.id !== view.chat?.id);
+  // Every way of sending goes through here, so a page the user took out never goes along.
+  const usesPage = !withoutPage.includes(tab?.id ?? "");
+  const send = (text: string, extras?: SendExtras) => chat.send(text, usesPage ? (tab ?? undefined) : undefined, () => attach(), usesPage ? extras : { ...extras, noPage: true });
+  // Watch is for work somewhere else: a task on the page the user is looking at is already in view.
+  const elsewhere = view.run !== null && !view.run.runId.startsWith("held-") && workSite(view.run.steps, tab) !== webHost(tab?.url);
   // A tab with no chat yet reads New chat, as does a chat before its first reply names it.
   const title = view.chat?.title ?? "New chat";
 
@@ -185,8 +197,21 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
         client={client}
         view={view}
         error={chat.error}
-        empty={loaded ? SIDEBAR_EMPTY : ""}
-        onDecide={chat.decide}
+        empty={
+          loaded ? (
+            <Start
+              tab={tab}
+              usesPage={usesPage}
+              drafting={chat.draft.trim() !== ""}
+              onStart={(text) => void send(text)}
+              chats={others}
+              onOpen={(id) => void chat.run(() => attach(id))}
+              noModel={info?.models.length === 0}
+              onOpenSettings={host?.openSettings}
+            />
+          ) : null
+        }
+        onWatch={elsewhere ? () => void chat.watch() : undefined}
         onOpenArtifact={openArtifact}
         onScroll={(top) => {
           const s = scroll.current;
@@ -196,11 +221,13 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
         }}
       />
       {/* One composer per tab: its files, @ picks and dictation never carry over to another tab. */}
-      <Composer
+      <Dock
         key={tab?.id ?? "none"}
+        approval={view.run?.approval ?? null}
+        onDecide={chat.decide}
         draft={chat.draft}
         onDraft={chat.setDraft}
-        onSend={(text, extras) => chat.send(text, tab ?? undefined, () => attach(), extras)}
+        onSend={send}
         host={host}
         listTabs={() => client.tabs()}
         uploadFile={(name, data) => client.pasteFile(name, data)}
@@ -211,8 +238,10 @@ export function Sidebar({ client, windowId, fallbackTab = null, host }: Props) {
         onUnqueue={(id) => void chat.unqueue(id)}
         onSendNow={(id) => void chat.sendQueuedNow(id)}
         tab={tab}
+        usesPage={usesPage}
+        onUsesPage={(uses) => tab && setWithoutPage((ids) => [...ids.filter((id) => id !== tab.id), ...(uses ? [] : [tab.id])])}
         settings={settings}
-        models={info?.models ?? []}
+        models={info?.models}
         onSettings={(patch) => void chat.setSettings(patch, (p) => setPending((s) => ({ ...s, ...p })))}
         autoFocus
       />

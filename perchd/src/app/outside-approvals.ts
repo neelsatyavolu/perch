@@ -42,7 +42,8 @@ export class OutsideApprovals {
   async approve(label: string, request: ApprovalRequest, tabs: () => string[] = () => [], signal?: AbortSignal, session = label): Promise<boolean> {
     if (await this.review(label, request, tabs, signal, session)) return true;
     if (signal?.aborted) return false;
-    const { id: _, chatId: __, runId: ___, ...card } = describeApproval(request, { id: "", chatId: "", runId: "" });
+    // Only a chat's own run can take back changed text (RunManager.decide).
+    const { id: _, chatId: __, runId: ___, editable: ____, ...card } = describeApproval(request, { id: "", chatId: "", runId: "" });
     return this.ask(label, card, tabs, signal);
   }
 

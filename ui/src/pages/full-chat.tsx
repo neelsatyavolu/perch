@@ -5,10 +5,11 @@
 
 import { useCallback, useEffect, useRef, useState } from "preact/hooks";
 import type { Client } from "../api/client";
-import type { AppInfo, ArtifactMeta, ChatMessage, ChatSettings, ChatSummary } from "../api/types";
+import type { ArtifactMeta, ChatMessage, ChatSettings, ChatSummary } from "../api/types";
 import { ArtifactPane, PANE } from "../components/artifact-pane";
 import { ChatList } from "../components/chat-list";
-import { Composer } from "../components/composer";
+import { Dock } from "../components/dock";
+import { Start } from "../components/start";
 import { Icon, PerchDot } from "../components/icon";
 import { OutputsPanel } from "../components/files";
 import { Menu } from "../components/menu";
@@ -16,10 +17,10 @@ import { Thread } from "../components/thread";
 import { applyToList } from "../state/chat";
 import { readPref, writePref } from "../state/prefs";
 import { useChat } from "../state/use-chat";
+import { useInfo } from "../state/use-info";
 import type { PageHost } from "../host/frame-host";
 
 const LIST_BREAKPOINT = 1100;
-export const EMPTY ="Ask Perch to do something on the web. It works in its own tabs, and asks before it pays or does something you didn't ask for.";
 
 type Props = { client: Client; initialChat?: string | null; initialAsk?: string | null; onNavigate?: (chatId: string | null) => void; host?: PageHost };
 
@@ -32,11 +33,11 @@ function saveFile(name: string, text: string): void {
 }
 
 /** The header's status words; in a narrow header only the dot shows, with these as its tooltip. */
-const STATE_WORDS = { idle: "", running: "Working", waiting: "Waiting for your approval" } as const;
+const STATE_WORDS = { idle: "", running: "Working", waiting: "Needs you" } as const;
 
 export function FullChat({ client, initialChat = null, initialAsk = null, onNavigate, host }: Props) {
   const chat = useChat(client);
-  const [info, setInfo] = useState<AppInfo | null>(null);
+  const { info, setInfo, loadInfo } = useInfo(client, chat.setError);
   const [list, setList] = useState<ChatSummary[]>([]);
   const [listOpen, setListOpen] = useState(() => window.innerWidth >= LIST_BREAKPOINT && readPref("chat.list", true));
   const [artifact, setArtifact] = useState<ArtifactMeta | null>(null);
@@ -73,7 +74,7 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
   };
 
   useEffect(() => {
-    void client.info().then(setInfo).catch((e: Error) => chat.setError(e.message));
+    loadInfo();
     void client.chats().then(setList).catch(() => undefined);
     if (initialChat) void open(initialChat);
     let dropped = false;
@@ -87,6 +88,7 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
         if (!connected) dropped = true;
         else if (dropped) {
           dropped = false;
+          loadInfo();
           // Events sent while the stream was down are lost: reload the list and the open chat.
           void client.chats().then(setList).catch(() => undefined);
           const id = chat.unsent().chatId;
@@ -237,20 +239,22 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
           client={client}
           view={view}
           error={chat.error}
-          empty={EMPTY}
+          empty={<Start tab={null} drafting={chat.draft.trim() !== ""} onStart={(text) => void chat.send(text, undefined, create)} noModel={info?.models.length === 0} onOpenSettings={host?.openSettings} />}
+          onWatch={view.run && !view.run.runId.startsWith("held-") ? () => void chat.watch() : undefined}
           selectedArtifact={artifact?.id ?? null}
-          onDecide={chat.decide}
           onOpenArtifact={setArtifact}
           onBranch={branch}
         />
-        <Composer
+        <Dock
+          approval={view.run?.approval ?? null}
+          onDecide={chat.decide}
           draft={chat.draft}
           onDraft={chat.setDraft}
           onSend={(text, extras) => chat.send(text, undefined, create, extras)}
           host={host}
           listTabs={() => client.tabs()}
-        uploadFile={(name, data) => client.pasteFile(name, data)}
-        previewFile={(id) => client.filePreview(id)}
+          uploadFile={(name, data) => client.pasteFile(name, data)}
+          previewFile={(id) => client.filePreview(id)}
           onStop={() => void chat.stop()}
           running={Boolean(view.run)}
           queued={view.queued}
@@ -258,7 +262,7 @@ export function FullChat({ client, initialChat = null, initialAsk = null, onNavi
           onSendNow={(id) => void chat.sendQueuedNow(id)}
           tab={null}
           settings={settings}
-          models={info?.models ?? []}
+          models={info?.models}
           onSettings={(patch) => void chat.setSettings(patch, (p) => setPending((s) => ({ ...s, ...p })))}
           autoFocus
         />

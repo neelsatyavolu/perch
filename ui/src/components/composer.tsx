@@ -1,35 +1,30 @@
 /**
- * The composer (spec 7.6): one box holding the current tab chip, the message field and a single
- * row with attach, the permission mode, the model and effort pickers, and one round button that
+ * The composer (spec 7.6): one box holding the page it uses, the message field and a single row
+ * with attach, one button for the chat's settings (settings-menu.tsx), and one round button that
  * dictates while the field is empty, sends once there is text, and stops a running task. While a
- * task runs, a message waits its turn (Enter) or steers the task now (⌘↩, or Steer); waiting
+ * task runs, a message waits its turn (Enter) or steers the task now (⌘↩, or Send now); waiting
  * messages show above the field, each with Send now and Remove.
  */
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import { petalBurst } from "./petals";
-import type { ChatSettings, Effort, Mode, ModelInfo, QueuedMessage, TabInfo } from "../api/types";
+import type { ChatSettings, ModelInfo, QueuedMessage, TabInfo } from "../api/types";
 import type { PageHost } from "../host/frame-host";
 import type { AttachedFile } from "../host/protocol";
 import { Icon } from "./icon";
 import { applyMention, keptMentions, matchTabs, mentionLabel, mentionQuery } from "./mentions";
 import { Menu, type Choice } from "./menu";
-import { EffortMenu, takesFastMode } from "./effort-menu";
-import { fitEffort, ModelMenu, modelName } from "./model-menu";
-import { ProviderMark } from "./provider-mark";
+import { SettingsMenu } from "./settings-menu";
+import { SiteIcon, webHost } from "./site";
 
 /** What a message carries besides its text. `when`, while a task runs: wait for it, or steer it now. */
 export type SendExtras = { files: AttachedFile[]; mentions: TabInfo[]; when?: "queue" | "steer" };
 
-export const PLACEHOLDER = "Ask Perch a task, @ for context";
+export const PLACEHOLDER = "Ask or give Perch a task, @ for tabs";
+export const PLACEHOLDER_RUNNING = "Add a detail or change course";
+export const PLACEHOLDER_CORRECTING = "Say what to do instead";
 
-const MODES: Choice<Mode>[] = [
-  { value: "ask", label: "Ask", hint: "Asks before every change" },
-  { value: "guard", label: "Guard", hint: "Asks before buying, and before sends or deletes you didn't ask for" },
-  { value: "skip", label: "Skip confirmation", hint: "Runs without asking; payments still ask" },
-];
-
-type ComposerProps = {
+export type ComposerProps = {
   draft: string;
   onDraft: (text: string) => void;
   /** Resolving false means it was not sent, so the files and @ picks stay for another try. */
@@ -42,7 +37,7 @@ type ComposerProps = {
   onSendNow?: (id: string) => void;
   tab: TabInfo | null;
   settings: ChatSettings;
-  models: ModelInfo[];
+  models: ModelInfo[] | undefined;
   onSettings: (patch: Partial<ChatSettings>) => void;
   autoFocus?: boolean;
   /** The browser's file panel and dictation; without them the buttons say why they are off. */
@@ -53,6 +48,13 @@ type ComposerProps = {
   uploadFile?: (name: string, base64: string) => Promise<AttachedFile>;
   /** An attached image as a data: URL, for its thumbnail; null for other files. */
   previewFile?: (id: string) => Promise<string | null>;
+  /** Out of view behind an approval, with everything in it kept. */
+  hidden?: boolean;
+  /** Whether messages go with the open page (`tab`), and the way to take it out or put it back. */
+  usesPage?: boolean;
+  onUsesPage?: (uses: boolean) => void;
+  /** Beside an approval: what is sent goes instead of the step that is waiting. */
+  correcting?: boolean;
 };
 
 /** A file read in the page: its data: URL (the thumbnail of an image) and its base64 bytes. */
@@ -83,14 +85,6 @@ function fileSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function host(url: string): string {
-  try {
-    return new URL(url).hostname;
-  } catch {
-    return "";
-  }
-}
-
 export function Composer(p: ComposerProps) {
   const field = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -98,7 +92,7 @@ export function Composer(p: ComposerProps) {
     if (!el) return;
     el.style.height = "auto";
     el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
-  }, [p.draft]);
+  }, [p.draft, p.hidden]);
   useEffect(() => {
     if (p.autoFocus) field.current?.focus();
   }, []);
@@ -145,7 +139,7 @@ export function Composer(p: ComposerProps) {
     petalBurst(document.querySelector(".composer .send"));
     const sentFiles = files;
     const sentPicks = picked;
-    const when = p.running ? (steer ? "steer" : "queue") : undefined;
+    const when = p.running ? (steer || p.correcting ? "steer" : "queue") : undefined;
     void Promise.resolve(p.onSend(text, { files: sentFiles, mentions: keptMentions(text, sentPicks), ...(when ? { when } : {}) })).then((ok) => {
       if (ok === false) return;
       setFiles((list) => list.filter((f) => !sentFiles.includes(f)));
@@ -288,8 +282,6 @@ export function Composer(p: ComposerProps) {
   const canAttach = Boolean(p.host?.chooseFiles);
   const canAttachFolder = canAttach && Boolean(p.host?.chooseFolder);
   const canDictate = Boolean(p.host?.startDictation);
-  const model = p.models.find((m) => m.id === p.settings.model);
-  const modelLabel = model ? modelName(model.label) : p.models.length ? "Pick a model" : "No model signed in";
   // The round button: stop while a task runs, the microphone while there is nothing to send, send
   // otherwise (with a small microphone beside it, to dictate after what is typed).
   const typed = Boolean(p.draft.trim()) || files.length > 0;
@@ -297,7 +289,7 @@ export function Composer(p: ComposerProps) {
   const queued = p.queued ?? [];
 
   return (
-    <div class="composer-block">
+    <div class="composer-block" hidden={p.hidden}>
       {queued.length > 0 && (
         <ol class="queued" aria-label="Messages waiting to send">
           {queued.map((q) => (
@@ -327,11 +319,28 @@ export function Composer(p: ComposerProps) {
                 }}
               >
                 <span class="opt-label">{mentionLabel(t)}</span>
-                <span class="opt-hint">{host(t.url)}</span>
+                <span class="opt-hint">{webHost(t.url)}</span>
               </li>
             ))}
           </ul>
         )}
+        {p.tab && webHost(p.tab.url) &&
+          (p.usesPage !== false ? (
+            <div class="page" title={p.tab.url}>
+              <SiteIcon site={webHost(p.tab.url)} page={p.tab} />
+              <span class="page-t">
+                Using <span class="page-n">{p.tab.title || "Untitled"}</span>
+              </span>
+              <button type="button" class="ib" aria-label="Stop using this page" title="Send without this page" onClick={() => p.onUsesPage?.(false)}>
+                <Icon name="x" size={14} />
+              </button>
+            </div>
+          ) : (
+            <button type="button" class="page off" onClick={() => p.onUsesPage?.(true)}>
+              <Icon name="plus" size={14} />
+              <span class="page-t">Use this page</span>
+            </button>
+          ))}
         {files.length > 0 && (
           <div class="files">
             {files.map((f) => (
@@ -347,23 +356,12 @@ export function Composer(p: ComposerProps) {
             ))}
           </div>
         )}
-        {p.tab && (
-          <span class="chip" title={p.tab.url}>
-            {p.tab.favicon ? (
-              <img class="fav" src={p.tab.favicon} alt="" />
-            ) : (
-              <span class="fav">{(host(p.tab.url) || "?").charAt(0).toUpperCase()}</span>
-            )}
-            <span class="chip-t">{p.tab.title || "Untitled"}</span>
-            <span class="d">{host(p.tab.url)}</span>
-          </span>
-        )}
         <textarea
           ref={field}
           class="field"
           rows={1}
           value={p.draft}
-          placeholder={PLACEHOLDER}
+          placeholder={p.correcting ? PLACEHOLDER_CORRECTING : p.running ? PLACEHOLDER_RUNNING : PLACEHOLDER}
           aria-label="Message"
           onInput={(e) => p.onDraft((e.target as HTMLTextAreaElement).value)}
           onKeyDown={onKey}
@@ -387,40 +385,19 @@ export function Composer(p: ComposerProps) {
             <Icon name="plus" />
           </button>
           )}
-          <Menu label="Permission mode" stacked choices={MODES} selected={[p.settings.mode]} onPick={(c) => p.onSettings({ mode: c.value })}>
-            <Icon name="shield" size={14} />
-            {/* Ask and Guard fold to the shield in a narrow side chat; Skip confirmation always says so. */}
-            <span class={p.settings.mode === "skip" ? undefined : "mode-t"}>{MODES.find((m) => m.value === p.settings.mode)?.label}</span>
-          </Menu>
+          <SettingsMenu settings={p.settings} models={p.models} onSettings={p.onSettings} onOpenSettings={p.host?.openSettings} />
           <div class="grow" />
-          <ModelMenu
-            models={p.models}
-            selected={p.settings.model}
-            onPick={(next) => {
-              const effort = fitEffort(next.efforts, p.settings.effort);
-              p.onSettings({ model: next.id, ...(effort !== p.settings.effort ? { effort } : {}) });
-            }}
-          >
-            {model && <ProviderMark provider={model.provider} size={12} />}
-            {modelLabel}
-          </ModelMenu>
-          {model && model.efforts.length > 0 && (
-            <EffortMenu
-              efforts={model.efforts}
-              effort={p.settings.effort}
-              onEffort={(effort) => p.onSettings({ effort })}
-              {...(takesFastMode(model.id) ? { fast: p.settings.fast === true, onFast: (fast: boolean) => p.onSettings({ fast }) } : {})}
-            />
-          )}
           {p.running && typed ? (
             <>
               <button type="button" class="ib" aria-label="Stop task" title="Stop task" onClick={p.onStop}>
                 <Icon name="stop" size={14} />
               </button>
-              <button type="button" class="btn quiet small steer" title="Stop the task and send this now (⌘↩)" onClick={() => send(true)}>
-                Steer
-              </button>
-              <button type="button" class="ib send" aria-label="Queue message" title="Send when the task finishes (↩)" onClick={() => send()}>
+              {!p.correcting && (
+                <button type="button" class="btn quiet small steer" title="Stop the task and send this now (⌘↩)" onClick={() => send(true)}>
+                  Send now
+                </button>
+              )}
+              <button type="button" class="ib send" aria-label={p.correcting ? "Send instead" : "Queue message"} title={p.correcting ? "Skip the waiting step and send this (↩)" : "Send when the task finishes (↩)"} onClick={() => send()}>
                 <Icon key="queue-send" name="send" />
               </button>
             </>

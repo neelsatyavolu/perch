@@ -148,7 +148,7 @@ export function renderCss(d: Design): string {
     '  --serif: "Newsreader", Georgia, serif;',
     "  --ease: cubic-bezier(0.2, 0, 0, 1);",
     "  --t-hover: 120ms; --t-menu: 180ms; --t-panel: 240ms;",
-    "  --r-control: 8px; --r-panel: 12px; --r-chip: 8px; --r-composer: 16px;",
+    "  --r-control: 8px; --r-panel: 12px; --r-chip: 8px; --r-composer: 20px;",
     `  --ok: ${d.ok}; --warn: ${d.warn};`,
     "}",
   ];

@@ -131,3 +131,18 @@ test("only an outside agent's work is reported as outside: its steps, its held c
   await runs.idleFor(chat.id);
   expect(outsides).not.toContain(false);
 });
+
+test("a card held while an outside agent's steps are listed marks the chat as waiting", async () => {
+  const runs = manager(async function* () {});
+  const chat = await chats.create({ settings });
+  runs.observeStep(chat.id, "Codex is working in Perch", { label: "Clicked" });
+  expect(runs.status(chat.id)).toBe("running");
+  const answer = runs.hold(chat.id, { title: "Pay ¥2,640", site: "trains.example", kind: "payment", confirm: "Purchase", danger: true });
+  const { card } = await waitFor(() => of("run.approval")[0]);
+  expect(runs.status(chat.id)).toBe("waiting");
+  runs.decide(card.id, false);
+  expect(await answer).toBe(false);
+  expect(runs.status(chat.id)).toBe("running");
+  runs.cancel(chat.id);
+  await runs.idleFor(chat.id);
+});

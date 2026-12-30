@@ -10,3 +10,8 @@ test("a queued message can be sent now or removed", () => {
   expect(steer && steer !== "method" ? steer.params : null).toEqual([chat, queued]);
   expect(remove && remove !== "method" ? remove.params : null).toEqual([chat, queued]);
 });
+
+test("a chat's agent tab can be brought to the front", () => {
+  const watch = match("POST", `/api/chats/${chat}/watch`);
+  expect(watch && watch !== "method" ? watch.params : null).toEqual([chat]);
+});

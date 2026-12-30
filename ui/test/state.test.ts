@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test";
 import type { ApprovalCard, Chat, ChatMessage, ChatSummary } from "../src/api/types";
+import { createClient } from "../src/api/client";
 import { readConfig } from "../src/api/config";
 import { applyToList, applyToView, emptyView, type ChatView } from "../src/state/chat";
 
@@ -108,4 +109,9 @@ test("each step remembers how much the agent had said when it came, so the text 
   // A run shown from a snapshot has no marks: its earlier steps count as 0.
   const snap: ChatView = { ...v, run: { runId: "r1", chatId: "c1", text: "Said.", steps: [{ label: "a" }], approval: null } };
   expect(applyToView(snap, { type: "run.step", chatId: "c1", runId: "r1", label: "b" }).run!.marks).toEqual([0, 5]);
+});
+
+test("an agent that isn't listening yet is explained in plain words", async () => {
+  const client = createClient("http://127.0.0.1:1", "t", { fetch: (() => Promise.reject(new TypeError("Failed to fetch"))) as unknown as typeof fetch });
+  await expect(client.info()).rejects.toThrow("Perch is still starting. Try again in a moment");
 });

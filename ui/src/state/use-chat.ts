@@ -84,7 +84,7 @@ export function useChat(client: Client) {
    * Sends to the open chat, or to the chat `ensure` creates when none is open. Resolves true once
    * sent. On failure the text comes back, if that chat is still shown and nothing new was typed.
    */
-  const send = async (text: string, context: TabInfo | undefined, ensure: () => Promise<string>, extras?: SendExtras): Promise<boolean> => {
+  const send = async (text: string, context: TabInfo | undefined, ensure: () => Promise<string>, extras?: Partial<SendExtras> & { noPage?: true }): Promise<boolean> => {
     let sent = false;
     await guard(async () => {
       const chatId = view.chat?.id ?? (await ensure());
@@ -94,7 +94,7 @@ export function useChat(client: Client) {
       clearTimeout(c.timer);
       setDraftState("");
       try {
-        await client.send(chatId, text, context, { files: extras?.files.map((f) => f.id), mentions: extras?.mentions.map((t) => t.id), ...(extras?.when ? { when: extras.when } : {}) });
+        await client.send(chatId, text, context, { files: extras?.files?.map((f) => f.id), mentions: extras?.mentions?.map((t) => t.id), ...(extras?.when ? { when: extras.when } : {}), ...(extras?.noPage ? { noPage: true as const } : {}) });
       } catch (e) {
         if (current.current.chatId === chatId && current.current.draft === "") setDraft(text);
         throw e;
@@ -128,7 +128,12 @@ export function useChat(client: Client) {
     });
   const unqueue = (queuedId: string) => onQueued(queuedId, (chatId) => client.unqueue(chatId, queuedId));
   const sendQueuedNow = (queuedId: string) => onQueued(queuedId, (chatId) => client.sendQueuedNow(chatId, queuedId));
-  const decide = (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true) => guard(() => client.decide(approvalId, approved, login, always));
+  const decide = (approvalId: string, approved: boolean, login?: { username: string; password: string }, always?: true, text?: string) => guard(() => client.decide(approvalId, approved, login, always, text));
+  /** Shows the tab the task works in; one that has none of its own says so. */
+  const watch = () =>
+    guard(async () => {
+      if (view.chat && !(await client.watch(view.chat.id)).shown) throw new Error("Perch has no tab of its own open for this task right now");
+    });
   const setSettings = (patch: Partial<ChatSettings>, apply: (patch: Partial<ChatSettings>) => void = () => {}) =>
     guard(async () => {
       if (!view.chat) apply(patch);
@@ -157,5 +162,5 @@ export function useChat(client: Client) {
 
   useEffect(() => () => void saveDraft(), [saveDraft]);
 
-  return { view, setView, show, unsent, onEvent, draft, setDraft, saveDraft, send, stop, unqueue, sendQueuedNow, decide, setSettings, error, setError, run: guard };
+  return { view, setView, show, unsent, onEvent, draft, setDraft, saveDraft, send, stop, unqueue, sendQueuedNow, decide, watch, setSettings, error, setError, run: guard };
 }

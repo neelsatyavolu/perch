@@ -118,6 +118,12 @@ export function modelsPages(deps: PagesDeps): Methods<"listProviders" | "signIn"
     return view(page, await (await registry()).listProviders());
   }
 
+  /** The provider as it is after a change, once the chats' models have caught up. */
+  async function changed(page: PageProvider): Promise<Provider> {
+    await deps.models.changed?.();
+    return provider(page);
+  }
+
   async function waitForSignIn(r: ModelRegistry, id: ProviderId): Promise<void> {
     const until = Date.now() + (deps.models.signInTimeoutMs ?? SIGN_IN_TIMEOUT_MS);
     while (Date.now() < until) {
@@ -184,7 +190,7 @@ export function modelsPages(deps: PagesDeps): Methods<"listProviders" | "signIn"
         else await deps.models.openUrl(url);
         await waitForSignIn(r, id);
       } else throw new AppError(`${NAMES[page]} connects with a key or an endpoint`);
-      return provider(page);
+      return changed(page);
     },
     async finishSignIn([raw, code]) {
       const page = v.oneOf(raw, "id", PAGE_IDS);
@@ -193,14 +199,14 @@ export function modelsPages(deps: PagesDeps): Methods<"listProviders" | "signIn"
       if (id !== "claude" && id !== "grok" && id !== "codex") throw new AppError(`${NAMES[page]} doesn't sign in with a code`);
       const r = await registry();
       await registryCall(() => r.finishSignIn(id, v.text(code, "code", 4096)));
-      return provider(page);
+      return changed(page);
     },
     async signOut([raw]) {
       const page = v.oneOf(raw, "id", PAGE_IDS);
       const r = await registry();
       const ids = page === "local" ? ENDPOINTS : [fromPage(page)];
       for (const id of ids) await registryCall(() => r.signOut(id));
-      return provider(page);
+      return changed(page);
     },
     async connectProvider([input]) {
       const o = v.object(input, '"input"');
@@ -210,7 +216,7 @@ export function modelsPages(deps: PagesDeps): Methods<"listProviders" | "signIn"
         const page = v.oneOf(o.provider, "provider", KEY_PROVIDERS);
         requireProvider(page);
         await registryCall(() => r.setKey(page, v.text(o.key, "key", 1000)));
-        return provider(page);
+        return changed(page);
       }
       if (o.kind !== "endpoint") throw new AppError('"kind" must be one of api-key, endpoint');
       v.onlyKeys(o, ["kind", "name", "baseUrl", "key"]);
@@ -219,7 +225,7 @@ export function modelsPages(deps: PagesDeps): Methods<"listProviders" | "signIn"
       const baseUrl = v.text(o.baseUrl, "baseUrl", 2000).trim();
       const key = v.optionalText(o.key, "key", 1000);
       await registryCall(() => r.connectEndpoint("custom", { baseUrl, key: key?.trim() ? key : null }));
-      return provider("local");
+      return changed("local");
     },
     async listModels() {
       const r = await registry();

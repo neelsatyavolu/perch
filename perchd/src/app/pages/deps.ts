@@ -50,6 +50,8 @@ export type PagesDeps = {
     openAndWatch?: (url: string, done: (address: string) => boolean, timeoutMs: number) => Promise<string | null>;
     /** How long signIn waits for the sign-in page to finish. */
     signInTimeoutMs?: number;
+    /** Called after a provider is connected or signed out, before the page hears back, so the chats' models are right when it looks. */
+    changed?: () => Promise<void>;
   };
   mcp: {
     store: RegistryStore;

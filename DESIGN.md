@@ -81,7 +81,7 @@ State colours: ok `#4FBF85`, warn `#D9A23A`, danger `#EE5A4B` on dark themes, `#
 
 ## Setup and "What Perch can do"
 
-- **Setup** is four steps: bring your things over, connect your AI, when it asks first, make it yours. Every step has one main button at its foot and a way to leave it for later. Chats need a plan, Claude Code or Codex; API keys and local models only run memory and routines, and setup says so. Extra choices (what to bring, API keys, permissions macOS wants) show only when they're needed, and rows for 1Password and coding agents only where those are installed.
+- **Setup** is four steps: bring your things over, connect your AI, when it asks first, make it yours. Every step has one main button at its foot and a way to leave it for later. Chats run on a plan, Claude Code, Codex, an API key or a local model that can use tools; setup says so when none of the connected ones can. Extra choices (what to bring, API keys, permissions macOS wants) show only when they're needed, and rows for 1Password and coding agents only where those are installed.
 - A 600px column, title in Newsreader 44px, one-line lead, then the content, with the buttons right under it. In a short window the content scrolls and the buttons stay in view; nothing solid sits behind them.
 - **What Perch can do** (perch://tour) opens after setup and stays reachable from the command bar and Settings, under About. Five things to try for real, then a list of everything else, each with its page or shortcut. A new feature gets a row there. One 640px column, since the side chat sits beside it; its pages open in new tabs.
 

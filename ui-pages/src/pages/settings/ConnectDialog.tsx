@@ -81,7 +81,7 @@ export function ConnectDialog({ provider, onClose, onDone }: Props) {
             <Field label="Name" error={errorFor("name")}>
               {(a) => <input class="field" value={name} onInput={(e) => setName((e.currentTarget as HTMLInputElement).value)} {...a} />}
             </Field>
-            <Field label="Address" hint="Any OpenAI-compatible endpoint, such as Ollama or LM Studio" error={errorFor("url")}>
+            <Field label="Address" hint="Ollama, LM Studio or any OpenAI-compatible server. Chats need a model that can use tools, with a context length of 32,000 or more. Small models make more mistakes." error={errorFor("url")}>
               {(a) => <input class="field mono" value={url} spellcheck={false} onInput={(e) => setUrl((e.currentTarget as HTMLInputElement).value)} {...a} />}
             </Field>
           </>

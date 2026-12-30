@@ -69,10 +69,10 @@ export function Start({ tab, usesPage = true, drafting = false, onStart, chats =
         <section>
           <h2>Before you start</h2>
           <div class="start-card">
-            <p>Perch needs a model to work with. Sign in with a plan you already have, or add a key.</p>
+            <p>Perch needs a model to work with. Use a plan you already have, an API key, or a model on this Mac.</p>
             {onOpenSettings && (
               <button type="button" class="btn primary" onClick={onOpenSettings}>
-                Sign in to a model
+                Connect a model
               </button>
             )}
           </div>

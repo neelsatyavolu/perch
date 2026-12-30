@@ -320,7 +320,7 @@ test("the effort slider is a slider: arrows, Home and End move it, and Escape cl
 test("with no model signed in, the model picker leads to Settings, and there is no effort to pick", () => {
   let opened = 0;
   const { el } = composer({ models: [], host: { openSettings: () => opened++ } });
-  expect(el.querySelector('[aria-label="Model"]')!.textContent).toBe("No model signed in");
+  expect(el.querySelector('[aria-label="Model"]')!.textContent).toBe("No model connected");
   expect(el.querySelector('[aria-label="Effort"]')).toBeNull();
   click(el.querySelector('[aria-label="Model"]'));
   click(el.querySelector(".mm-settings"));

@@ -16,6 +16,7 @@ import type { LoopbackStarter } from "./loopback";
 import { createSubscriptionAuth, type SubscriptionId } from "./oauth";
 import { checkApiKey, PROVIDERS, ProviderError, secretName, type ProviderAuth, type ProviderKind } from "./providers";
 import { resolveRole, resolveRoles, validateRoleChoice, type Availability, type ResolvedRole } from "./roles";
+import { textOnly } from "./text-only";
 import type { Effort, Model } from "./types";
 
 const LIST_TTL_MS = 10 * 60_000;
@@ -71,7 +72,11 @@ export function createModelRegistry(opts: RegistryOptions) {
   let catalogCache: { at: number; value: Promise<ModelCatalog> } | null = null;
   let probeCache: { at: number; value: Promise<{ installed: boolean; version?: string }> } | null = null;
 
+  /** Goes up whenever a connection changes, so a list asked for before is not kept after. */
+  let revision = 0;
+
   function invalidate(id?: ProviderId): void {
+    revision++;
     lists = id ? new Map([...lists].filter(([k]) => k !== id)) : new Map();
     opts.onChange?.();
   }
@@ -92,9 +97,17 @@ export function createModelRegistry(opts: RegistryOptions) {
     return catalogCache.value;
   }
 
-  const deps = (id: ProviderId): AdapterDeps => ({
-    baseUrl: baseUrl(id),
-    apiKey: () => (PROVIDERS[id].auth === "oauth" ? Promise.resolve(null) : secret(id)),
+  /** The key for a request to `url`: once the address changes, the saved key belongs to the new one. */
+  async function keyFor(id: ProviderId, url: string): Promise<string | null> {
+    if (PROVIDERS[id].auth === "oauth") return null;
+    const key = await secret(id);
+    if (baseUrl(id) !== url) throw new ProviderError(`${PROVIDERS[id].label} now has another address. Send your message again to use it.`);
+    return key;
+  }
+
+  const deps = (id: ProviderId, url = baseUrl(id)): AdapterDeps => ({
+    baseUrl: url,
+    apiKey: () => keyFor(id, url),
     oauthTokens: () => (isSubscription(id) ? subs.tokens(id) : Promise.reject(new ProviderError("Not a sign-in provider."))),
     fetch: fetchImpl,
   });
@@ -150,8 +163,9 @@ export function createModelRegistry(opts: RegistryOptions) {
     const id = checkProvider(idRaw);
     const cached = lists.get(id);
     if (cached && now() - cached.at < LIST_TTL_MS) return cached.models;
+    const asked = revision;
     const models = await freshModels(id);
-    lists = new Map(lists).set(id, { at: now(), models });
+    if (asked === revision) lists = new Map(lists).set(id, { at: now(), models });
     return models;
   }
 
@@ -228,9 +242,11 @@ export function createModelRegistry(opts: RegistryOptions) {
     } catch (error) {
       throw error instanceof ProviderError ? error : new ProviderError(`Could not reach ${def.label}.`, "unreachable");
     }
+    // The address first: a chat still on the old one then stops, and is never handed the new key.
+    await markConnected(id, { connected: true, baseUrl: url });
     if (key) await opts.keychain.set(secretName(id), key);
     else await opts.keychain.delete(secretName(id));
-    await markConnected(id, { connected: true, baseUrl: url });
+    invalidate(id);
     return { ok: true, message: connectedMessage(models.length), models: models.length, latencyMs: now() - started };
   }
 
@@ -325,7 +341,9 @@ export function createModelRegistry(opts: RegistryOptions) {
     if (resolved.provider === "claude-code") return { kind: "runner", runner: "claude-code", model: resolved.model, info: resolved.info, provider: "claude-code" };
     const effort = adapterEffort(resolved.provider, resolved.effort);
     const model = buildChatModel(resolved.provider, resolved.model, deps(resolved.provider), { fast: resolved.fast === true });
-    return { kind: "model", model, info: resolved.info, provider: resolved.provider, ...(effort ? { effort } : {}) };
+    // Chat Completions servers run anything; the other providers' chat models all see images.
+    const blind = PROVIDERS[resolved.provider].chat === "chat-completions" && !resolved.info.vision;
+    return { kind: "model", model: blind ? textOnly(model) : model, info: resolved.info, provider: resolved.provider, ...(effort ? { effort } : {}) };
   }
 
   /** The adapter for a role, or for a specific model from the picker. */
@@ -338,7 +356,10 @@ export function createModelRegistry(opts: RegistryOptions) {
       return handleFor(resolved);
     }
     // A model from the picker must be offered and able to use Perch's tools, as for the Default role.
-    const available = await availability();
+    let available = await availability();
+    const wanted = checkChoice(target).provider;
+    // Connected but not usable now (a local server that is off, a revoked key): say that, not "connect it".
+    if (!available.has(wanted) && (await state(wanted)) === "connected") available = new Map(available).set(wanted, await listModels(wanted));
     const choice = validateRoleChoice("default", checkChoice(target), available);
     const info = (available.get(choice.provider) ?? []).find((m) => m.id === choice.model) ?? describeModel(choice.provider, choice.model);
     return handleFor({ ...choice, info });

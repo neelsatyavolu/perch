@@ -22,13 +22,11 @@ export function useInfo(client: Client, setError: (next: StateUpdater<string | n
       });
   }, [client]);
 
-  // Back from signing in to a model in Settings.
-  const missing = !info?.models.length;
+  // Back from Settings, where a model may have been connected or signed out.
   useEffect(() => {
-    if (!missing) return;
     window.addEventListener("focus", loadInfo);
     return () => window.removeEventListener("focus", loadInfo);
-  }, [missing, loadInfo]);
+  }, [loadInfo]);
 
   return { info, setInfo, loadInfo };
 }

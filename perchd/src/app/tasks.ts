@@ -5,6 +5,7 @@
  * started, and a task never runs in a more permissive mode than its client has.
  */
 
+import { isDirect } from "./direct-models";
 import { raisesMode } from "../daemon/clients";
 import type { App } from "./app";
 import { AppError } from "./runs";
@@ -125,14 +126,25 @@ export class Tasks {
 
   private model(name: string): ModelInfo {
     const models = this.models();
-    const wanted = name.trim().toLowerCase().replace("/", ":");
+    const raw = name.trim().toLowerCase();
+    const wanted = raw.replace("/", ":");
+    const nameOf = (m: ModelInfo) => m.id.toLowerCase().slice(m.id.indexOf(":") + 1);
     // "openai/gpt-6.1-sol" and "gpt-6.1-sol" both name codex:gpt-6.1-sol.
     const bare = wanted.split(":").at(-1)!;
+    const among = (list: ModelInfo[]) =>
+      list.find((m) => m.id.toLowerCase() === wanted) ??
+      unique(list.filter((m) => nameOf(m) === bare)) ??
+      unique(list.filter((m) => m.label.toLowerCase() === wanted)) ??
+      unique(list.filter((m) => m.id.toLowerCase().includes(wanted) || m.label.toLowerCase().includes(wanted)));
+    // A key is billed per use, so a plan with the model comes first, and a name that says another
+    // provider ("claude/claude-opus-5-6") never lands on one. "openai:gpt-6.1-sol" picks the key itself.
+    const direct = models.filter((m) => isDirect(m.id));
     const found =
-      models.find((m) => m.id.toLowerCase() === wanted) ??
-      unique(models.filter((m) => m.id.toLowerCase().split(":")[1] === bare)) ??
-      unique(models.filter((m) => m.label.toLowerCase() === wanted)) ??
-      unique(models.filter((m) => m.id.toLowerCase().includes(wanted) || m.label.toLowerCase().includes(wanted)));
+      models.find((m) => m.id.toLowerCase() === raw) ??
+      among(models.filter((m) => !isDirect(m.id))) ??
+      direct.find((m) => m.id.toLowerCase() === wanted) ??
+      unique(direct.filter((m) => nameOf(m) === raw)) ??
+      (/[:/]/.test(raw) ? undefined : among(direct));
     if (!found) throw new AppError(`Unknown model "${name}". Models: ${models.map((m) => m.id).join(", ")}`);
     return found;
   }

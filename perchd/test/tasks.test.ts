@@ -66,6 +66,24 @@ test("a task is a chat tagged with its client, using the chosen model, effort an
   expect(chats.get(started.id)!.origin).toBe("cli");
 });
 
+test("a model name goes to a plan before a billed key, and to a key only when that is what it names", async () => {
+  const key = (id: string) => ({ id, label: id, provider: "key", efforts: [] });
+  const { runs } = setup(echo().runner);
+  const pick = async (model: string, models: AppInfo["models"]) => {
+    const tasks = new Tasks({ chats, runs, info: () => ({ ...info(), models }) });
+    return (await tasks.start({ client: "cli", clientMode: "guard", task: "x", model })).model;
+  };
+  const keys = [key("openai:gpt-6.1-sol"), key("anthropic:claude-sonnet-5-6"), key("custom:qwen3:8b")];
+  const all = [...keys, ...info().models];
+  expect(await pick("openai/gpt-6.1-sol", all)).toBe("codex:gpt-6.1-sol");
+  expect(await pick("gpt-6.1-sol", all)).toBe("codex:gpt-6.1-sol");
+  expect(await pick("openai:gpt-6.1-sol", all)).toBe("openai:gpt-6.1-sol");
+  expect(await pick("qwen3:8b", all)).toBe("custom:qwen3:8b");
+  expect(await pick("openai/gpt-6.1-sol", keys)).toBe("openai:gpt-6.1-sol");
+  await expect(pick("claude/claude-sonnet-5-6", keys)).rejects.toThrow("Unknown model");
+  await runs.idle();
+});
+
 test("a `perch exec` task's chat shows its prompt as the user's message and is named after it", async () => {
   const { runs, tasks } = setup(echo().runner);
   const started = await tasks.start({ client: "cli", clientMode: "guard", task: "Find the cheapest flight to Tokyo in March", mode: "guard" });

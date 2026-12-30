@@ -329,7 +329,7 @@ test("coming back from signing in to a model lists it", async () => {
   client.info = async () => ({ ...(await info()), models: [] });
   const el = await mount(<FullChat client={client} />);
   const model = () => el.querySelector('[aria-label="Model"]')!.textContent;
-  expect(model()).toContain("No model signed in");
+  expect(model()).toContain("No model connected");
   client.info = info;
   await act(async () => void window.dispatchEvent(new Event("focus")));
   await settle();

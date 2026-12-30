@@ -25,6 +25,30 @@ export type ChatCompletionsOptions = {
 /** Claude & Gemini on OpenRouter cache explicitly marked blocks. */
 const CACHE_POINT = { cache_control: { type: "ephemeral" } };
 
+/**
+ * Ollama drops the start of a request that doesn't fit, Perch's instructions first, and answers
+ * anyway. Few texts run to this many characters a token, so a count that low is worth asking about.
+ */
+const MAX_CHARS_PER_TOKEN = 8;
+const NO_ROOM = "This model doesn't have enough room for Perch's instructions and the page. Give it a context length of 32,000 or more in Ollama's or LM Studio's settings, then try again.";
+const TOO_LONG = /context (length|size|window)|n_ctx|exceeds? .*context/i;
+
+/** Whether Ollama runs the model with so little room that it must have cut the request (it keeps half the room's worth). */
+async function ranOutOfRoom(baseUrl: string, model: string, read: number, fetchImpl: typeof fetch): Promise<boolean> {
+  try {
+    const res = await fetchImpl(`${baseUrl.replace(/\/v1\/?$/, "")}/api/ps`, { signal: AbortSignal.timeout(3_000) });
+    const { models } = (await res.json()) as { models?: { name?: string; context_length?: number }[] };
+    const room = models?.find((m) => m.name === model || m.name === `${model}:latest`)?.context_length;
+    return typeof room === "number" && room < read * 3;
+  } catch {
+    return false;
+  }
+}
+
+/** The text of a request, without its images. */
+const textLength = (req: TurnRequest): number =>
+  req.system.length + JSON.stringify(req.tools).length + req.messages.reduce((n, m) => n + (m.role === "tool" ? m.content.length : m.text.length), 0);
+
 type Part = { type: "text"; text: string } | { type: "image_url"; image_url: { url: string } };
 type ChatMessage = Record<string, unknown>;
 
@@ -125,7 +149,7 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
       const stream = await openStream(build, {
         fetch: fetchImpl,
         signal,
-        describe: (status, text) => upstreamMessage(status, text, hint),
+        describe: (status, text) => (opts.shortContext && status >= 400 && TOO_LONG.test(text) ? NO_ROOM : upstreamMessage(status, text, hint)),
         adjust: (text) => {
           // Reasoning it will not take back: the task goes on without it.
           if (router && !reasoningRejected && /reasoning_details|signature|thinking/i.test(text)) {
@@ -157,6 +181,8 @@ export function chatCompletionsModel(opts: ChatCompletionsOptions, fetchImpl: ty
       }
       // A stream cut off before its finish reason may hold half a tool call: never run it.
       if (!finished) throw new ModelError("The model stopped before finishing. Try again.");
+      // Before any tool call is handed over: it was made without all of the instructions.
+      if (opts.shortContext && usage?.input && usage.input * MAX_CHARS_PER_TOKEN < textLength(req) && (await ranOutOfRoom(opts.baseUrl, opts.model, usage.input, fetchImpl))) throw new ModelError(NO_ROOM);
       const ordered = [...calls.entries()].sort(([a], [b]) => a - b);
       for (const [index, c] of ordered) {
         if (!c.name) continue;

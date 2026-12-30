@@ -32,6 +32,8 @@ import { findImports } from "../../mcp-client/importers/sources";
 import { describeLaunch } from "../../mcp-client/launch";
 import { McpManager } from "../../mcp-client/manager";
 import { RegistryStore } from "../../mcp-client/registry";
+import { directModelSource } from "../direct-models";
+import type { ModelInfo } from "../protocol";
 import { isProviderId } from "../../models/ids";
 import { createModelRegistry, type ModelHandle, type ModelRegistry } from "../../models/registry";
 import type { Model } from "../../models/types";
@@ -68,6 +70,8 @@ export type PageServicesOptions = {
   policyProblems?: () => readonly PolicyError[];
   /** The profile's sealed secrets (plan 3b, task 3); without them, the older Keychain stores. */
   secrets?: ServiceSecrets;
+  /** Brings the chat models up to date after a sign-in, a key or a server changes. */
+  onModelsChange?: () => Promise<void>;
 };
 
 export type ServiceSecrets = {
@@ -103,6 +107,8 @@ export type PageServices = {
   skills: () => Promise<SkillCatalog>;
   /** The subscriptions Perch can call itself that are signed in now, and Claude Code while it is connected. */
   signedIn: () => Promise<("claude" | "grok" | "claude-code")[]>;
+  /** The chat models of the connected API keys and local servers (direct-models.ts). */
+  directModels: () => Promise<ModelInfo[]>;
   /** A chat model Perch calls directly (`claude:claude-opus-5-6`), or why it can't be used now. */
   chatModel: (provider: string, model: string) => Promise<Model | string>;
   /** Names a chat after its first reply with the profile's fast model (`startApp({ nameChat })`). */
@@ -153,20 +159,26 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
   let registry: Promise<ModelRegistry> | null = null;
   const models = () => (registry ??= SettingsStore.open({ dir: base, keychain: settingsKeychain }).then((store) => createModelRegistry({ store, keychain: settingsKeychain })));
 
+  /** A resolved model, unless the company's policy rules it out. */
+  const allowedModel = (handle: ModelHandle): Model => {
+    const policy = opts.policy?.current() ?? {};
+    if (!providerAllowed(handle.provider, policy) || !allowsModel(handle.provider, handle.info.id, policy)) throw new Error(MODEL_NOT_ALLOWED);
+    return modelOf(handle);
+  };
+  /** The Fast role's model, for Perch's own small jobs: names, Guard's second look, memory. */
+  const fastModel = async (): Promise<Model> => allowedModel(await (await models()).modelFor("fast"));
+
   let app: { chats: ChatStore; windows: Windows; runs?: RunManager } | null = null;
   const data = openPerchData({
     dataDir: base,
     profile: opts.profile,
     ...(opts.secrets ? { keys: opts.secrets.memory } : {}),
     models: {
-      fast: async () => modelOf(await (await models()).modelFor("fast")),
+      fast: () => fastModel(),
       forRoutine: async (routine) => {
         const [provider, ...rest] = (routine.model ?? "").split(":");
         const r = await models();
-        const handle = await r.modelFor(isProviderId(provider) && rest.length ? { provider, model: rest.join(":") } : "default");
-        const policy = opts.policy?.current() ?? {};
-        if (!providerAllowed(handle.provider, policy) || !allowsModel(handle.provider, handle.info.id, policy)) throw new Error(MODEL_NOT_ALLOWED);
-        return modelOf(handle);
+        return allowedModel(await r.modelFor(isProviderId(provider) && rest.length ? { provider, model: rest.join(":") } : "default"));
       },
     },
     browser: async () => opts.browser,
@@ -224,6 +236,7 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
       const list = await (await models()).listProviders();
       return list.filter((p) => p.connected && (p.id === "claude" || p.id === "grok" || p.id === "claude-code")).map((p) => p.id as "claude" | "grok" | "claude-code");
     },
+    directModels: directModelSource(models),
     chatModel: async (provider, model) => {
       if (!isProviderId(provider)) return `Perch has no model provider "${provider}".`;
       const policy = opts.policy?.current() ?? {};
@@ -235,13 +248,13 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
         return error instanceof Error ? error.message : String(error);
       }
     },
-    checkAction: async (input, signal) => checkAction(modelOf(await (await models()).modelFor("fast")), input, signal),
+    checkAction: async (input, signal) => checkAction(await fastModel(), input, signal),
     siteRule,
     allowSite: async (site) => {
       const pattern = sitePattern(site);
       return pagesState.update((s) => (s.siteRules.some((r) => r.pattern === pattern) ? s : { ...s, siteRules: [...s.siteRules, { id: `rule-${crypto.randomUUID()}`, pattern, rule: "allow" as const }] }));
     },
-    nameChat: async (ask, reply) => titleChat(modelOf(await (await models()).modelFor("fast")), ask, reply, AbortSignal.timeout(20_000)),
+    nameChat: async (ask, reply) => titleChat(await fastModel(), ask, reply, AbortSignal.timeout(20_000)),
     attach(a) {
       app = a;
     },
@@ -255,7 +268,7 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
         jobs: new Jobs(core.emit),
         openBackgroundTab: async (url) => void (await opts.conn.send("Target.createTarget", { url, background: true })),
         state: pagesState,
-        models: { registry: models, keychain: settingsKeychain, openUrl, openAndWatch },
+        models: { registry: models, keychain: settingsKeychain, openUrl, openAndWatch, ...(opts.onModelsChange ? { changed: opts.onModelsChange } : {}) },
         mcp: { store: mcpStore, keychain: secrets, manager, findImports: () => findImports({ home, env: opts.env }) },
         skills: { store: new SkillStore(join(base, "skills"), secrets), home },
         clients: opts.clients,

@@ -111,6 +111,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     home = join(base, "home");
     daemon = await start({ ...io.env, PERCH_HOME: home });
   }
+  let refreshChatModels = async () => {};
   const services = openPageServices({
     userDataDir: settings.dataDir,
     profile: PROFILE,
@@ -122,21 +123,28 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     env: io.env,
     policy,
     policyProblems,
+    onModelsChange: () => refreshChatModels(),
     ...(secrets ? { secrets: { settings: secrets.config(), mcp: secrets.secure(), memory: secrets.memory(), importer: secrets.importer() } } : {}),
   });
   siteRule = services.siteRule;
-  // The chat models follow shared-ai-auth's catalog and the sign-ins in Settings → Models.
+  // The chat models follow shared-ai-auth's catalog and the sign-ins, keys and servers in Settings → Models.
   let catalog: ModelCatalog = bundledModels;
   let chatModels = allowedSidebarModels(sidebarModels(catalog), policy.current());
   let catalogAt = 0;
-  const refreshModels = async () => {
+  const readModels = async () => {
     if (Date.now() - catalogAt > CATALOG_TTL_MS) {
       catalog = await loadModels().catch(() => catalog);
       catalogAt = Date.now();
     }
     const signedIn = await services.signedIn().catch(() => []);
-    chatModels = allowedSidebarModels(sidebarModels(catalog, signedIn), policy.current());
+    const direct = await services.directModels().catch(() => []);
+    // Plans first: they are what a new chat starts on, and a key is billed per use.
+    chatModels = allowedSidebarModels([...sidebarModels(catalog, signedIn), ...direct], policy.current());
   };
+  // One at a time, so an older read never replaces a newer one.
+  let reading = Promise.resolve();
+  const refreshModels = () => (reading = reading.then(readModels).catch(() => undefined));
+  refreshChatModels = refreshModels;
   void refreshModels();
   const modelTimer = setInterval(() => void refreshModels(), SIGN_IN_CHECK_MS);
   const app = await startApp({
@@ -179,6 +187,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
     const agent = daemon.manager.open({ client: SIDEBAR_CLIENT, session, agent: "Perch", title: "Sidebar", persistent: true, onEnd: "close" });
     if (input.tab?.targetId) await daemon.manager.borrow(agent, input.tab.targetId).catch(() => undefined);
     const lent = await daemon.manager.lend(agent);
+    lent.ctx.userPage = input.tab?.targetId;
     try {
       yield* runTask({
         model: chosen,

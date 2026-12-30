@@ -377,8 +377,8 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     },
 
     async getComposer() {
-      // As in perchd, chats run on a plan, Claude Code or Codex, never on an API key alone.
-      const chats = !options.signedOut || !options.bareMac || state.providers.some((p) => p.kind === "subscription" && p.state === "connected");
+      // As in perchd, chats run on anything connected, and on Codex when it is installed.
+      const chats = !options.signedOut || !options.bareMac || state.providers.some((p) => p.state === "connected");
       return chats ? state.composer : { ...state.composer, models: [], model: "" };
     },
     async setComposer(patch) {

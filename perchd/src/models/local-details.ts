@@ -1,6 +1,7 @@
 /**
  * Context size and capabilities for local models. Their OpenAI-compatible `/v1/models` lists ids
  * only, so Perch asks each server's own API: LM Studio's `/api/v0/models` and Ollama's `/api/show`.
+ * An address typed in Settings is a "custom" endpoint, so on this Mac it is asked which of the two it is.
  * Best effort: a server without these endpoints keeps the plain list.
  */
 
@@ -60,15 +61,27 @@ async function ollamaShows(ctx: ListContext, root: string, models: ModelInfo[]):
   return new Map(entries.filter((e): e is readonly [string, Details] => e !== null));
 }
 
+/** Whether an address is on this Mac. */
+export function isLoopback(url: string): boolean {
+  return URL.canParse(url) && ["127.0.0.1", "localhost", "[::1]"].includes(new URL(url).hostname);
+}
+
+/** Which server answers at a custom address on this Mac: only Ollama has `/api/version`. */
+async function serverAt(ctx: ListContext, root: string): Promise<"lmstudio" | "ollama"> {
+  return getJson(ctx, `${root}/api/version`).then((v) => (isRecord(v) && typeof v.version === "string" ? "ollama" : "lmstudio"), () => "lmstudio");
+}
+
 /** Adds what LM Studio or Ollama report about each model; anything else comes back unchanged. */
 export async function withLocalDetails(ctx: ListContext, models: ModelInfo[]): Promise<ModelInfo[]> {
-  if (ctx.provider !== "lmstudio" && ctx.provider !== "ollama") return models;
+  const custom = ctx.provider === "custom" && isLoopback(ctx.baseUrl);
+  if (ctx.provider !== "lmstudio" && ctx.provider !== "ollama" && !custom) return models;
   const base = ctx.baseUrl.replace(/\/+$/, "");
   if (!base.endsWith("/v1") || models.length === 0) return models;
   const root = base.slice(0, -3);
   let details: Map<string, Details>;
   try {
-    details = ctx.provider === "lmstudio" ? await lmStudioDetails(ctx, root) : await ollamaShows(ctx, root, models);
+    const server = custom ? await serverAt(ctx, root) : ctx.provider;
+    details = server === "lmstudio" ? await lmStudioDetails(ctx, root) : await ollamaShows(ctx, root, models);
   } catch {
     return models;
   }

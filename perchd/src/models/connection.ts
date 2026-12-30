@@ -7,7 +7,7 @@ import { claudeBinary } from "../external";
 import { parseModelList, type ModelInfo } from "./catalog";
 import { redactSecrets } from "./http";
 import type { ProviderId } from "./ids";
-import { withLocalDetails } from "./local-details";
+import { isLoopback, withLocalDetails } from "./local-details";
 import { PROVIDERS, ProviderError } from "./providers";
 
 const LIST_TIMEOUT_MS = 10_000;
@@ -45,7 +45,7 @@ export async function fetchModelList(ctx: ListContext): Promise<ModelInfo[]> {
   try {
     res = await ctx.fetch(url, { headers: { accept: "application/json", ...headers }, signal: AbortSignal.timeout(LIST_TIMEOUT_MS) });
   } catch {
-    const hint = def.kind === "local" ? "Check that it is running and the address is right." : "Check your connection.";
+    const hint = def.kind === "local" || isLoopback(ctx.baseUrl) ? "Check that it is running and the address is right." : "Check your connection.";
     throw new ProviderError(`Could not reach ${def.label}. ${hint}`, "unreachable");
   }
   const text = await res.text();

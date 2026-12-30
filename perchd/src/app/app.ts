@@ -10,6 +10,7 @@ import { ArtifactStore } from "./artifacts";
 import { ChatStore, DEFAULT_SETTINGS } from "./chats";
 import type { PagesApi } from "./pages-api";
 import type { AppEvent, AppInfo, Chat, ChatSettings, ModelInfo, TabInfo, WindowState } from "./protocol";
+import { isDirect } from "./direct-models";
 import { fitEffort } from "./effort";
 import { RunManager, type RunDeps, type Runner } from "./runs";
 import { startServer, type Listen, type Server } from "./server";
@@ -188,14 +189,15 @@ export function currentModel(id: string, models: readonly ModelInfo[]): string {
 
 /**
  * The model a run actually uses: the chat's own while it is offered, else the same model from
- * another source (a chat left on Claude Code after it was signed out runs on the Claude sign-in).
+ * another plan (a chat left on Claude Code after it was signed out runs on the Claude sign-in),
+ * never on an API key, which is billed per use.
  * Otherwise the chat's own is kept, so the run says why it can't be used.
  */
 export function offeredModel(id: string, models: readonly ModelInfo[]): string {
   const current = currentModel(id, models);
   if (models.some((m) => m.id === current)) return current;
   const name = current.slice(current.indexOf(":") + 1);
-  return models.find((m) => m.id.slice(m.id.indexOf(":") + 1) === name)?.id ?? current;
+  return models.find((m) => !isDirect(m.id) && m.id.slice(m.id.indexOf(":") + 1) === name)?.id ?? current;
 }
 
 export async function startApp(opts: AppOptions): Promise<App> {
@@ -238,10 +240,16 @@ export async function startApp(opts: AppOptions): Promise<App> {
     const model = currentModel(chat.settings.model, models());
     if (model !== chat.settings.model) await chats.update(chat.id, (c) => ({ ...c, settings: { ...c.settings, model } }), { touch: false });
   }
-  const info = (): AppInfo => ({ models: models(), defaults, artifactOrigin: artifactServer.origin });
+  // Perch can start before any model is signed in: new chats take the
+  // first there is then, and stay on it, so one plan signing out never moves them to a billed key.
+  const currentDefaults = (): ChatSettings => {
+    if (!defaults.model) defaults = { ...defaults, model: models()[0]?.id ?? "" };
+    return defaults;
+  };
+  const info = (): AppInfo => ({ models: models(), defaults: currentDefaults(), artifactOrigin: artifactServer.origin });
   const applyDefaults = (patch: Partial<ChatSettings>) => {
     defaults = { ...defaults, ...patch };
-    publish({ type: "defaults", defaults });
+    publish({ type: "defaults", defaults: currentDefaults() });
   };
   const pages = opts.pages?.({
     chats,
@@ -266,13 +274,13 @@ export async function startApp(opts: AppOptions): Promise<App> {
         return models().map((m) => m.id);
       },
       get defaults() {
-        return defaults;
+        return currentDefaults();
       },
       // The pages keep the pick with the new tab page's, so it outlasts a restart.
       setDefaults: async (patch) => {
         if (pages) await pages.call("setComposer", [patch]);
         else applyDefaults(patch);
-        return defaults;
+        return currentDefaults();
       },
     },
   });

@@ -290,7 +290,7 @@ export function Composer(p: ComposerProps) {
   // Unknown until Perch has said which models there are, which is not the same as none.
   const models = p.models ?? [];
   const model = models.find((m) => m.id === p.settings.model);
-  const modelLabel = model ? modelName(model.label) : models.length ? "Pick a model" : p.models ? "No model signed in" : "Connecting";
+  const modelLabel = model ? modelName(model.label) : models.length ? "Pick a model" : p.models ? "No model connected" : "Connecting";
   const canAttach = Boolean(p.host?.chooseFiles);
   const canAttachFolder = canAttach && Boolean(p.host?.chooseFolder);
   const canDictate = Boolean(p.host?.startDictation);

@@ -68,7 +68,7 @@ function ProviderRow({ p, onChange, onKey }: { readonly p: Provider; readonly on
   );
 }
 
-/** Step 2: a plan for the agent, or none for now. */
+/** Step 2: a plan, a key or a local model for the agent, or none for now. */
 export function ConnectStep({ providers, canChat, onChange }: { readonly providers: readonly Provider[]; /** Whether what's here can run the side chat. */ readonly canChat: boolean; readonly onChange: (p: Provider) => void }) {
   const [more, setMore] = useState(false);
   const [adding, setAdding] = useState<Provider | null>(null);
@@ -93,7 +93,7 @@ export function ConnectStep({ providers, canChat, onChange }: { readonly provide
         <p class="note">Claude Code can chat and do tasks. Memory and routines need one of the others too.</p>
       )}
       {connected.length > 0 && !canChat && (
-        <p class="note">API keys and models on this Mac run memory and routines. Chats and tasks need one of the plans above.</p>
+        <p class="note">None of these models can use Perch’s tools, so chats and tasks need another one.</p>
       )}
       <div class="card wl-also">
         <OnePasswordRow />

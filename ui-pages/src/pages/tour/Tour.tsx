@@ -158,7 +158,7 @@ export function TourPage() {
   const noAi = (
     <div class="tr-actions">
       <button type="button" class="btn primary" onClick={() => act(() => api.openPage("settings", "models", true))}>{ai.chats || ai.routines ? "Connect another AI" : "Connect your AI"}</button>
-      <span class="cap">{ai.chats ? "Routines need a plan or key of their own." : ai.routines ? "Chats need a plan, such as Claude or ChatGPT." : "This one needs an AI."}</span>
+      <span class="cap">{ai.chats ? "Routines need a plan or key of their own." : ai.routines ? "Chats need a model that can use tools." : "This one needs an AI."}</span>
     </div>
   );
 

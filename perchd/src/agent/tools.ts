@@ -45,6 +45,11 @@ export type ToolContext = {
   kept: Set<string>;
   /** The user's tabs this context attached to. They are detached, never closed, when let go. */
   borrowedTabs: Tab[];
+  /**
+   * The tab the user is looking at while their chat runs, until the agent has once been stopped from
+   * leaving it for another site: smaller models miss the instruction to look things up in a tab of their own.
+   */
+  userPage?: string;
   lastSnapshot: WeakMap<Tab, string>;
   shotScale: number;
   /** The chat's own folder: write_file saves here, and it is removed when the chat ends. */
@@ -648,6 +653,10 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   switch (call.name) {
     case "navigate": {
       const wanted = normalizeUrl(String(a.url));
+      if (tab.id === ctx.userPage && leavesSite(await tab.url(), wanted)) {
+        ctx.userPage = undefined;
+        return { content: `Not opened: this tab is the page the user is looking at, and navigate would replace it. Use open_tab with ${wanted} instead. Only if the user asked to go there in this tab, call navigate again.`, isError: true };
+      }
       const note = await openOrRead(ctx, tab, wanted);
       if (typeof note !== "string") return note;
       const interactive = Boolean(a.interactive);
@@ -817,6 +826,12 @@ export function recentDownloads(dir = downloadsDir(), now = Date.now()): string 
   return recent
     .map((f) => `- ${join(dir, f.n)} (${f.size < 1024 ? `${f.size} B` : `${Math.round(f.size / 1024)} KB`}, ${Math.round((now - f.at) / 60_000)} min ago)${f.n.endsWith(".crdownload") ? " still downloading" : ""}`)
     .join("\n");
+}
+
+/** Whether going to `to` leaves the page's site; an empty new tab has nothing to lose. */
+function leavesSite(from: string, to: string): boolean {
+  if (!URL.canParse(from) || !URL.canParse(to) || /^(about:|(perch|chrome):\/\/new-?tab)/.test(from)) return false;
+  return new URL(from).host !== new URL(to).host;
 }
 
 async function listTabs(ctx: ToolContext): Promise<string> {

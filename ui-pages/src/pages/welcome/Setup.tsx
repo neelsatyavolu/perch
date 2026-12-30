@@ -38,7 +38,6 @@ export function Setup() {
 
   const connected = (providers.data ?? []).filter((p) => p.state === "connected");
   // Claude Code runs chats and tasks, but not Perch's own background work (memory, routines).
-  // An API key or a local model is the other way round: background work, but no chats.
   const canChat = (composer.data?.models.length ?? 0) > 0;
   const runsMemory = canChat && connected.some((p) => p.id !== "claude-code");
   const onProvider = async (p: Provider) => {
@@ -96,7 +95,7 @@ export function Setup() {
     bring,
     connect: {
       title: "Connect your AI",
-      lead: "Perch's agent runs on a plan you already have. One is enough.",
+      lead: "Perch's agent runs on a plan you already have, an API key or a model on this Mac. One is enough.",
       body: providers.error
         ? <p class="err-note">{providers.error} <button type="button" class="btn quiet sm" onClick={providers.reload}>Try again</button></p>
         : providers.data && <ConnectStep providers={providers.data} canChat={canChat} onChange={onProvider} />,

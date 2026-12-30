@@ -162,14 +162,26 @@ describe("Welcome", () => {
     expect((await r.api.getPermissions()).mode).toBe("ask");
   });
 
-  test("an API key alone moves setup on, but says chats need a plan, and builds no memory it can't", async () => {
+  test("an API key is enough for chats", async () => {
     const r = renderWithApi(<Welcome />, { signedOut: true, bareMac: true });
     await r.api.connectProvider({ kind: "api-key", provider: "openrouter", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
     await toBring(r);
     await r.findByText(/found no other browser/);
     press("Continue");
-    expect(await r.findByText(/Chats and tasks need one of the plans above/)).toBeTruthy();
+    expect(await r.findByText(/Key ending cdef/)).toBeTruthy();
     expect(foot().getByRole("button", { name: "Continue" })).toBeTruthy();
+    await waitFor(() => expect(r.queryByText(/chats and tasks need another one/)).toBeNull());
+  });
+
+  test("setup says so when nothing connected can use Perch's tools", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true, bareMac: true });
+    await r.api.connectProvider({ kind: "endpoint", name: "Ollama", baseUrl: "http://localhost:11434/v1" });
+    const real = r.api.getComposer;
+    (r.api as { getComposer: typeof real }).getComposer = async () => ({ ...(await real()), models: [], model: "" });
+    await toBring(r);
+    await r.findByText(/found no other browser/);
+    press("Continue");
+    expect(await r.findByText(/chats and tasks need another one/)).toBeTruthy();
   });
 
   test("nothing can be changed between pressing Import and the import starting", async () => {

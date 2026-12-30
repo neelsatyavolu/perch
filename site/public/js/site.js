@@ -27,7 +27,7 @@ function startDemo(demo) {
   const rest = () => {
     draft.textContent = text;
     count.textContent = `${steps.length} steps`;
-    state.textContent = "Waiting for you";
+    state.textContent = "Needs you";
     demo.dataset.state = "waiting";
     // A replay started from the keyboard waits on the chat's header, then lands on the answer.
     if (document.activeElement === head) answers[0].focus({ preventScroll: true });
@@ -47,7 +47,6 @@ function startDemo(demo) {
     if (still.matches) return rest();
     steps.forEach((step) => step.classList.remove("in"));
     draft.textContent = "";
-    count.textContent = "Working";
     state.textContent = "Working";
     demo.dataset.state = "running";
     root.classList.remove("demo-hold");

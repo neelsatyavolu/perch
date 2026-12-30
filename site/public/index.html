@@ -148,7 +148,7 @@
             <svg class="i side-chev" aria-hidden="true"><use href="/assets/ui.svg#chevron-down"/></svg>
             <span class="side-end">
               <span class="dot"></span>
-              <span class="side-state">Waiting for you</span>
+              <span class="side-state">Needs you</span>
               <svg class="i" aria-hidden="true"><use href="/assets/ui.svg#square-pen"/></svg>
               <svg class="i side-ic" aria-hidden="true"><use href="/assets/ui.svg#expand"/></svg>
               <svg class="i side-ic" aria-hidden="true"><use href="/assets/ui.svg#x"/></svg>
@@ -157,29 +157,31 @@
           <div class="thread">
             <p class="me">Maya asked if Thursday works for the planning review. Check my calendar and draft a reply.</p>
             <div class="steps">
-              <p class="steps-n"><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#chevron-down"/></svg><span data-steps>5 steps</span></p>
+              <p class="steps-n"><svg class="i steps-ok" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg><span data-steps>5 steps</span><svg class="i steps-c" aria-hidden="true"><use href="/assets/ui.svg#chevron-down"/></svg></p>
               <ul>
-                <li>Read the thread on mailroom.app</li>
-                <li>Opened calendar.mailroom.app</li>
-                <li>Found Thursday, 3:00 to 4:00 free</li>
-                <li>Added “Planning review” to the calendar</li>
-                <li>Typed the reply</li>
+                <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg>Read the thread on mailroom.app</li>
+                <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg>Opened calendar.mailroom.app</li>
+                <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg>Found Thursday, 3:00 to 4:00 free</li>
+                <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg>Added “Planning review” to the calendar</li>
+                <li><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#check"/></svg>Typed the reply</li>
               </ul>
-            </div>
-            <div class="approve">
-              <p class="ah">Send email to Maya Chen</p>
-              <p class="am"><span class="mono">mailroom.app</span> · May send, post or delete</p>
-              <p class="abody">Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
-              <dl><dt>To</dt><dd>maya@northwind.co</dd><dt>Subject</dt><dd>Re: Thursday planning</dd></dl>
-              <div class="act"><button type="button" class="btn btn-primary" data-do="sent" disabled>Send message</button><button type="button" class="btn btn-line" data-do="declined" disabled>Don't allow</button></div>
-              <p class="afoot">Always allow on mailroom.app</p>
             </div>
             <div class="outcome"><p role="status" data-outcome></p><button type="button" data-again hidden>Run it again</button></div>
           </div>
+          <div class="ask-dock">
+            <div class="approve">
+              <div class="ap-h"><span class="fav fav-m" aria-hidden="true">M</span><p class="ah">Send email to Maya Chen</p><p class="am"><span class="mono">mailroom.app</span> · May send, post or delete</p></div>
+              <dl><dt>To</dt><dd>Maya Chen &lt;maya@northwind.co&gt;</dd><dt>Subject</dt><dd>Re: Thursday planning</dd></dl>
+              <p class="abody">Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
+              <div class="act"><button type="button" class="btn btn-primary" data-do="sent" disabled>Send message</button><button type="button" class="btn" data-do="declined" disabled>Don't send</button></div>
+              <p class="afoot" aria-hidden="true"><i></i>Don't ask again on mailroom.app</p>
+            </div>
+            <p class="ask-more" aria-hidden="true"><span>Reply instead</span><span>Stop task</span></p>
+          </div>
           <div class="composer" aria-hidden="true">
-            <span class="chip"><span class="fav fav-m">M</span><span>Re: Thursday planning</span><span class="chip-h">mailroom.app</span></span>
-            <p>Ask Perch a task, @ for context</p>
-            <div class="crow"><svg class="i"><use href="/assets/ui.svg#plus"/></svg><span class="cp"><svg class="i"><use href="/assets/ui.svg#shield"/></svg>Guard<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="cp cp-m"><img src="/assets/icons/claude-code.svg" alt="" width="12" height="12">Opus 5.6<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="cp cp-e">Medium<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="csend"><svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg></span></div>
+            <span class="using"><span class="fav fav-m">M</span><span class="using-t">Using <b>Re: Thursday planning</b></span><svg class="i"><use href="/assets/ui.svg#x"/></svg></span>
+            <p>Ask or give Perch a task, @ for tabs</p>
+            <div class="crow"><svg class="i"><use href="/assets/ui.svg#plus"/></svg><span class="cp"><svg class="i"><use href="/assets/ui.svg#shield"/></svg>Guard<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="cp cp-m"><img src="/assets/icons/claude-code.svg" alt="" width="12" height="12">Opus 5.6<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><svg class="i"><use href="/assets/ui.svg#gauge"/></svg><span class="csend"><svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg></span></div>
           </div>
         </div>
       </div>

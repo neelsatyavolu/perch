@@ -678,10 +678,23 @@ index af18353b9d..4a0f946dd6 100644
    const bool use_default_deadline_when_animating_;
  
 diff --git a/chrome/browser/ui/views/frame/glass_frame_service.cc b/chrome/browser/ui/views/frame/glass_frame_service.cc
-index 8936f80f44..ab826ba6e2 100644
+index 8936f80f44..b2097ab73b 100644
 --- a/chrome/browser/ui/views/frame/glass_frame_service.cc
 +++ b/chrome/browser/ui/views/frame/glass_frame_service.cc
-@@ -275,11 +275,12 @@ bool GlassFrameService::IsBrowserEligibleForGlass(
+@@ -196,8 +196,10 @@ bool GlassFrameService::HasMultipleOpenProfiles() const {
+ }
+ 
+ bool GlassFrameService::IsGlassFrameAllowed() {
+-  return is_glass_frame_enabled_ && !is_battery_saver_mode_active_ &&
+-         window_capturing_web_contents_.empty();
++  // Perch: keep native macOS Liquid Glass active even when Chromium's Battery
++  // Saver engages (default <20% battery). macOS hardware-composites
++  // NSGlassEffectView natively, and Perch's chrome/WebUI layout relies on it.
++  return is_glass_frame_enabled_ && window_capturing_web_contents_.empty();
+ }
+ 
+ void GlassFrameService::OnBrowserCreated(BrowserWindowInterface* browser) {
+@@ -275,11 +277,12 @@ bool GlassFrameService::IsBrowserEligibleForGlass(
    if (!tracked_browsers_.contains(browser)) {
      return false;
    }
@@ -698,6 +711,22 @@ index 8936f80f44..ab826ba6e2 100644
            .value_or(false)) {
      return false;
    }
+diff --git a/chrome/browser/ui/views/frame/glass_frame_service.h b/chrome/browser/ui/views/frame/glass_frame_service.h
+index f1e6fa8326..fc3241f9af 100644
+--- a/chrome/browser/ui/views/frame/glass_frame_service.h
++++ b/chrome/browser/ui/views/frame/glass_frame_service.h
+@@ -51,8 +51,9 @@ class GlassFrameService : public BrowserCollectionObserver,
+   static void RegisterLocalStatePrefs(PrefRegistrySimple* registry);
+ 
+   // Maximum number of windows that will display the glass frame at any given
+-  // time.
+-  static constexpr size_t kMaxGlassWindows = 1;
++  // time. Perch: keep Liquid Glass active across multiple open windows rather
++  // than stripping translucency from background windows.
++  static constexpr size_t kMaxGlassWindows = 16;
+ 
+   GlassFrameService(const GlassFrameService&) = delete;
+   GlassFrameService& operator=(const GlassFrameService&) = delete;
 diff --git a/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm b/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm
 index d626d56a17..6828e97dcf 100644
 --- a/chrome/browser/ui/views/frame/immersive_mode_overlay_views_mac.mm

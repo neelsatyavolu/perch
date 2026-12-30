@@ -283,7 +283,8 @@ bool RevealChat(const std::string& chat_id,
   for (BrowserWindowInterface* browser : GetAllBrowserWindowInterfaces()) {
     TabStripModel* tabs = browser->GetTabStripModel();
     for (int i = 0; tabs && i < tabs->count(); ++i) {
-      if (tabs->GetWebContentsAt(i)->GetVisibleURL() == url) {
+      // The visible URL is the perch:// form, which never equals this one.
+      if (tabs->GetWebContentsAt(i)->GetLastCommittedURL() == url) {
         tabs->ActivateTabAt(i);
         if (BrowserView* view = BrowserView::GetBrowserViewForBrowser(browser)) {
           view->Activate();

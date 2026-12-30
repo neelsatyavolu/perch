@@ -166,7 +166,7 @@ test("a new side chat offers tasks for the page and recent chats; one click send
   client.windows.set("w1", { windowId: "w1", tab, chatId: null });
   await act(async () => render(<Sidebar client={client} windowId="w1" />, root));
   await settle();
-  expect(root.querySelectorAll(".start .recent")).toHaveLength(1);
+  expect(root.querySelectorAll(".start-page .recent")).toHaveLength(1);
   await press(root.querySelector('[aria-label="Stop using this page"]'));
   expect(root.querySelector(".page")!.textContent).toBe("Use this page");
   await type(field(), "What is 2 + 2?");
@@ -191,7 +191,7 @@ test("a suggestion never brings back a page the user took out", async () => {
   await act(async () => render(<Sidebar client={client} windowId="w1" />, root));
   await settle();
   await press(root.querySelector('[aria-label="Stop using this page"]'));
-  expect(root.querySelector(".start")!.textContent).not.toContain("this page");
+  expect(root.querySelector(".start-page")!.textContent).not.toContain("this page");
   await press(root.querySelector(".starter"));
   const sent = JSON.stringify(called(client, "send")[0]);
   expect(sent).not.toContain("mail.example");
@@ -213,7 +213,7 @@ test("a private window's new chat says it isn't saved and lists no other chats",
   client.windows.set("w1", { windowId: "w1", tab: { ...tab, incognito: true }, chatId: null });
   await act(async () => render(<Sidebar client={client} windowId="w1" />, root));
   await settle();
-  expect(root.querySelector(".start .note")!.textContent).toContain("private window");
+  expect(root.querySelector(".start-page .note")!.textContent).toContain("private window");
   expect(root.querySelector(".recent")).toBeNull();
 });
 

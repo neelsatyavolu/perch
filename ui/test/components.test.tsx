@@ -169,20 +169,12 @@ function composer(over: Partial<Parameters<typeof Composer>[0]> = {}) {
   return { el, calls };
 }
 
-/** Opens the composer's settings sheet; the summary is what its button says. */
-const openSettings = (el: HTMLElement): HTMLElement => {
-  click(el.querySelector(".set-btn"));
-  return el.querySelector<HTMLElement>(".set-pop")!;
-};
-const summary = (el: HTMLElement) => el.querySelector(".set-btn")!.getAttribute("aria-label");
-const option = (el: HTMLElement, value: string) => el.querySelector<HTMLInputElement>(`input[value="${value}"]`);
-
-test("the composer shows the page it uses, the placeholder, and its settings in one button", () => {
+test("the composer shows the page it uses, the placeholder, and a picker each for mode, model and effort", () => {
   const { el } = composer();
   expect(el.querySelector(".page")!.textContent).toContain("Using Inbox (3)");
   expect(el.querySelector("textarea")!.getAttribute("placeholder")).toBe(PLACEHOLDER);
-  expect([...el.querySelectorAll(".crow .pill")].map((p) => p.textContent)).toEqual(["GuardGPT-6 Astra"]);
-  expect(summary(el)).toBe("Chat settings: Guard, GPT-6 Astra, High effort");
+  expect([...el.querySelectorAll(".crow .pill")].map((p) => p.getAttribute("aria-label"))).toEqual(["Permission mode", "Model", "Effort"]);
+  expect([...el.querySelectorAll(".crow .pill")].map((p) => p.textContent)).toEqual(["Guard", "GPT-6 Astra", "High"]);
 });
 
 test("Enter sends, Shift+Enter does not, and typing reports the draft", () => {
@@ -249,16 +241,18 @@ test("waiting messages show above the composer with Send now and Remove", () => 
   expect(removed).toEqual(["q2"]);
 });
 
-test("the settings sheet changes when Perch asks, the effort and the model", () => {
+test("mode, effort and model pickers change the chat's settings", () => {
   const { el, calls } = composer();
-  const sheet = openSettings(el);
-  expect([...sheet.querySelectorAll(".set-opt > span")].map((o) => o.firstChild!.textContent)).toEqual(["Ask", "Guard", "Skip confirmation"]);
-  expect(option(sheet, "guard")!.checked).toBe(true);
-  click(option(sheet, "skip"));
+  click(el.querySelector('[aria-label="Permission mode"]'));
+  const options = [...el.querySelectorAll('[role="option"]')];
+  expect(options.map((o) => o.querySelector(".opt-label")!.textContent)).toEqual(["Ask", "Guard", "Skip confirmation"]);
+  click(options[2]!);
   expect(calls.settings.at(-1)).toEqual({ mode: "skip" });
-  click(option(sheet, "medium"));
+  expect(el.querySelector('[aria-label="Tabs the agent may use"]')).toBeNull();
+  click(el.querySelector('[aria-label="Effort"]'));
+  click([...el.querySelectorAll(".eff-labels > span")].find((o) => o.textContent === "Medium")!);
   expect(calls.settings.at(-1)).toEqual({ effort: "medium" });
-  click(sheet.querySelector('[aria-label="Model"]'));
+  click(el.querySelector('[aria-label="Model"]'));
   // The picker opens on the providers; a provider opens its models.
   expect([...el.querySelectorAll(".mm [role='option']")].map((o) => o.textContent)).toEqual(["ChatGPT", "Claude Code"]);
   click([...el.querySelectorAll(".mm [role='option']")].find((o) => o.textContent === "Claude Code")!);
@@ -269,7 +263,6 @@ test("the settings sheet changes when Perch asks, the effort and the model", () 
 
 test("the model picker searches across providers and works from the keyboard", () => {
   const { el, calls } = composer();
-  openSettings(el);
   click(el.querySelector('[aria-label="Model"]'));
   const search = el.querySelector<HTMLInputElement>(".mm input")!;
   expect(document.activeElement).toBe(search);
@@ -280,7 +273,7 @@ test("the model picker searches across providers and works from the keyboard", (
   expect(calls.settings.at(-1)).toEqual({ model: "opus", effort: "medium" });
   expect(el.querySelector(".mm")).toBeNull();
   click(el.querySelector('[aria-label="Model"]'));
-  const key = (k: string) => act(() => void el.querySelector(".mm input")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true })));
+  const key = (k: string) => act(() => void el.querySelector(".mm input")!.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
   key("ArrowDown");
   key("ArrowRight");
   expect(el.querySelector(".mm-head")!.textContent).toBe("Claude Code");
@@ -288,39 +281,57 @@ test("the model picker searches across providers and works from the keyboard", (
   expect(el.querySelector(".mm-head")).toBeNull();
   key("Escape");
   expect(el.querySelector(".mm")).toBeNull();
-  // Escape closed the model list only; the next one closes the sheet and goes back to its button.
-  expect(el.querySelector(".set-pop")).not.toBeNull();
-  act(() => void el.querySelector(".set-pop")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
-  expect(el.querySelector(".set-pop")).toBeNull();
-  expect(document.activeElement).toBe(el.querySelector(".set-btn"));
 });
 
-test("efforts follow the model: the sheet has one choice per effort the model takes, and a switch keeps the nearest", () => {
+test("efforts follow the model: the slider has a stop per effort the model takes, and a switch keeps the nearest", () => {
   const { el } = composer({ models: [{ id: "a", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high", "xhigh", "max", "ultra"] }], settings: { ...settings, model: "a" } });
-  const sheet = openSettings(el);
-  expect([...sheet.querySelectorAll(".seg label")].map((o) => o.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
-  expect(sheet.querySelector(".seg .on")!.textContent).toBe("High");
-  expect(option(sheet, "high")!.checked).toBe(true);
+  click(el.querySelector('[aria-label="Effort"]'));
+  expect([...el.querySelectorAll(".eff-labels > span")].map((o) => o.textContent)).toEqual(["Low", "Medium", "High", "Extra high", "Max", "Ultra"]);
+  expect(el.querySelectorAll(".eff-stop")).toHaveLength(6);
+  expect(el.querySelector(".eff-labels .now")!.textContent).toBe("High");
   expect(fitEffort(["low", "medium", "high", "xhigh", "max"], "ultra")).toBe("max");
   expect(fitEffort(["medium"], "low")).toBe("medium");
   expect(matchModels(models, "claude code").map((m) => m.id)).toEqual(["opus"]);
 });
 
-test("with no model signed in, the sheet offers to sign in", () => {
+test("the effort slider is a slider: arrows, Home and End move it, and Escape closes it", () => {
+  const efforts = ["low", "medium", "high", "xhigh", "max"] as const;
+  const { el, calls } = composer({ models: [{ id: "a", label: "GPT-6 Astra", provider: "ChatGPT", efforts: [...efforts] }], settings: { ...settings, model: "a", effort: "medium" } });
+  click(el.querySelector('[aria-label="Effort"]'));
+  const slider = el.querySelector<HTMLElement>('[role="slider"]')!;
+  expect(document.activeElement).toBe(slider);
+  expect(slider.getAttribute("aria-valuetext")).toBe("Medium");
+  expect(slider.getAttribute("aria-valuenow")).toBe("1");
+  expect(slider.getAttribute("aria-valuemax")).toBe("4");
+  const key = (k: string) => act(() => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+  key("ArrowRight");
+  expect(calls.settings.at(-1)).toEqual({ effort: "high" });
+  key("ArrowLeft");
+  expect(calls.settings.at(-1)).toEqual({ effort: "low" });
+  key("End");
+  expect(calls.settings.at(-1)).toEqual({ effort: "max" });
+  key("Home");
+  expect(calls.settings.at(-1)).toEqual({ effort: "low" });
+  key("Escape");
+  expect(el.querySelector(".eff-pop")).toBeNull();
+  expect(document.activeElement).toBe(el.querySelector('[aria-label="Effort"]'));
+});
+
+test("with no model signed in, the model picker leads to Settings, and there is no effort to pick", () => {
   let opened = 0;
   const { el } = composer({ models: [], host: { openSettings: () => opened++ } });
-  expect(summary(el)).toContain("No model signed in");
-  const sheet = openSettings(el);
-  expect(sheet.querySelector(".seg")).toBeNull();
-  click([...sheet.querySelectorAll("button")].find((b) => b.textContent === "Sign in to a model")!);
+  expect(el.querySelector('[aria-label="Model"]')!.textContent).toBe("No model signed in");
+  expect(el.querySelector('[aria-label="Effort"]')).toBeNull();
+  click(el.querySelector('[aria-label="Model"]'));
+  click(el.querySelector(".mm-settings"));
   expect(opened).toBe(1);
 });
 
-test("Fast mode shows in the settings sheet only for ChatGPT models, and is kept with the chat", () => {
+test("Fast mode shows in the effort picker only for ChatGPT models, and is kept with the chat", () => {
   const chatgpt: ModelInfo = { id: "codex:gpt-6-astra", label: "GPT-6 Astra", provider: "ChatGPT", efforts: ["low", "medium", "high"] };
   const claude: ModelInfo = { id: "claude-code:opus", label: "Claude Opus 5.6", provider: "Claude Code", efforts: ["low", "medium", "high"] };
   const off = composer({ models: [chatgpt, claude], settings: { ...settings, model: chatgpt.id } });
-  openSettings(off.el);
+  click(off.el.querySelector('[aria-label="Effort"]'));
   const sw = off.el.querySelector<HTMLElement>('[role="switch"]')!;
   expect(sw.getAttribute("aria-checked")).toBe("false");
   expect(document.getElementById(sw.getAttribute("aria-labelledby")!)!.textContent).toBe("Fast mode");
@@ -329,17 +340,22 @@ test("Fast mode shows in the settings sheet only for ChatGPT models, and is kept
   render(null, root);
   root.remove();
   const on = composer({ models: [chatgpt, claude], settings: { ...settings, model: chatgpt.id, fast: true } });
-  expect(summary(on.el)).toBe("Chat settings: Guard, GPT-6 Astra, High effort, Fast mode");
-  openSettings(on.el);
+  expect(on.el.querySelector(".eff-t")!.textContent).toBe("High · Fast");
+  click(on.el.querySelector('[aria-label="Effort"]'));
   click(on.el.querySelector('[role="switch"]'));
   expect(on.calls.settings.at(-1)).toEqual({ fast: false });
   render(null, root);
   root.remove();
   const other = composer({ models: [chatgpt, claude], settings: { ...settings, model: claude.id, fast: true } });
-  openSettings(other.el);
-  expect(other.el.querySelector(".seg")).not.toBeNull();
+  click(other.el.querySelector('[aria-label="Effort"]'));
+  expect(other.el.querySelector('[role="slider"]')).not.toBeNull();
   expect(other.el.querySelector('[role="switch"]')).toBeNull();
-  expect(summary(other.el)).not.toContain("Fast");
+  expect(other.el.querySelector(".eff-t")!.textContent).toBe("High");
+});
+
+test("no style outside the menus is named after a menu's alignment, which would lay its rows out", async () => {
+  const css = await Bun.file(new URL("../src/styles/app.css", import.meta.url)).text();
+  expect(css.split("\n").filter((line) => /(^|\s)\.(start|end|stacked)[\s{,>]/.test(line))).toEqual([]);
 });
 
 test("a menu works from the keyboard and closes on Escape", () => {

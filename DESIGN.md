@@ -91,7 +91,7 @@ State colours: ok `#4FBF85`, warn `#D9A23A`, danger `#EE5A4B` on dark themes, `#
 - **A new chat** starts with two or three tasks that fit the open page, each a row that sends itself, then the latest chats.
 - **The user's message** is a soft ink tint, 18px radius with a 6px corner by the edge, no outline. Replies have no box. Replies have copy, branch and a timestamp on hover.
 - **Work** is a list of steps in plain words: a green check for done, the perch dot for current. Under it one row says the site and the time so far, with Watch when the work is on another site. A finished reply folds its steps into one line with how long they took ("7 steps in 26 seconds"); a stopped or failed one has no check.
-- **The composer** is one box: the page it uses (which can be taken out), the text, then attach, one settings button and one round button. The settings button names the mode and the model, and opens one sheet: when Perch asks, model, effort, Fast mode. A narrow panel folds Ask and Guard to the shield; Skip confirmation is always spelled out.
+- **The composer** is one box: the page it uses (which can be taken out), the text, then attach, a picker each for when Perch asks, the model and the effort (with Fast mode), and one round button. A narrow panel folds the effort to a gauge, then Ask and Guard to the shield; Skip confirmation is always spelled out.
 - While an approval is up it is the only status in the thread: no separate "working" row.
 - Full-page chat: chat list 248px (collapses below 1100px) grouped Needs you, Pinned, Earlier, each row with its last message; conversation 640px wide and at least 480px, artifact pane 360px and resizable.
 

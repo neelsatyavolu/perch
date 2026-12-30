@@ -63,7 +63,7 @@ export function Start({ tab, usesPage = true, drafting = false, onStart, chats =
   const onPage = webHost(page?.url) !== "";
   const recent = tab?.incognito ? [] : chats.filter((c) => !c.outside || c.status !== "idle").sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)).slice(0, RECENT);
   return (
-    <div class="start">
+    <div class="start-page">
       {tab?.incognito && <p class="note">This is a private window. The chat isn’t saved, and Perch forgets it when the window closes.</p>}
       {noModel ? (
         <section>

@@ -103,6 +103,9 @@ header .menu.end { transform-origin: top right; }
 .menu .opt-hint { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--mute); font-size: 12px; font-family: var(--sans); }
 .menu .opt-label > .pmark { vertical-align: -2px; margin-right: 8px; color: var(--ink); }
 svg.pmark { flex: none; }
+/* A menu whose hints are sentences puts each under its label instead of cutting it off (the permission modes). */
+.menu.stacked li[role="option"] { flex-wrap: wrap; row-gap: 0; padding: 4px 8px; }
+.menu.stacked .opt-hint { flex: 1 0 100%; max-width: none; padding-left: 22px; white-space: normal; line-height: 16px; }
 .menu-group { color: var(--mute); font-size: 12px; padding: 8px 8px 2px; }
 .menu li.menu-empty { color: var(--mute); cursor: default; }
 /* The model picker (model-menu.tsx): search on top, providers that open their models, Settings last. */
@@ -115,33 +118,34 @@ svg.pmark { flex: none; }
 .mm ul.mm-back { animation: mm-back 150ms var(--ease) both; }
 .mm li.mm-provider, .mm li.mm-head { color: var(--ink); }
 .mm li.mm-sep { height: 1px; margin: 4px; background: var(--hair); }
-/* The chat's settings (settings-menu.tsx): one sheet as wide as the composer, just above it. */
-.composer .crow > .set-wrap { position: static; min-width: 0; flex: 0 1 auto; }
-.set-btn { gap: 6px; max-width: 100%; }
-.set-mode { flex: none; }
-.set-model { color: var(--ink); }
-/* Nearly solid: this much small text has to read over whatever is under it. */
-.composer .menu.set-pop { background: color-mix(in srgb, var(--raised) 97%, transparent); left: 0; right: 0; bottom: calc(100% + 8px); max-width: 420px; max-height: none; overflow: visible; padding: 12px; border-radius: var(--r-composer); display: grid; gap: 16px; transform-origin: bottom left; }
-/* In a short window the sheet scrolls rather than running off the top. */
-@media (max-height: 640px) { .composer .menu.set-pop { max-height: calc(100vh - 170px); overflow-y: auto; } }
-.set-pop fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
-.set-pop legend { padding: 0 8px 4px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
-.set-hint { display: block; margin: 0; color: var(--mute); font-size: 12px; line-height: 17px; font-weight: 400; }
-.set-opt { display: flex; align-items: center; gap: 12px; padding: 7px 8px; border-radius: var(--r-panel); color: var(--ink); font-size: 14px; line-height: 20px; transition: background var(--t-hover) var(--ease); }
-.set-opt > span { flex: 1; min-width: 0; }
-.set-opt:hover { background: var(--hover); }
-.set-opt.on { background: color-mix(in srgb, var(--ink) 9%, transparent); }
-.set-opt input, .approve .always input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
-.set-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 8px; color: var(--ink); font-size: 14px; line-height: 20px; }
-.set-row > span:first-child { min-width: 0; }
-.composer .set-row .pill { height: 32px; padding: 0 10px; background: color-mix(in srgb, var(--ink) 9%, transparent); color: var(--ink); font-size: 13px; }
-.set-effort > .set-hint { padding: 6px 8px 0; }
-.seg { display: flex; gap: 2px; padding: 2px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); }
-.seg.two { display: grid; grid-template-columns: repeat(3, 1fr); }
-.seg label { position: relative; flex: 1 1 auto; height: 28px; display: grid; place-items: center; padding: 0 6px; border-radius: var(--r-control); color: var(--mute); font-size: 13px; white-space: nowrap; transition: background var(--t-hover) var(--ease), color var(--t-hover) var(--ease); }
-.seg label:hover { color: var(--ink); }
-.seg label.on { background: color-mix(in srgb, var(--ink) 13%, transparent); color: var(--ink); font-weight: 500; }
-.seg label:has(:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+/* The effort picker (effort-menu.tsx): a slider with a stop per effort, labels under the stops, and for a
+   ChatGPT model the Fast mode switch under a hairline. The track is a rule; the chosen part is ink, not the accent. */
+/* In the composer it hangs from the composer's right edge, just above the row of pills, so it keeps its
+   width in a 320px side chat instead of running off the left edge from the pill near the send button. */
+.composer .eff-wrap { position: static; }
+.composer .menu.eff-pop { bottom: 42px; right: 8px; max-width: calc(100% - 16px); }
+.menu.eff-pop { width: 280px; max-width: calc(100vw - 24px); padding: 10px 12px 12px; overflow: visible; }
+.eff-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 12px; color: var(--mute); }
+.eff-now { color: var(--ink); font-weight: 500; }
+.eff-slider { position: relative; height: 28px; margin-top: 4px; border-radius: 6px; touch-action: none; cursor: default; }
+.eff-slider:focus { outline: none; }
+.eff-slider:focus-visible .eff-knob { outline: 2px solid var(--accent); outline-offset: 2px; }
+.eff-track { position: absolute; top: 13px; left: var(--from); right: calc(100% - var(--to)); height: 2px; border-radius: 1px; background: var(--hair-strong); }
+.eff-fill { position: absolute; inset: 0 auto 0 0; width: calc(var(--share) * 100%); background: var(--ink); border-radius: 1px; transition: width var(--t-hover) var(--ease); }
+.eff-stop { position: absolute; top: 11px; width: 6px; height: 6px; margin-left: -3px; border-radius: 50%; background: var(--hair-strong); }
+.eff-stop.on { background: var(--ink); }
+.eff-knob { position: absolute; top: 7px; left: var(--at); width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--btn-bg); box-shadow: 0 0 0 2px var(--raised);
+  transition: left var(--t-hover) var(--ease); }
+.eff-labels { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); font-size: 12px; line-height: 14px; color: var(--mute); }
+.eff-labels > span { display: flex; justify-content: center; text-align: center; padding-top: 2px; cursor: default; }
+.eff-labels > span > span { flex: none; max-width: 48px; }
+.eff-labels > span:hover { color: var(--body); }
+.eff-labels > span.now { color: var(--ink); font-weight: 500; }
+.eff-fast { display: flex; align-items: center; gap: 12px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--hair); }
+.eff-fast-t { flex: 1; min-width: 0; display: grid; gap: 2px; color: var(--ink); }
+.eff-fast-h { color: var(--mute); font-size: 12px; line-height: 16px; }
+.eff-fast-mark { color: var(--mute); }
+.approve .always input { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--accent); }
 .switch { width: 36px; height: 20px; border-radius: 10px; background: var(--hair-strong); border: 0; padding: 0; position: relative; flex: none; transition: background var(--t-hover) var(--ease); }
 .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: var(--ink); transition: transform var(--t-hover) var(--ease); }
 .switch:hover { background: color-mix(in srgb, var(--hair-strong) 80%, var(--ink)); }
@@ -174,10 +178,10 @@ svg.pmark { flex: none; }
 .note { color: var(--mute); font-size: 13px; }
 .note.error { color: var(--danger); }
 /* A chat with nothing in it yet (start.tsx): tasks to start with, then the latest chats. */
-.start { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
-.start section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
-.start h2 { margin: 0 0 2px; padding: 0 8px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
-.start > .note { margin: 0; padding: 0 8px; line-height: 19px; }
+.start-page { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; }
+.start-page section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; }
+.start-page h2 { margin: 0 0 2px; padding: 0 8px; color: var(--mute); font-size: 12px; line-height: 18px; font-weight: 500; }
+.start-page > .note { margin: 0; padding: 0 8px; line-height: 19px; }
 .starter { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 0; border-radius: var(--r-panel); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--ink); font-size: 14px; line-height: 20px; text-align: left; transition: background var(--t-hover) var(--ease); }
 .starter:disabled { opacity: 0.5; }
 .starter:hover:not(:disabled) { background: var(--glass-card-hover); }
@@ -186,9 +190,9 @@ svg.pmark { flex: none; }
 .starter > svg { color: var(--mute); }
 .start-card { display: grid; justify-items: start; gap: 12px; padding: 14px; border-radius: var(--r-panel); background: var(--glass-card); box-shadow: var(--glass-specular); color: var(--ink); font-size: 14px; line-height: 20px; }
 .start-card p { margin: 0; }
-.start .recent { height: 34px; padding: 0 8px; }
+.start-page .recent { height: 34px; padding: 0 8px; }
 /* Beside the composer it leads into, rather than adrift in a tall page. */
-.center .start { margin: auto 0 0; }
+.center .start-page { margin: auto 0 0; }
 /* A flex column so the inline button adds no line-box descender below it. */
 .steps-wrap { display: flex; flex-direction: column; }
 .steps-wrap > .steps { align-self: flex-start; }
@@ -374,8 +378,26 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 .composer .crow > .ib:not(.send):hover:not(:disabled) { background: var(--hover); color: var(--ink); }
 /* The attach button is only disabled outside the Perch build, which its title says; it keeps the pills' colour. */
 .composer .crow > .ib.attach:disabled { opacity: 1; }
-@container (max-width: 270px) {
+/* The effort pill shows its word, or a gauge once the composer is narrow (its title still names the level). */
+.eff-i { display: none; }
+/* The model name keeps its room: in the default 400px side chat the effort word folds to a gauge, and below
+   about 360px the Ask or Guard word folds to its shield too (the titles still name both). A folded pill
+   drops its chevron so it never sits alone. */
+@container (max-width: 364px) {
+  .eff-t { display: none; }
+  .eff-i { display: inline-flex; vertical-align: middle; }
+  .crow .pill:has(.eff-t) > svg:last-child { display: none; }
+  .crow .pill:has(.eff-t) { width: 28px; padding: 0; justify-content: center; }
+}
+@container (max-width: 320px) {
   .mode-t { display: none; }
+  .crow .pill:has(.mode-t) > svg:last-child { display: none; }
+  .crow .pill:has(.mode-t) { width: 28px; padding: 0; justify-content: center; }
+  .crow .pill:has(.mode-t) .pill-t > svg { margin-right: 0; }
+}
+/* Skip confirmation never folds, so at the narrowest the icons and arrows go to keep the model readable. */
+@container (max-width: 290px) {
+  .crow .pill > svg:last-child, .crow .pill-t:has(.mode-skip) > svg, .crow:has(.mode-skip) .pmark { display: none; }
 }
 /* The page messages go with: one quiet line at the top of the box, which can be taken out. */
 .page { display: flex; align-items: center; gap: 8px; min-width: 0; height: 24px; margin: -2px -4px 0 0; color: var(--mute); font-size: 12px; }
@@ -385,6 +407,8 @@ button.artifact-card:hover { background: var(--glass-card-hover); }
 button.page { justify-self: start; margin-left: -6px; padding: 0 8px 0 6px; border: 0; border-radius: var(--r-control); background: none; }
 button.page:hover { background: var(--hover); color: var(--ink); }
 .crow > .menu-wrap { flex: none; }
+/* The model name is the last thing to give way: everything else folds before it truncates. */
+.crow > .menu-wrap.model-wrap { flex: 0 1 auto; min-width: 0; }
 .crow > .ib.send { border-radius: 50%; margin-left: 4px; }
 .ib.send > svg.i { animation: icon-pop 140ms var(--ease) both; }
 .chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 8px 0 5px; border-radius: var(--r-chip); background: var(--fill); color: var(--body);

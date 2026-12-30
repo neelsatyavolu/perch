@@ -21,6 +21,8 @@ type MenuProps<T extends string> = {
   align?: "start" | "end";
   /** What an open list with no choices says. */
   empty?: string;
+  /** Puts each hint on its own line under the label, for hints that are sentences. */
+  stacked?: boolean;
   /** A button that is not a pill, such as a title: its class and its name for assistive tech. */
   pill?: { class: string; name: string };
   /** A class for the open list. */
@@ -29,7 +31,7 @@ type MenuProps<T extends string> = {
   chevron?: boolean;
 };
 
-export function Menu<T extends string>({ label, children, choices, selected, onPick, mono, align = "start", empty = "Nothing here yet", pill, listClass, chevron = true }: MenuProps<T>) {
+export function Menu<T extends string>({ label, children, choices, selected, onPick, mono, align = "start", empty = "Nothing here yet", stacked = false, pill, listClass, chevron = true }: MenuProps<T>) {
   const id = useId();
   const [open, setOpen] = useState(false);
   // -1 is no highlight: a menu opened by the pointer highlights nothing until the pointer enters a row
@@ -83,7 +85,7 @@ export function Menu<T extends string>({ label, children, choices, selected, onP
         {chevron && <Icon name="down" size={12} />}
       </button>
       {open && (
-        <ul class={`menu ${align}${listClass ? ` ${listClass}` : ""}`} role="listbox" aria-label={label} tabIndex={-1} ref={list} onKeyDown={onKey} aria-activedescendant={active < 0 ? undefined : `${id}-${active}`}>
+        <ul class={`menu ${align}${stacked ? " stacked" : ""}${listClass ? ` ${listClass}` : ""}`} role="listbox" aria-label={label} tabIndex={-1} ref={list} onKeyDown={onKey} aria-activedescendant={active < 0 ? undefined : `${id}-${active}`}>
           {choices.length === 0 && (
             <li class="menu-empty" role="option" aria-disabled="true" aria-selected="false">
               {empty}

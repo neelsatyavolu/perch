@@ -1,6 +1,6 @@
 /**
  * The composer (spec 7.6): one box holding the page it uses, the message field and a single row
- * with attach, one button for the chat's settings (settings-menu.tsx), and one round button that
+ * with attach, the permission mode, the model and effort pickers, and one round button that
  * dictates while the field is empty, sends once there is text, and stops a running task. While a
  * task runs, a message waits its turn (Enter) or steers the task now (⌘↩, or Send now); waiting
  * messages show above the field, each with Send now and Remove.
@@ -8,13 +8,15 @@
 
 import { useEffect, useRef, useState } from "preact/hooks";
 import { petalBurst } from "./petals";
-import type { ChatSettings, ModelInfo, QueuedMessage, TabInfo } from "../api/types";
+import type { ChatSettings, Mode, ModelInfo, QueuedMessage, TabInfo } from "../api/types";
 import type { PageHost } from "../host/frame-host";
 import type { AttachedFile } from "../host/protocol";
 import { Icon } from "./icon";
 import { applyMention, keptMentions, matchTabs, mentionLabel, mentionQuery } from "./mentions";
 import { Menu, type Choice } from "./menu";
-import { SettingsMenu } from "./settings-menu";
+import { EffortMenu, takesFastMode } from "./effort-menu";
+import { fitEffort, ModelMenu, modelName } from "./model-menu";
+import { ProviderMark } from "./provider-mark";
 import { SiteIcon, webHost } from "./site";
 
 /** What a message carries besides its text. `when`, while a task runs: wait for it, or steer it now. */
@@ -23,6 +25,12 @@ export type SendExtras = { files: AttachedFile[]; mentions: TabInfo[]; when?: "q
 export const PLACEHOLDER = "Ask or give Perch a task, @ for tabs";
 export const PLACEHOLDER_RUNNING = "Add a detail or change course";
 export const PLACEHOLDER_CORRECTING = "Say what to do instead";
+
+const MODES: Choice<Mode>[] = [
+  { value: "ask", label: "Ask", hint: "Asks before every change" },
+  { value: "guard", label: "Guard", hint: "Asks before buying, and before sends or deletes you didn’t ask for" },
+  { value: "skip", label: "Skip confirmation", hint: "Only asks before payments" },
+];
 
 export type ComposerProps = {
   draft: string;
@@ -279,6 +287,10 @@ export function Composer(p: ComposerProps) {
       setNote((e as Error).message);
     }
   };
+  // Unknown until Perch has said which models there are, which is not the same as none.
+  const models = p.models ?? [];
+  const model = models.find((m) => m.id === p.settings.model);
+  const modelLabel = model ? modelName(model.label) : models.length ? "Pick a model" : p.models ? "No model signed in" : "Connecting";
   const canAttach = Boolean(p.host?.chooseFiles);
   const canAttachFolder = canAttach && Boolean(p.host?.chooseFolder);
   const canDictate = Boolean(p.host?.startDictation);
@@ -385,8 +397,32 @@ export function Composer(p: ComposerProps) {
             <Icon name="plus" />
           </button>
           )}
-          <SettingsMenu settings={p.settings} models={p.models} onSettings={p.onSettings} onOpenSettings={p.host?.openSettings} />
+          <Menu label="Permission mode" stacked choices={MODES} selected={[p.settings.mode]} onPick={(c) => p.onSettings({ mode: c.value })}>
+            <Icon name="shield" size={14} />
+            {/* Ask and Guard fold to the shield in a narrow side chat; Skip confirmation always says so. */}
+            <span class={p.settings.mode === "skip" ? "mode-skip" : "mode-t"}>{MODES.find((m) => m.value === p.settings.mode)?.label}</span>
+          </Menu>
           <div class="grow" />
+          <ModelMenu
+            models={models}
+            selected={p.settings.model}
+            onSettings={p.host?.openSettings}
+            onPick={(next) => {
+              const effort = fitEffort(next.efforts, p.settings.effort);
+              p.onSettings({ model: next.id, ...(effort !== p.settings.effort ? { effort } : {}) });
+            }}
+          >
+            {model && <ProviderMark provider={model.provider} size={12} />}
+            {modelLabel}
+          </ModelMenu>
+          {model && model.efforts.length > 0 && (
+            <EffortMenu
+              efforts={model.efforts}
+              effort={p.settings.effort}
+              onEffort={(effort) => p.onSettings({ effort })}
+              {...(takesFastMode(model.id) ? { fast: p.settings.fast === true, onFast: (fast: boolean) => p.onSettings({ fast }) } : {})}
+            />
+          )}
           {p.running && typed ? (
             <>
               <button type="button" class="ib" aria-label="Stop task" title="Stop task" onClick={p.onStop}>

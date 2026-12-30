@@ -37,7 +37,7 @@ test("the sidebar's first message opens a side chat for the tab and sends with i
   const client = fakeClient();
   client.windows.set("w1", { windowId: "w1", tab: tabA, chatId: null });
   const el = await mount(<Sidebar client={client} windowId="w1" />);
-  expect(el.querySelector(".start")!.textContent).toContain("For this page");
+  expect(el.querySelector(".start-page")!.textContent).toContain("For this page");
   await typeInto(el.querySelector("textarea")!, "Summarise this inbox");
   await act(async () => (el.querySelector('[aria-label="Send message"]') as HTMLElement).click());
   await settle();
@@ -241,7 +241,7 @@ test("until the tab's chat is known the sidebar shows no empty state and no titl
   const client = fakeClient();
   client.windowState = () => new Promise(() => {});
   const el = await mount(<Sidebar client={client} windowId="w1" />);
-  expect(el.querySelector(".start")).toBeNull();
+  expect(el.querySelector(".start-page")).toBeNull();
   expect(el.querySelector(".side-h .title")!.textContent).toBe("");
 });
 
@@ -256,7 +256,7 @@ test("a new tab with no side chat switches chip, header and thread in one step, 
   await act(async () => client.emit({ type: "window.active", state: { windowId: "w1", tab: tabB, chatId: null } }));
   expect(el.querySelector(".page-n")!.textContent).toBe("Docs");
   expect(el.querySelector(".side-h .title")!.textContent).toBe("New chat");
-  expect(el.querySelector(".start")).not.toBeNull();
+  expect(el.querySelector(".start-page")).not.toBeNull();
   expect(client.calls.filter((c) => c.name === "tabChat")).toHaveLength(fetched);
 });
 
@@ -313,13 +313,13 @@ test("a side chat opened before Perch is up finds its models once it connects", 
   const info = client.info;
   client.info = () => Promise.reject(new Error("Perch did not answer. Try again in a moment"));
   const el = await mount(<Sidebar client={client} windowId="w1" />);
-  const settings = () => el.querySelector('[aria-label^="Chat settings"]')!.getAttribute("aria-label");
-  expect(settings()).toContain("Connecting");
+  const model = () => el.querySelector('[aria-label="Model"]')!.textContent;
+  expect(model()).toContain("Connecting");
   await act(async () => client.status(false));
   client.info = info;
   await act(async () => client.status(true));
   await settle();
-  expect(settings()).toContain("Scripted");
+  expect(model()).toContain("Scripted");
   expect(el.textContent).not.toContain("Perch did not answer");
 });
 
@@ -328,12 +328,12 @@ test("coming back from signing in to a model lists it", async () => {
   const info = client.info;
   client.info = async () => ({ ...(await info()), models: [] });
   const el = await mount(<FullChat client={client} />);
-  const settings = () => el.querySelector('[aria-label^="Chat settings"]')!.getAttribute("aria-label");
-  expect(settings()).toContain("No model signed in");
+  const model = () => el.querySelector('[aria-label="Model"]')!.textContent;
+  expect(model()).toContain("No model signed in");
   client.info = info;
   await act(async () => void window.dispatchEvent(new Event("focus")));
   await settle();
-  expect(settings()).toContain("Scripted");
+  expect(model()).toContain("Scripted");
 });
 
 test("a send that fails puts the text back and says why", async () => {
@@ -404,8 +404,8 @@ test("a failed delete in the full-page chat says so instead of failing silently"
 });
 
 const pickEffort = async (el: HTMLElement, label: string) => {
-  await act(async () => (el.querySelector(".set-btn") as HTMLElement).click());
-  await act(async () => (el.querySelector(`.seg input[value="${label.toLowerCase()}"]`) as HTMLElement).click());
+  await act(async () => (el.querySelector('[aria-label="Effort"]') as HTMLElement).click());
+  await act(async () => ([...el.querySelectorAll(".eff-labels > span")].find((o) => o.textContent === label) as HTMLElement).click());
   await settle();
 };
 
@@ -418,7 +418,7 @@ test("a model or effort picked in a new side chat becomes what every new chat st
   act(() => render(null, root));
   root.remove();
   const full = await mount(<FullChat client={client} />);
-  expect(full.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("High effort");
+  expect(full.querySelector(".eff-t")!.textContent).toBe("High");
 });
 
 test("a pick in a chat that already started changes that chat and the default for new ones", async () => {
@@ -432,7 +432,7 @@ test("a pick in a chat that already started changes that chat and the default fo
   expect(client.calls.find((c) => c.name === "setDefaults")!.args[0]).toEqual({ effort: "low" });
 });
 
-test("a pick shows before the server answers, so two quick picks both count, and a failed save goes back", async () => {
+test("a pick shows before the server answers, so two quick arrow presses move two stops, and a failed save goes back", async () => {
   const client = fakeClient();
   const chat = await client.createChat();
   client.windows.set("w1", { windowId: "w1", tab: tabA, chatId: chat.id });
@@ -442,21 +442,22 @@ test("a pick shows before the server answers, so two quick picks both count, and
   const waiting: (() => void)[] = [];
   const patch = client.patchChat;
   client.patchChat = (id, p) => new Promise((resolve) => waiting.push(() => resolve(patch(id, p))));
-  await act(async () => (el.querySelector(".set-btn") as HTMLElement).click());
-  const pick = (effort: string) => act(async () => (el.querySelector(`.seg input[value="${effort}"]`) as HTMLElement).click());
-  await pick("low");
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("Low effort");
-  await pick("medium");
-  await pick("high");
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("High effort");
+  await act(async () => (el.querySelector('[aria-label="Effort"]') as HTMLElement).click());
+  const slider = el.querySelector<HTMLElement>('[role="slider"]')!;
+  const key = (k: string) => act(async () => void slider.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true })));
+  await key("ArrowLeft");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("Low");
+  await key("ArrowRight");
+  await key("ArrowRight");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("High");
   await act(async () => waiting.splice(0).forEach((go) => go()));
   await settle();
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("High effort");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("High");
   // A save that fails puts the shown value back and says why.
   client.patchChat = () => Promise.reject(new Error("Couldn't save the setting"));
-  await pick("low");
+  await key("ArrowLeft");
   await settle();
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("High effort");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("High");
   expect(el.querySelector(".note.error")!.textContent).toBe("Couldn't save the setting");
 });
 
@@ -464,9 +465,9 @@ test("an open side chat with no messages yet follows a pick made in another comp
   const client = fakeClient();
   client.windows.set("w1", { windowId: "w1", tab: tabA, chatId: null });
   const el = await mount(<Sidebar client={client} windowId="w1" />);
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("Medium effort");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("Medium");
   await act(async () => void client.setDefaults({ effort: "high" }));
-  expect(el.querySelector(".set-btn")!.getAttribute("aria-label")).toContain("High effort");
+  expect(el.querySelector(".eff-t")!.textContent).toBe("High");
 });
 
 test("the side chat's title opens its past chats, grouped by day, and a row opens that chat in this tab", async () => {

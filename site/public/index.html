@@ -81,59 +81,79 @@
     <div class="win demo" id="demo" data-state="waiting" role="group" aria-label="Demo: Perch's agent drafts an email and asks before sending it">
       <div class="win-tabs" aria-hidden="true">
         <span class="lights"><i></i><i></i><i></i></span>
-        <span class="wtab on"><span class="fav fav-m">M</span><span class="wtab-t">Re: Thursday planning</span><span class="dot"></span></span>
+        <span class="wtab on"><span class="fav fav-m">M</span><span class="wtab-t">Re: Thursday planning</span><span class="dot"></span><svg class="i wtab-x"><use href="/assets/ui.svg#x"/></svg></span>
         <span class="wtab"><span class="fav fav-c">31</span><span class="wtab-t">Calendar</span></span>
         <span class="wtab"><span class="fav fav-d">Q</span><span class="wtab-t">Q4 planning notes</span></span>
         <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
-      </div>
-      <div class="win-bar" aria-hidden="true">
-        <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
-        <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
-        <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
-        <span class="addr"><b>mailroom.app</b><span>Re: Thursday planning</span></span>
-        <svg class="i"><use href="/assets/ui.svg#star"/></svg>
-        <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
-        <span class="ask">Ask Perch</span>
+        <span class="wprof"><svg class="i"><use href="/assets/ui.svg#user"/></svg></span>
       </div>
       <div class="win-body">
-        <div class="view mail" aria-hidden="true">
-          <div class="mail-side">
-            <p class="mail-logo"><span class="fav fav-m">M</span>Mailroom</p>
-            <ul>
-              <li class="on"><svg class="i"><use href="/assets/ui.svg#inbox"/></svg>Inbox<span>12</span></li>
-              <li><svg class="i"><use href="/assets/ui.svg#star"/></svg>Starred</li>
-              <li><svg class="i"><use href="/assets/ui.svg#send"/></svg>Sent</li>
-              <li><svg class="i"><use href="/assets/ui.svg#file-text"/></svg>Drafts<span class="drafts">1</span></li>
-              <li><svg class="i"><use href="/assets/ui.svg#archive"/></svg>Archive</li>
-            </ul>
+        <div class="win-main" aria-hidden="true">
+          <div class="win-bar">
+            <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+            <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+            <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+            <span class="addr"><b>mailroom.app</b><span>Re: Thursday planning</span></span>
+            <svg class="i"><use href="/assets/ui.svg#star"/></svg>
+            <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
           </div>
-          <div class="mail-main">
-            <p class="mail-h">Re: Thursday planning</p>
-            <div class="msg">
-              <span class="av av-p">PR</span>
-              <div><p class="msg-h"><b>Priya Raman</b><span>Tue, 4:12 PM</span></p>
-              <p>The Q4 numbers are in the notes. We should settle the launch date before the end of the week.</p></div>
+          <div class="view mail">
+            <div class="mail-side">
+              <p class="mail-logo"><span class="fav fav-m">M</span>Mailroom</p>
+              <span class="mail-compose"><svg class="i"><use href="/assets/ui.svg#square-pen"/></svg>Compose</span>
+              <ul>
+                <li class="on"><svg class="i"><use href="/assets/ui.svg#inbox"/></svg>Inbox<span>12</span></li>
+                <li><svg class="i"><use href="/assets/ui.svg#star"/></svg>Starred</li>
+                <li><svg class="i"><use href="/assets/ui.svg#send"/></svg>Sent</li>
+                <li><svg class="i"><use href="/assets/ui.svg#file-text"/></svg>Drafts<span class="drafts">1</span></li>
+                <li><svg class="i"><use href="/assets/ui.svg#archive"/></svg>Archive</li>
+              </ul>
             </div>
-            <div class="msg">
-              <span class="av av-m">MC</span>
-              <div><p class="msg-h"><b>Maya Chen</b><span>9:04 AM</span></p>
-              <p>Agreed. Could we do the planning review on Thursday afternoon? An hour is plenty. Tell me what time suits you and I'll book the room.</p></div>
-            </div>
-            <div class="msg msg-sent">
-              <span class="av av-y">You</span>
-              <div><p class="msg-h"><b>You</b><span>Now</span></p>
-              <p>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p></div>
-            </div>
-            <div class="reply">
-              <p class="reply-to">To <b>Maya Chen</b></p>
-              <p class="reply-text" data-draft>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
-              <p class="reply-foot"><span class="reply-send">Send</span></p>
+            <div class="mail-main">
+              <div class="mail-tools">
+                <span class="mail-tag">Inbox</span>
+                <svg class="i"><use href="/assets/ui.svg#archive"/></svg>
+                <svg class="i"><use href="/assets/ui.svg#trash"/></svg>
+                <svg class="i"><use href="/assets/ui.svg#reply"/></svg>
+                <span class="mail-pos">1 of 12</span>
+              </div>
+              <p class="mail-h">Re: Thursday planning</p>
+              <div class="msg">
+                <span class="av av-p">PR</span>
+                <div><p class="msg-h"><b>Priya Raman</b><span>Tue, 4:12 PM</span></p>
+                <p>The Q4 numbers are in the notes. We should settle the launch date before the end of the week.</p></div>
+              </div>
+              <div class="msg">
+                <span class="av av-m">MC</span>
+                <div><p class="msg-h"><b>Maya Chen</b><span>9:04 AM</span></p>
+                <p>Agreed. Could we do the planning review on Thursday afternoon? An hour is plenty. Tell me what time suits you and I'll book the room.</p></div>
+              </div>
+              <div class="msg msg-sent">
+                <span class="av av-y">You</span>
+                <div><p class="msg-h"><b>You</b><span>Now</span></p>
+                <p>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p></div>
+              </div>
+              <div class="reply">
+                <p class="reply-to">To <b>Maya Chen</b><span>maya@northwind.co</span></p>
+                <p class="reply-text" data-draft>Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
+                <p class="reply-foot"><span class="reply-send">Send</span><span class="reply-note">Saved as draft</span></p>
+              </div>
             </div>
           </div>
         </div>
 
         <div class="side">
-          <div class="side-h" tabindex="-1" data-head><span class="side-t">Reply to Maya about Thursday</span><span class="dot"></span><span class="side-state">Waiting for you</span><svg class="i" aria-hidden="true"><use href="/assets/ui.svg#square-pen"/></svg></div>
+          <div class="side-h" tabindex="-1" data-head>
+            <span class="side-t">Reply to Maya about Thursday</span>
+            <svg class="i side-chev" aria-hidden="true"><use href="/assets/ui.svg#chevron-down"/></svg>
+            <span class="side-end">
+              <span class="dot"></span>
+              <span class="side-state">Waiting for you</span>
+              <svg class="i" aria-hidden="true"><use href="/assets/ui.svg#square-pen"/></svg>
+              <svg class="i side-ic" aria-hidden="true"><use href="/assets/ui.svg#expand"/></svg>
+              <svg class="i side-ic" aria-hidden="true"><use href="/assets/ui.svg#x"/></svg>
+            </span>
+          </div>
           <div class="thread">
             <p class="me">Maya asked if Thursday works for the planning review. Check my calendar and draft a reply.</p>
             <div class="steps">
@@ -152,13 +172,14 @@
               <p class="abody">Hi Maya, Thursday works. I've put 3:00 to 4:00 on my calendar for the planning review. See you then.</p>
               <dl><dt>To</dt><dd>maya@northwind.co</dd><dt>Subject</dt><dd>Re: Thursday planning</dd></dl>
               <div class="act"><button type="button" class="btn btn-primary" data-do="sent" disabled>Send message</button><button type="button" class="btn btn-line" data-do="declined" disabled>Don't allow</button></div>
+              <p class="afoot">Always allow on mailroom.app</p>
             </div>
             <div class="outcome"><p role="status" data-outcome></p><button type="button" data-again hidden>Run it again</button></div>
           </div>
           <div class="composer" aria-hidden="true">
-            <span class="chip"><span class="fav fav-m">M</span><span>Re: Thursday planning</span></span>
+            <span class="chip"><span class="fav fav-m">M</span><span>Re: Thursday planning</span><span class="chip-h">mailroom.app</span></span>
             <p>Ask Perch a task, @ for context</p>
-            <div class="crow"><svg class="i"><use href="/assets/ui.svg#plus"/></svg><span class="cp"><svg class="i"><use href="/assets/ui.svg#shield"/></svg>Guard</span><span class="cp cp-m"><img src="/assets/icons/claude-code.svg" alt="" width="12" height="12">Opus 5.6<svg class="i"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="csend"><svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg></span></div>
+            <div class="crow"><svg class="i"><use href="/assets/ui.svg#plus"/></svg><span class="cp"><svg class="i"><use href="/assets/ui.svg#shield"/></svg>Guard<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="cp cp-m"><img src="/assets/icons/claude-code.svg" alt="" width="12" height="12">Opus 5.6<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="cp cp-e">Medium<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="csend"><svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg></span></div>
           </div>
         </div>
       </div>
@@ -273,42 +294,50 @@
           <span class="wtab on wtab-split"><span class="fav fav-r">R</span><span class="wtab-t">Orders</span><i></i><span class="fav fav-d">Q</span><span class="wtab-t">Q4 planning notes</span></span>
           <span class="wtab asleep"><svg class="i"><use href="/assets/ui.svg#moon"/></svg><span class="wtab-t">Standing desks</span></span>
           <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
-        </div>
-        <div class="win-bar">
-          <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
-          <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
-          <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
-          <span class="addr"><b>readwell.co</b><span>Orders</span></span>
-          <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
-          <span class="ask">Ask Perch</span>
+          <span class="wprof"><svg class="i"><use href="/assets/ui.svg#user"/></svg></span>
         </div>
         <div class="win-body">
-          <div class="view shop">
-            <p class="shop-h">Your orders</p>
-            <ul>
-              <li><img src="/img/covers/field.svg" alt="" width="48" height="68"><div><b>A Field Guide to Quiet</b><span>$24.00 · Delivered 18 December</span></div></li>
-              <li><img src="/img/covers/tides.svg" alt="" width="48" height="68"><div><b>Tide Tables</b><span>$18.50 · Delivered 2 December</span></div></li>
-              <li><img src="/img/covers/north.svg" alt="" width="48" height="68"><div><b>North by Lamplight</b><span>$21.00 · Delivered 21 November</span></div></li>
-              <li><img src="/img/covers/rivers.svg" alt="" width="48" height="68"><div><b>Slow Rivers</b><span>$19.00 · Delivered 9 November</span></div></li>
-            </ul>
-          </div>
-          <div class="view doc">
-            <p class="doc-h">Q4 planning notes</p>
-            <p>The launch moves to the second week of January so support has a full week with the new help pages.</p>
-            <p class="doc-h2">Decided</p>
-            <p>One release, not two. Priya owns the date and Maya owns the review.</p>
+          <div class="win-main">
+            <div class="win-bar">
+              <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+              <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+              <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+              <span class="addr"><b>readwell.co</b><span>Orders</span></span>
+              <svg class="i"><use href="/assets/ui.svg#star"/></svg>
+              <svg class="i"><use href="/assets/ui.svg#puzzle"/></svg>
+              <span class="ask">Ask Perch</span>
+            </div>
+            <div class="split-views">
+              <div class="view shop">
+                <div class="site-nav"><b class="site-brand">Readwell</b><span>Books</span><span class="on">Orders</span><span>Account</span></div>
+                <p class="shop-h">Your orders</p>
+                <ul>
+                  <li><img src="/img/covers/field.svg" alt="" width="44" height="62"><div><b>A Field Guide to Quiet</b><span>$24.00 · Delivered 18 December</span></div><span class="badge-ok">Delivered</span></li>
+                  <li><img src="/img/covers/tides.svg" alt="" width="44" height="62"><div><b>Tide Tables</b><span>$18.50 · Delivered 2 December</span></div><span class="badge-ok">Delivered</span></li>
+                  <li><img src="/img/covers/north.svg" alt="" width="44" height="62"><div><b>North by Lamplight</b><span>$21.00 · Delivered 21 November</span></div><span class="badge-ok">Delivered</span></li>
+                  <li><img src="/img/covers/rivers.svg" alt="" width="44" height="62"><div><b>Slow Rivers</b><span>$19.00 · Delivered 9 November</span></div><span class="badge-ok">Delivered</span></li>
+                </ul>
+              </div>
+              <div class="view doc">
+                <div class="doc-crumb"><span>Northwind</span><span>/</span><b>Q4 planning notes</b><span class="doc-meta">Edited 12m ago</span></div>
+                <p class="doc-h">Q4 planning notes</p>
+                <p>The launch moves to the second week of January so support has a full week with the new help pages.</p>
+                <p class="doc-h2">Decided</p>
+                <p>One release, not two. Priya owns the date and Maya owns the review.</p>
+              </div>
+            </div>
           </div>
         </div>
       </div>
       <div class="cmd">
-        <div class="cmd-f"><svg class="i"><use href="/assets/ui.svg#search"/></svg><span>notes</span><i class="caret"></i></div>
+        <div class="cmd-f"><svg class="i"><use href="/assets/ui.svg#search"/></svg><span>notes</span><i class="caret"></i><kbd class="cmd-esc">esc</kbd></div>
         <div class="cmd-l">
           <p>Tabs</p>
-          <ul><li class="on">Q4 planning notes<span class="mono">docs.example.com</span></li></ul>
+          <ul><li class="on"><svg class="i cmd-ic"><use href="/assets/ui.svg#file-text"/></svg><span>Q4 planning notes</span><span class="mono">docs.example.com</span></li></ul>
           <p>History</p>
           <ul>
-            <li>Notes from the October review<span class="mono">docs.example.com</span></li>
-            <li>Perch 0.4.5 release notes<span class="mono">github.com</span></li>
+            <li><svg class="i cmd-ic"><use href="/assets/ui.svg#history"/></svg><span>Notes from the October review</span><span class="mono">docs.example.com</span></li>
+            <li><svg class="i cmd-ic"><use href="/assets/ui.svg#github"/></svg><span>Perch 0.4.5 release notes</span><span class="mono">github.com</span></li>
           </ul>
         </div>
       </div>
@@ -415,27 +444,91 @@
     <div class="win ntp" role="img" aria-label="Perch's new tab page in the chosen theme">
       <div class="win-tabs">
         <span class="lights"><i></i><i></i><i></i></span>
-        <span class="wtab on"><svg class="mark"><use href="/assets/ui.svg#perch"/></svg><span class="wtab-t">New tab</span></span>
+        <span class="wtab"><span class="fav fav-m">M</span><span class="wtab-t">Mailroom</span></span>
+        <span class="wtab on"><svg class="mark"><use href="/assets/ui.svg#perch"/></svg><span class="wtab-t">New tab</span><svg class="i wtab-x"><use href="/assets/ui.svg#x"/></svg></span>
         <svg class="i wplus"><use href="/assets/ui.svg#plus"/></svg>
+        <span class="wprof"><svg class="i"><use href="/assets/ui.svg#user"/></svg></span>
       </div>
-      <div class="win-bar">
-        <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
-        <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
-        <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
-        <span class="addr"><span>Search or type a site</span></span>
-        <span class="ask">Ask Perch</span>
-      </div>
-      <div class="win-body"><div class="view ntp-v">
-        <svg class="mark ntp-mark"><use href="/assets/ui.svg#perch"/></svg>
-        <div class="box"><div class="box-1"><svg class="i"><use href="/assets/ui.svg#search"/></svg><i class="caret"></i><span>Search or type a site</span><span class="box-seg"><b>Search</b><span>Ask</span></span></div>
-          <div class="box-2"><span>Guard</span><span>Sonnet 5.6</span></div></div>
-        <p class="ntp-keys"><kbd>Tab</kbd> Google <kbd>⌘↵</kbd> Ask</p>
-        <div class="ntp-cards">
-          <div><p>Needs your approval</p><b>Reply to Maya about Thursday</b></div>
-          <div><p>Yesterday</p><b>Subscriptions from receipts</b></div>
-          <div><p>Monday</p><b>Compare SFO to HND fares</b></div>
+      <div class="win-body">
+        <div class="win-main win-main-glass">
+          <div class="win-bar">
+            <svg class="i"><use href="/assets/ui.svg#arrow-left"/></svg>
+            <svg class="i"><use href="/assets/ui.svg#arrow-right"/></svg>
+            <svg class="i"><use href="/assets/ui.svg#rotate-cw"/></svg>
+            <span class="addr"><span>Search Brave or type a URL</span></span>
+            <svg class="i"><use href="/assets/ui.svg#star"/></svg>
+            <span class="ask">Ask Perch</span>
+          </div>
+          <div class="win-bmk">
+            <span><svg class="i"><use href="/assets/ui.svg#github"/></svg>GitHub</span>
+            <span><svg class="i"><use href="/assets/ui.svg#inbox"/></svg>Mailroom</span>
+            <span><svg class="i"><use href="/assets/ui.svg#file-text"/></svg>Docs</span>
+            <span><svg class="i"><use href="/assets/ui.svg#globe"/></svg>Hacker News</span>
+          </div>
+          <div class="ntp-shell">
+            <div class="ntp-rail">
+              <span class="rail-new"><svg class="i"><use href="/assets/ui.svg#square-pen"/></svg>New chat</span>
+              <p class="rail-h">Chats</p>
+              <ul>
+                <li class="on">Reply to Maya about Thursday</li>
+                <li>Subscriptions from receipts</li>
+                <li>Compare SFO to HND fares</li>
+                <li>Summarise Priya's notes</li>
+              </ul>
+              <div class="rail-foot">
+                <span class="rail-search"><svg class="i"><use href="/assets/ui.svg#search"/></svg>Search chats</span>
+                <span class="rail-set"><svg class="i"><use href="/assets/ui.svg#settings"/></svg>Settings</span>
+              </div>
+            </div>
+            <div class="view ntp-v">
+              <svg class="i ntp-rail-btn"><use href="/assets/ui.svg#panel-left"/></svg>
+              <svg class="ntp-sakura" viewBox="0 0 240 160" aria-hidden="true">
+                <defs>
+                  <linearGradient id="sk-pg" x1="0.5" y1="1" x2="0.5" y2="0">
+                    <stop offset="0" class="sk-base"/>
+                    <stop offset="1" class="sk-tip"/>
+                  </linearGradient>
+                  <g id="sk-fl">
+                    <path fill="url(#sk-pg)" d="M0 0C-3.4 -1.3 -6.3 -6.1 -4.8 -9.7C-3.7 -11.4 -1.4 -11.4 0 -9.9C1.4 -11.4 3.7 -11.4 4.8 -9.7C6.3 -6.1 3.4 -1.3 0 0Z"/>
+                    <path fill="url(#sk-pg)" transform="rotate(72)" d="M0 0C-3.4 -1.3 -6.3 -6.1 -4.8 -9.7C-3.7 -11.4 -1.4 -11.4 0 -9.9C1.4 -11.4 3.7 -11.4 4.8 -9.7C6.3 -6.1 3.4 -1.3 0 0Z"/>
+                    <path fill="url(#sk-pg)" transform="rotate(144)" d="M0 0C-3.4 -1.3 -6.3 -6.1 -4.8 -9.7C-3.7 -11.4 -1.4 -11.4 0 -9.9C1.4 -11.4 3.7 -11.4 4.8 -9.7C6.3 -6.1 3.4 -1.3 0 0Z"/>
+                    <path fill="url(#sk-pg)" transform="rotate(216)" d="M0 0C-3.4 -1.3 -6.3 -6.1 -4.8 -9.7C-3.7 -11.4 -1.4 -11.4 0 -9.9C1.4 -11.4 3.7 -11.4 4.8 -9.7C6.3 -6.1 3.4 -1.3 0 0Z"/>
+                    <path fill="url(#sk-pg)" transform="rotate(288)" d="M0 0C-3.4 -1.3 -6.3 -6.1 -4.8 -9.7C-3.7 -11.4 -1.4 -11.4 0 -9.9C1.4 -11.4 3.7 -11.4 4.8 -9.7C6.3 -6.1 3.4 -1.3 0 0Z"/>
+                    <circle class="sk-eye" r="2.2"/>
+                    <circle class="sk-anth" cx="2.5" cy="-3.2" r="0.65"/><circle class="sk-anth" cx="3.8" cy="1.2" r="0.65"/><circle class="sk-anth" cx="0" cy="4" r="0.65"/><circle class="sk-anth" cx="-3.8" cy="1.2" r="0.65"/><circle class="sk-anth" cx="-2.5" cy="-3.2" r="0.65"/>
+                  </g>
+                </defs>
+                <path class="sk-bark" d="M244 2 C210 18 184 36 150 62 C122 83 96 102 68 117 L69 119 C98 105 126 87 156 66 C188 43 214 27 244 13 Z"/>
+                <path class="sk-bark" d="M180 42 C164 28 148 18 128 14 L127 16 C145 21 160 31 174 45 Z"/>
+                <path class="sk-bark" d="M138 74 C124 72 110 73 98 78 L99 80 C111 76 123 75 135 77 Z"/>
+                <use href="#sk-fl" transform="translate(206 20) scale(1.12) rotate(14)"/>
+                <use href="#sk-fl" transform="translate(184 34) scale(0.95) rotate(-18)"/>
+                <use href="#sk-fl" transform="translate(166 22) scale(0.84) rotate(28)"/>
+                <use href="#sk-fl" transform="translate(152 54) scale(1.18) rotate(-8)"/>
+                <use href="#sk-fl" transform="translate(132 16) scale(0.82) rotate(20)"/>
+                <use href="#sk-fl" transform="translate(116 74) scale(1.02) rotate(12)"/>
+                <use href="#sk-fl" transform="translate(100 84) scale(0.82) rotate(-26)"/>
+                <use href="#sk-fl" transform="translate(78 110) scale(0.88) rotate(34)"/>
+                <path class="sk-petal" d="M0 0C-2.2 -1 -4 -4 -3 -6.2C-2.3 -7.2 -0.8 -7.2 0 -6.2C0.8 -7.2 2.3 -7.2 3 -6.2C4 -4 2.2 -1 0 0Z" transform="translate(148 92) rotate(42)"/>
+                <path class="sk-petal" d="M0 0C-2.2 -1 -4 -4 -3 -6.2C-2.3 -7.2 -0.8 -7.2 0 -6.2C0.8 -7.2 2.3 -7.2 3 -6.2C4 -4 2.2 -1 0 0Z" transform="translate(186 78) rotate(-32) scale(0.85)"/>
+                <path class="sk-petal" d="M0 0C-2.2 -1 -4 -4 -3 -6.2C-2.3 -7.2 -0.8 -7.2 0 -6.2C0.8 -7.2 2.3 -7.2 3 -6.2C4 -4 2.2 -1 0 0Z" transform="translate(64 134) rotate(24) scale(0.78)"/>
+              </svg>
+              <svg class="mark ntp-mark"><use href="/assets/ui.svg#perch"/></svg>
+              <div class="box">
+                <div class="box-1"><svg class="i"><use href="/assets/ui.svg#search"/></svg><span>Search or type a site</span><span class="box-seg"><b>Search</b><span>Ask</span></span></div>
+                <div class="box-2"><span>Guard<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span><span class="box-m"><img src="/assets/icons/claude-code.svg" alt="" width="11" height="11">Sonnet 5.6<svg class="i cp-c"><use href="/assets/ui.svg#chevron-down"/></svg></span></div>
+              </div>
+              <p class="ntp-keys"><kbd>Tab</kbd> Google · <kbd>⌘↵</kbd> Ask</p>
+              <div class="ntp-sec-h"><span class="ntp-tabs"><b class="on">Chats</b><span>Routines</span></span><span>Hide</span></div>
+              <div class="ntp-cards">
+                <div><p>Needs your approval</p><b>Reply to Maya about Thursday</b><span>Thursday 3:00 to 4:00 is…</span></div>
+                <div><p>Yesterday</p><b>Subscriptions from receipts</b><span>9 active subscriptions…</span></div>
+                <div><p>Monday</p><b>Compare SFO to HND fares</b><span>Cheapest nonstop is $684…</span></div>
+              </div>
+            </div>
+          </div>
         </div>
-      </div></div>
+      </div>
     </div>
   </div>
 </section>

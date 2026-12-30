@@ -1,122 +1,165 @@
-/* Perch's ten themes and six accents, copied from the app (ui/src/styles/tokens.css, generated from DESIGN.md),
-   plus the glass the macOS window paints around them. No data-theme follows the visitor's Mac. */
+/* Perch's ten themes and six accents, matched to Perch 0.4.5 (ui/src/styles/tokens.css +
+   patches/perch/shell/glass-chrome-parity.patch), plus the calibrated macOS Liquid Glass shell
+   and unified sheet behind them. No data-theme follows the visitor's Mac. */
 :root {
   --sans: "Geist", ui-sans-serif, -apple-system, system-ui, sans-serif; --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace; --serif: "Newsreader", Georgia, serif;
   --ease: cubic-bezier(0.2, 0, 0, 1); --r: 8px; --r-panel: 12px; --r-box: 16px; --ok: #4FBF85;
-  --mute-glass: color-mix(in srgb, var(--mute) 68%, var(--ink)); /* muted text on glass, where the photo shows through */
+  --mute-glass: color-mix(in srgb, var(--mute) 46%, var(--ink));
   --accent-dark: #4C8DFF; --accent-light: #2A63CC;
 }
 :root, :root[data-theme="ink"] {
-  color-scheme: dark; --canvas: #0E0E0D; --card: #141413; --raised: #1A1A18; --ink: #F2F0EA; --body: rgba(242, 240, 234, 0.86);
-  --mute: #8B8A87; --hair: rgba(242, 240, 234, 0.08); --hair-strong: rgba(242, 240, 234, 0.18); --hover: rgba(255, 255, 255, 0.08); --btn-bg: #F2F0EA; --btn-fg: #0E0E0D; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card)); --glass-card: rgba(255, 255, 255, 0.075); --glass-card-hover: rgba(255, 255, 255, 0.125); --glass-pop: color-mix(in srgb, var(--raised) 76%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 1px rgba(255, 255, 255, 0.075); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-  --chrome: color-mix(in srgb, var(--canvas) 72%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 90%, transparent);
-  --line: rgba(255, 255, 255, 0.1); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.1); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-  --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.1); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+  color-scheme: dark; --canvas: #0E0E0D; --card: #141413; --raised: #1A1A18; --ink: #F2F0EA; --body: rgba(242, 240, 234, 0.88);
+  --mute: #8B8A87; --hair: rgba(242, 240, 234, 0.09); --hair-strong: rgba(242, 240, 234, 0.18); --hover: rgba(255, 255, 255, 0.08); --btn-bg: #F2F0EA; --btn-fg: #0E0E0D; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
+  --glass-card: color-mix(in srgb, color-mix(in srgb, var(--ink) 12%, var(--raised)) 46%, transparent); --glass-card-hover: color-mix(in srgb, color-mix(in srgb, var(--ink) 16%, var(--raised)) 58%, transparent);
+  --glass-field: color-mix(in srgb, color-mix(in srgb, var(--ink) 10%, var(--card)) 44%, transparent); --glass-pop: color-mix(in srgb, var(--raised) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.10); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+  --chrome: color-mix(in srgb, var(--canvas) 44%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 26%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.10); --tab-on: rgba(255, 255, 255, 0.13); --tab-ring: rgba(255, 255, 255, 0.10); --tab-hover: rgba(255, 255, 255, 0.08);
+  --pill: rgba(255, 255, 255, 0.11); --pill-ring: rgba(255, 255, 255, 0.12); --sunk: color-mix(in srgb, var(--canvas) 26%, transparent);
+  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.18); --win-shadow: 0 32px 84px rgba(0, 0, 0, 0.48), 0 4px 18px rgba(0, 0, 0, 0.32);
+  --s-bg: #181A1B; --s-side: #131516; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.09); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
 }
 @media (prefers-color-scheme: light) {
   :root:not([data-theme]) {
-    color-scheme: light; --canvas: #F7F5EF; --card: #FBFAF6; --raised: #EFECE4; --ink: #16161A; --body: rgba(22, 22, 26, 0.86);
-    --mute: #676667; --hair: rgba(22, 22, 26, 0.1); --hair-strong: rgba(22, 22, 26, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #16161A; --btn-fg: #F7F5EF; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-    --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-    --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-    --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-    --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-    --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+    color-scheme: light; --canvas: #F7F5EF; --card: #FBFAF6; --raised: #EFECE4; --ink: #16161A; --body: rgba(22, 22, 26, 0.88);
+    --mute: #676667; --hair: rgba(22, 22, 26, 0.10); --hair-strong: rgba(22, 22, 26, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #16161A; --btn-fg: #F7F5EF; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+    --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+    --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+    --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+    --chrome: color-mix(in srgb, var(--canvas) 30%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+    --sheet: color-mix(in srgb, var(--card) 20%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+    --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
+    --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(0, 0, 0, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+    --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 84px rgba(38, 44, 62, 0.26), 0 4px 18px rgba(38, 44, 62, 0.13);
+    --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
   }
 }
 @media (prefers-contrast: more) {
   :root:not([data-theme]) {
     color-scheme: dark; --canvas: #000000; --card: #000000; --raised: #141414; --ink: #FFFFFF; --body: #FFFFFF;
-    --mute: #C8C8C8; --hair: rgba(255, 255, 255, 0.28); --hair-strong: rgba(255, 255, 255, 0.5); --hover: rgba(255, 255, 255, 0.1); --btn-bg: #FFFFFF; --btn-fg: #000000; --fill: #141414; --fill-hover: #1F1F1F; --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-pop: #141414; --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none; --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-    --chrome: #000000; --chrome-solid: #000000;
-    --line: rgba(255, 255, 255, 0.5); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-    --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.5); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-    --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-    --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.5); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+    --mute: #C8C8C8; --mute-glass: #C8C8C8; --hair: rgba(255, 255, 255, 0.28); --hair-strong: rgba(255, 255, 255, 0.5); --hover: rgba(255, 255, 255, 0.1); --btn-bg: #FFFFFF; --btn-fg: #000000; --fill: #141414; --fill-hover: #1F1F1F;
+    --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-field: #141414; --glass-pop: #141414; --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none; --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+    --chrome: #000000; --chrome-solid: #000000; --sheet: #000000; --sheet-spec: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+    --line: rgba(255, 255, 255, 0.5); --tab-on: rgba(255, 255, 255, 0.16); --tab-ring: rgba(255, 255, 255, 0.5); --tab-hover: rgba(255, 255, 255, 0.1);
+    --pill: #141414; --pill-ring: rgba(255, 255, 255, 0.5); --sunk: #0A0A0A;
+    --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.5); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
+    --s-bg: #141414; --s-side: #0B0B0B; --s-ink: #FFFFFF; --s-mute: #C8C8C8; --s-line: rgba(255, 255, 255, 0.4); --s-fill: rgba(255, 255, 255, 0.12); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
   }
 }
 :root[data-theme="graphite"] {
-  color-scheme: dark; --canvas: #1C1D20; --card: #232428; --raised: #2B2C31; --ink: #F2F3F5; --body: rgba(242, 243, 245, 0.86);
-  --mute: #9A9DA3; --hair: rgba(255, 255, 255, 0.07); --hair-strong: rgba(255, 255, 255, 0.14); --hover: rgba(255, 255, 255, 0.06); --btn-bg: #F2F3F5; --btn-fg: #1C1D20; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card)); --glass-card: rgba(255, 255, 255, 0.075); --glass-card-hover: rgba(255, 255, 255, 0.125); --glass-pop: color-mix(in srgb, var(--raised) 76%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 1px rgba(255, 255, 255, 0.075); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-  --chrome: color-mix(in srgb, var(--canvas) 72%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 90%, transparent);
-  --line: rgba(255, 255, 255, 0.1); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.1); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-  --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.1); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+  color-scheme: dark; --canvas: #1C1D20; --card: #232428; --raised: #2B2C31; --ink: #F2F3F5; --body: rgba(242, 243, 245, 0.88);
+  --mute: #9A9DA3; --hair: rgba(255, 255, 255, 0.08); --hair-strong: rgba(255, 255, 255, 0.16); --hover: rgba(255, 255, 255, 0.06); --btn-bg: #F2F3F5; --btn-fg: #1C1D20; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
+  --glass-card: color-mix(in srgb, color-mix(in srgb, var(--ink) 12%, var(--raised)) 46%, transparent); --glass-card-hover: color-mix(in srgb, color-mix(in srgb, var(--ink) 16%, var(--raised)) 58%, transparent);
+  --glass-field: color-mix(in srgb, color-mix(in srgb, var(--ink) 10%, var(--card)) 44%, transparent); --glass-pop: color-mix(in srgb, var(--raised) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.10); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+  --chrome: color-mix(in srgb, var(--canvas) 44%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 26%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.10); --tab-on: rgba(255, 255, 255, 0.13); --tab-ring: rgba(255, 255, 255, 0.10); --tab-hover: rgba(255, 255, 255, 0.08);
+  --pill: rgba(255, 255, 255, 0.11); --pill-ring: rgba(255, 255, 255, 0.12); --sunk: color-mix(in srgb, var(--canvas) 26%, transparent);
+  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.18); --win-shadow: 0 32px 84px rgba(0, 0, 0, 0.48), 0 4px 18px rgba(0, 0, 0, 0.32);
+  --s-bg: #181A1B; --s-side: #131516; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.09); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
 }
 :root[data-theme="dusk"] {
-  color-scheme: dark; --canvas: #0E1116; --card: #141922; --raised: #1B2130; --ink: #EEF2F8; --body: rgba(238, 242, 248, 0.86);
-  --mute: #8E98A8; --hair: rgba(255, 255, 255, 0.07); --hair-strong: rgba(255, 255, 255, 0.14); --hover: rgba(255, 255, 255, 0.05); --btn-bg: #EEF2F8; --btn-fg: #0E1116; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card)); --glass-card: rgba(255, 255, 255, 0.075); --glass-card-hover: rgba(255, 255, 255, 0.125); --glass-pop: color-mix(in srgb, var(--raised) 76%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 1px rgba(255, 255, 255, 0.075); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-  --chrome: color-mix(in srgb, var(--canvas) 72%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 90%, transparent);
-  --line: rgba(255, 255, 255, 0.1); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.1); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-  --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.1); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+  color-scheme: dark; --canvas: #0E1116; --card: #141922; --raised: #1B2130; --ink: #EEF2F8; --body: rgba(238, 242, 248, 0.88);
+  --mute: #8E98A8; --hair: rgba(255, 255, 255, 0.08); --hair-strong: rgba(255, 255, 255, 0.16); --hover: rgba(255, 255, 255, 0.05); --btn-bg: #EEF2F8; --btn-fg: #0E1116; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
+  --glass-card: color-mix(in srgb, color-mix(in srgb, var(--ink) 12%, var(--raised)) 46%, transparent); --glass-card-hover: color-mix(in srgb, color-mix(in srgb, var(--ink) 16%, var(--raised)) 58%, transparent);
+  --glass-field: color-mix(in srgb, color-mix(in srgb, var(--ink) 10%, var(--card)) 44%, transparent); --glass-pop: color-mix(in srgb, var(--raised) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.10); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+  --chrome: color-mix(in srgb, var(--canvas) 44%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 26%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --line: rgba(255, 255, 255, 0.10); --tab-on: rgba(255, 255, 255, 0.13); --tab-ring: rgba(255, 255, 255, 0.10); --tab-hover: rgba(255, 255, 255, 0.08);
+  --pill: rgba(255, 255, 255, 0.11); --pill-ring: rgba(255, 255, 255, 0.12); --sunk: color-mix(in srgb, var(--canvas) 26%, transparent);
+  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.18); --win-shadow: 0 32px 84px rgba(0, 0, 0, 0.48), 0 4px 18px rgba(0, 0, 0, 0.32);
+  --s-bg: #181A1B; --s-side: #131516; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.09); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
 }
 :root[data-theme="paper"] {
-  color-scheme: light; --canvas: #F7F5EF; --card: #FBFAF6; --raised: #EFECE4; --ink: #16161A; --body: rgba(22, 22, 26, 0.86);
-  --mute: #676667; --hair: rgba(22, 22, 26, 0.1); --hair-strong: rgba(22, 22, 26, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #16161A; --btn-fg: #F7F5EF; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-  --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+  color-scheme: light; --canvas: #F7F5EF; --card: #FBFAF6; --raised: #EFECE4; --ink: #16161A; --body: rgba(22, 22, 26, 0.88);
+  --mute: #676667; --hair: rgba(22, 22, 26, 0.10); --hair-strong: rgba(22, 22, 26, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #16161A; --btn-fg: #F7F5EF; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+  --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+  --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --chrome: color-mix(in srgb, var(--canvas) 30%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 20%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
+  --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(0, 0, 0, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 84px rgba(38, 44, 62, 0.26), 0 4px 18px rgba(38, 44, 62, 0.13);
+  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
 }
 :root[data-theme="fog"] {
-  color-scheme: light; --canvas: #F3F4F6; --card: #FAFAFB; --raised: #E8EAED; --ink: #1A1C20; --body: rgba(26, 28, 32, 0.86);
-  --mute: #5F636A; --hair: rgba(26, 28, 32, 0.1); --hair-strong: rgba(26, 28, 32, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #1A1C20; --btn-fg: #F3F4F6; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-  --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+  color-scheme: light; --canvas: #F3F4F6; --card: #FAFAFB; --raised: #E8EAED; --ink: #1A1C20; --body: rgba(26, 28, 32, 0.88);
+  --mute: #5F636A; --hair: rgba(26, 28, 32, 0.10); --hair-strong: rgba(26, 28, 32, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #1A1C20; --btn-fg: #F3F4F6; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+  --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+  --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --chrome: color-mix(in srgb, var(--canvas) 30%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 20%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
+  --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(0, 0, 0, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 84px rgba(38, 44, 62, 0.26), 0 4px 18px rgba(38, 44, 62, 0.13);
+  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
 }
 :root[data-theme="mist"] {
-  color-scheme: light; --canvas: #F1F4F8; --card: #F8FAFC; --raised: #E4E9F0; --ink: #141A24; --body: rgba(20, 26, 36, 0.86);
-  --mute: #5A6576; --hair: rgba(20, 26, 36, 0.1); --hair-strong: rgba(20, 26, 36, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #141A24; --btn-fg: #F1F4F8; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-  --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+  color-scheme: light; --canvas: #F1F4F8; --card: #F8FAFC; --raised: #E4E9F0; --ink: #141A24; --body: rgba(20, 26, 36, 0.88);
+  --mute: #5A6576; --hair: rgba(20, 26, 36, 0.10); --hair-strong: rgba(20, 26, 36, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #141A24; --btn-fg: #F1F4F8; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+  --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+  --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --chrome: color-mix(in srgb, var(--canvas) 30%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 20%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
+  --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(0, 0, 0, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 84px rgba(38, 44, 62, 0.26), 0 4px 18px rgba(38, 44, 62, 0.13);
+  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
 }
 :root[data-theme="sage"] {
-  color-scheme: light; --canvas: #F2F4EE; --card: #F9FAF6; --raised: #E6EADF; --ink: #1B2019; --body: rgba(27, 32, 25, 0.86);
-  --mute: #5E665A; --hair: rgba(27, 32, 25, 0.1); --hair-strong: rgba(27, 32, 25, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #1B2019; --btn-fg: #F2F4EE; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-  --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+  color-scheme: light; --canvas: #F2F4EE; --card: #F9FAF6; --raised: #E6EADF; --ink: #1B2019; --body: rgba(27, 32, 25, 0.88);
+  --mute: #5E665A; --hair: rgba(27, 32, 25, 0.10); --hair-strong: rgba(27, 32, 25, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #1B2019; --btn-fg: #F2F4EE; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+  --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+  --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --chrome: color-mix(in srgb, var(--canvas) 30%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 20%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(0, 0, 0, 0.10);
+  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
+  --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(0, 0, 0, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 84px rgba(38, 44, 62, 0.26), 0 4px 18px rgba(38, 44, 62, 0.13);
+  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
 }
 :root[data-theme="contrast"] {
   color-scheme: dark; --canvas: #000000; --card: #000000; --raised: #141414; --ink: #FFFFFF; --body: #FFFFFF;
-  --mute: #C8C8C8; --hair: rgba(255, 255, 255, 0.28); --hair-strong: rgba(255, 255, 255, 0.5); --hover: rgba(255, 255, 255, 0.1); --btn-bg: #FFFFFF; --btn-fg: #000000; --fill: #141414; --fill-hover: #1F1F1F; --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-pop: #141414; --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none; --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-  --chrome: #000000; --chrome-solid: #000000;
-  --line: rgba(255, 255, 255, 0.5); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.5); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-  --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.5); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+  --mute: #C8C8C8; --mute-glass: #C8C8C8; --hair: rgba(255, 255, 255, 0.28); --hair-strong: rgba(255, 255, 255, 0.5); --hover: rgba(255, 255, 255, 0.1); --btn-bg: #FFFFFF; --btn-fg: #000000; --fill: #141414; --fill-hover: #1F1F1F;
+  --glass-card: #141414; --glass-card-hover: #1F1F1F; --glass-field: #141414; --glass-pop: #141414; --glass-specular: inset 0 0 0 1px rgba(255, 255, 255, 0.5); --glass-blur: none; --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+  --chrome: #000000; --chrome-solid: #000000; --sheet: #000000; --sheet-spec: inset 0 0 0 1px rgba(255, 255, 255, 0.5);
+  --line: rgba(255, 255, 255, 0.5); --tab-on: rgba(255, 255, 255, 0.16); --tab-ring: rgba(255, 255, 255, 0.5); --tab-hover: rgba(255, 255, 255, 0.1);
+  --pill: #141414; --pill-ring: rgba(255, 255, 255, 0.5); --sunk: #0A0A0A;
+  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.5); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
+  --s-bg: #141414; --s-side: #0B0B0B; --s-ink: #FFFFFF; --s-mute: #C8C8C8; --s-line: rgba(255, 255, 255, 0.4); --s-fill: rgba(255, 255, 255, 0.12); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
 }
 :root[data-theme="sakura"] {
-  color-scheme: light; --canvas: #FAF2F4; --card: #FDF7F8; --raised: #F3E2E7; --ink: #2A1A1F; --body: rgba(42, 26, 31, 0.86);
-  --mute: #765C64; --hair: rgba(42, 26, 31, 0.1); --hair-strong: rgba(42, 26, 31, 0.22); --hover: rgba(0, 0, 0, 0.04); --btn-bg: #2A1A1F; --btn-fg: #FAF2F4; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF); --glass-card: rgba(255, 255, 255, 0.68); --glass-card-hover: rgba(255, 255, 255, 0.86); --glass-pop: color-mix(in srgb, var(--card) 80%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.85), inset 0 0 0 1px rgba(0, 0, 0, 0.09); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
-  --chrome: color-mix(in srgb, var(--canvas) 62%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 88%, transparent);
-  --line: rgba(0, 0, 0, 0.09); --tab-on: rgba(255, 255, 255, 0.82); --tab-ring: rgba(0, 0, 0, 0.08); --tab-hover: rgba(0, 0, 0, 0.06);
-  --pill: rgba(255, 255, 255, 0.78); --pill-ring: rgba(0, 0, 0, 0.08); --sunk: rgba(255, 255, 255, 0.56);
-  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(0, 0, 0, 0.14); --win-shadow: 0 32px 80px rgba(38, 44, 62, 0.28), 0 4px 16px rgba(38, 44, 62, 0.14);
-  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.12); --s-fill: rgba(10, 60, 40, 0.05); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
+  color-scheme: light; --canvas: #FAF2F4; --card: #FDF7F8; --raised: #F3E2E7; --ink: #2A1A1F; --body: rgba(42, 26, 31, 0.88);
+  --mute: #765C64; --hair: rgba(42, 26, 31, 0.10); --hair-strong: rgba(42, 26, 31, 0.22); --hover: rgba(0, 0, 0, 0.045); --btn-bg: #2A1A1F; --btn-fg: #FAF2F4; --fill: #FFFFFF; --fill-hover: color-mix(in srgb, var(--ink) 4%, #FFFFFF);
+  --glass-card: rgba(255, 255, 255, 0.38); --glass-card-hover: rgba(255, 255, 255, 0.56);
+  --glass-field: rgba(255, 255, 255, 0.46); --glass-pop: color-mix(in srgb, var(--card) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(42, 26, 31, 0.10); --glass-blur: blur(28px) saturate(1.6); --danger: #BC2E23; --accent: var(--accent-light); --accent-soft: color-mix(in srgb, var(--accent) 10%, transparent);
+  --chrome: color-mix(in srgb, var(--canvas) 34%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 74%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 22%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.76), inset 0 0 0 1px rgba(42, 26, 31, 0.10);
+  --line: rgba(42, 26, 31, 0.09); --tab-on: rgba(255, 255, 255, 0.76); --tab-ring: rgba(42, 26, 31, 0.08); --tab-hover: rgba(42, 26, 31, 0.06);
+  --pill: rgba(255, 255, 255, 0.62); --pill-ring: rgba(42, 26, 31, 0.09); --sunk: rgba(255, 255, 255, 0.32);
+  --wall: url("/img/wall/dawn-2880.webp"); --wall-s: url("/img/wall/dawn-1440.webp"); --wall-ground: #DDD5D0; --close-at: 0%; --win-ring: rgba(42, 26, 31, 0.14); --win-shadow: 0 32px 84px rgba(42, 26, 31, 0.22), 0 4px 18px rgba(42, 26, 31, 0.12);
+  --s-bg: #FFFFFF; --s-side: #F6F8F7; --s-ink: #17211D; --s-mute: #5F6B66; --s-line: rgba(10, 30, 22, 0.11); --s-fill: rgba(10, 60, 40, 0.055); --s-acc: #14694C; --s-acc-ink: #FFFFFF;
 }
 :root[data-theme="yozakura"] {
-  color-scheme: dark; --canvas: #150F12; --card: #1C1418; --raised: #261B20; --ink: #F8E9ED; --body: rgba(248, 233, 237, 0.86);
-  --mute: #A88E96; --hair: rgba(248, 233, 237, 0.08); --hair-strong: rgba(248, 233, 237, 0.18); --hover: rgba(255, 255, 255, 0.06); --btn-bg: #F8E9ED; --btn-fg: #150F12; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card)); --glass-card: rgba(255, 255, 255, 0.075); --glass-card-hover: rgba(255, 255, 255, 0.125); --glass-pop: color-mix(in srgb, var(--raised) 76%, transparent); --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.10), inset 0 0 0 1px rgba(255, 255, 255, 0.075); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
-  --chrome: color-mix(in srgb, var(--canvas) 72%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 90%, transparent);
-  --line: rgba(255, 255, 255, 0.1); --tab-on: rgba(255, 255, 255, 0.14); --tab-ring: rgba(255, 255, 255, 0.12); --tab-hover: rgba(255, 255, 255, 0.08);
-  --pill: rgba(255, 255, 255, 0.12); --pill-ring: rgba(255, 255, 255, 0.1); --sunk: color-mix(in srgb, var(--canvas) 38%, transparent);
-  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(255, 255, 255, 0.16); --win-shadow: 0 32px 80px rgba(0, 0, 0, 0.45), 0 4px 16px rgba(0, 0, 0, 0.3);
-  --s-bg: #1B1D1C; --s-side: #161817; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.1); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
+  color-scheme: dark; --canvas: #150F12; --card: #1C1418; --raised: #261B20; --ink: #F8E9ED; --body: rgba(248, 233, 237, 0.88);
+  --mute: #A88E96; --hair: rgba(248, 233, 237, 0.09); --hair-strong: rgba(248, 233, 237, 0.18); --hover: rgba(255, 255, 255, 0.06); --btn-bg: #F8E9ED; --btn-fg: #150F12; --fill: color-mix(in srgb, var(--ink) 6%, var(--card)); --fill-hover: color-mix(in srgb, var(--ink) 10%, var(--card));
+  --glass-card: color-mix(in srgb, color-mix(in srgb, var(--ink) 12%, var(--raised)) 46%, transparent); --glass-card-hover: color-mix(in srgb, color-mix(in srgb, var(--ink) 16%, var(--raised)) 58%, transparent);
+  --glass-field: color-mix(in srgb, color-mix(in srgb, var(--ink) 10%, var(--card)) 44%, transparent); --glass-pop: color-mix(in srgb, var(--raised) 82%, transparent);
+  --glass-specular: inset 0 1px 0 rgba(255, 255, 255, 0.13), inset 0 0 0 1px rgba(255, 255, 255, 0.10); --glass-blur: blur(28px) saturate(1.55); --danger: #EE5A4B; --accent: var(--accent-dark); --accent-soft: color-mix(in srgb, var(--accent) 22%, var(--raised));
+  --chrome: color-mix(in srgb, var(--canvas) 46%, transparent); --chrome-solid: color-mix(in srgb, var(--canvas) 76%, transparent);
+  --sheet: color-mix(in srgb, var(--card) 28%, transparent); --sheet-spec: inset 0 1px 0 rgba(255, 255, 255, 0.14), inset 0 0 0 1px rgba(255, 255, 255, 0.11);
+  --line: rgba(248, 233, 237, 0.10); --tab-on: rgba(255, 255, 255, 0.13); --tab-ring: rgba(255, 255, 255, 0.10); --tab-hover: rgba(255, 255, 255, 0.08);
+  --pill: rgba(255, 255, 255, 0.11); --pill-ring: rgba(255, 255, 255, 0.12); --sunk: color-mix(in srgb, var(--canvas) 26%, transparent);
+  --wall: url("/img/wall/dusk-2880.webp"); --wall-s: url("/img/wall/dusk-1440.webp"); --wall-ground: #1B2333; --close-at: 72%; --win-ring: rgba(248, 233, 237, 0.18); --win-shadow: 0 32px 84px rgba(0, 0, 0, 0.48), 0 4px 18px rgba(0, 0, 0, 0.32);
+  --s-bg: #181A1B; --s-side: #131516; --s-ink: #ECEFED; --s-mute: #9BA39F; --s-line: rgba(255, 255, 255, 0.09); --s-fill: rgba(255, 255, 255, 0.07); --s-acc: #6CCBA7; --s-acc-ink: #0C1F18;
 }
 :root[data-accent="blue"] { --accent-dark: #4C8DFF; --accent-light: #2A63CC; }
 :root[data-accent="teal"] { --accent-dark: #2EC4B6; --accent-light: #0B7C73; }
@@ -125,5 +168,5 @@
 :root[data-accent="mono"] { --accent-dark: #E6E8EB; --accent-light: #2A2C30; }
 :root[data-accent="sakura"] { --accent-dark: #F5A3BC; --accent-light: #B03762; }
 @media (prefers-reduced-transparency: reduce) {
-  :root { --chrome: var(--canvas) !important; --chrome-solid: var(--canvas) !important; --glass-card: var(--fill) !important; --glass-card-hover: var(--fill-hover) !important; --glass-pop: var(--raised) !important; --glass-blur: none !important; }
+  :root { --chrome: var(--canvas) !important; --chrome-solid: var(--canvas) !important; --sheet: var(--card) !important; --glass-card: var(--fill) !important; --glass-card-hover: var(--fill-hover) !important; --glass-field: var(--fill) !important; --glass-pop: var(--raised) !important; --glass-blur: none !important; }
 }

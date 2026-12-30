@@ -6,8 +6,8 @@ const still = matchMedia("(prefers-reduced-motion: reduce)");
 const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
 /* The hero's demo: the task runs once, then waits for the visitor's answer. */
-const STEP_MS = 420;
-const TYPE_MS = 900;
+const STEP_MS = 260;
+const TYPE_MS = 540;
 const OUTCOMES = {
   sent: "Sent. Maya has your reply, and the planning review is on your calendar for Thursday, 3:00 to 4:00.",
   declined: "I haven't sent it. The draft is still in the reply box if you want to change it.",

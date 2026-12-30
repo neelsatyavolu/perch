@@ -122,6 +122,41 @@ test("repl, screenshot, wait_for and tabs", async () => {
   await ctx.close();
 });
 
+test("close_tab with all closes the agent's tabs except the ones it keeps", async () => {
+  const user = await env.browser.newTab(env.site.url("/news.html"));
+  const ctx = await newToolContext(env.browser);
+  await runTool(ctx, call("open_tab", { url: env.site.url("/shop.html") }));
+  await runTool(ctx, call("open_tab", { url: env.site.url("/mail.html") }));
+  await runTool(ctx, call("open_tab", { url: env.site.url("/form.html") }));
+  const [shop, mail, form] = ctx.owned.map((t) => t.id) as [string, string, string];
+
+  // A mistyped id closes nothing: the page it meant to keep would be lost.
+  expect(await runTool(ctx, call("close_tab", { all: true, keep: ["nope"] }))).toMatchObject({ isError: true });
+  expect(await runTool(ctx, call("close_tab", { all: true, id: shop }))).toMatchObject({ isError: true });
+  expect(await runTool(ctx, call("close_tab", { keep: [shop] }))).toMatchObject({ isError: true });
+  expect(ctx.owned).toHaveLength(3);
+
+  const closed = await runTool(ctx, call("close_tab", { all: true, keep: ["current", mail] }));
+  expect(closed.content).toContain("closed 1 tab");
+  expect(closed.content).toContain(form);
+  // Chromium drops a closing tab from its list a moment later.
+  const openIds = async () => (await env.browser.tabs()).map((t) => t.id);
+  for (let i = 0; i < 100 && (await openIds()).includes(shop); i++) await Bun.sleep(50);
+  const open = await openIds();
+  expect(open).toEqual(expect.arrayContaining([user.id, mail, form]));
+  expect(open).not.toContain(shop);
+
+  // Later work opens a new tab rather than replacing a kept page, and clearing up again leaves it.
+  await runTool(ctx, call("navigate", { url: env.site.url("/article.html") }));
+  expect(ctx.owned).toHaveLength(3);
+  await runTool(ctx, call("close_tab", { all: true }));
+  expect(ctx.owned.map((t) => t.id)).toEqual([mail, form]);
+  await runTool(ctx, call("close_tab", { id: mail }));
+  expect(ctx.owned.map((t) => t.id)).toEqual([form]);
+  await ctx.close();
+  await user.close();
+}, 30_000);
+
 test("switch_tab takes a word from the tab when the model has no id", async () => {
   const ctx = await newToolContext(env.browser);
   await runTool(ctx, call("navigate", { url: env.site.url("/shop.html") }));

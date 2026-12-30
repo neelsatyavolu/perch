@@ -101,3 +101,10 @@ test("the guide names every tool an outside agent can call", () => {
   const missing = TOOL_SPECS.filter((t) => t.name !== "done" && !guide.includes(`\`${t.name}\``)).map((t) => t.name);
   expect(missing).toEqual([]);
 });
+
+test("close refuses a --keep that would close pages meant to stay", async () => {
+  const { browserCommands } = await import("../src/cli/commands");
+  for (const argv of [["--all", "--keep", ""], ["--all", "--keep", "A", "--keep", "B"], ["--all", "--keep=A", "--keep=B"]]) {
+    await expect(browserCommands.close!(argv, {} as never)).rejects.toThrow("one --keep");
+  }
+});

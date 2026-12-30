@@ -56,9 +56,12 @@ export const browserCommands: Record<string, (argv: string[], io: CliIO) => Prom
     return tool(io, a.options.get("--session"), "open_tab", { url, ...(sp ? { sub_profile: sp } : {}) });
   },
   async close(argv, io) {
-    const a = parseArgs(argv, { options: SESSION });
+    const a = parseArgs(argv, { flags: ["--all"], options: [...SESSION, "--keep"] });
     const id = a.positionals[0];
-    return tool(io, a.options.get("--session"), "close_tab", id ? { id } : {});
+    const keep = a.options.get("--keep")?.split(",").map((k) => k.trim()).filter(Boolean);
+    // A keep that names nothing, or a first one a second replaces, would close pages meant to stay.
+    if (keep?.length === 0 || argv.filter((v) => /^--keep(=|$)/.test(v)).length > 1) throw new UsageError("usage: perch close --all --keep <id>,<id>   (one --keep, ids separated by commas)");
+    return tool(io, a.options.get("--session"), "close_tab", { ...(id ? { id } : {}), ...(a.flags.has("--all") ? { all: true } : {}), ...(keep ? { keep } : {}) });
   },
   async snapshot(argv, io) {
     const a = parseArgs(argv, { flags: ["--full", "--interactive", "--diff"], options: [...SESSION, "--selector", "--ref"] });

@@ -7,7 +7,7 @@
 import { chmodSync, mkdirSync, renameSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
 import { callTool, type CallPolicy } from "../agent/session";
-import { attachBorrowed, newToolContext, releaseBorrowed, type ToolContext, type ToolResult } from "../agent/tools";
+import { attachBorrowed, closeOwned, newToolContext, releaseBorrowed, type ToolContext, type ToolResult } from "../agent/tools";
 import type { Browser } from "../browser/browser";
 import type { ToolCall } from "../models/types";
 import { groupLabel, type OnEnd } from "./protocol";
@@ -22,6 +22,14 @@ export class AgentSession {
   ctx: ToolContext | null = null;
   borrowed = new Set<string>();
   asleep = false;
+  /** Put to sleep by the user or client rather than for being idle: its tabs wait for them. */
+  parked = false;
+  /** Calls running now, which may wait a long time for an approval. */
+  running = 0;
+  /** Perch's own agent loop has the tabs (lend) until giveBack. */
+  lent = false;
+  /** Tabs closed for being left idle, until the agent is told. */
+  closedIdle = 0;
   /** Open connections working in this session. */
   connections = 0;
   lastUsed = Date.now();
@@ -51,7 +59,11 @@ export type ManagerOptions = {
   groups?: TabGroups;
   /** Sessions kept between CLI commands sleep after this long unused. */
   idleSleepMs?: number;
+  /** Tabs an agent left open close after this long without a call in their session. */
+  closeIdleMs?: number;
 };
+
+const CLOSE_IDLE_MS = 30 * 60_000;
 
 const NOT_YOURS = (label: string) => `That tab belongs to "${label}". Open your own with open_tab.`;
 
@@ -62,8 +74,12 @@ export class SessionManager {
 
   constructor(private readonly opts: ManagerOptions) {
     const idle = opts.idleSleepMs ?? 2 * 60_000;
-    // A tab that fails to freeze must not take perchd down with an unhandled rejection.
-    this.idleTimer = setInterval(() => void this.sleepIdle(idle).catch(() => undefined), Math.min(idle, 30_000));
+    const closeIdle = opts.closeIdleMs ?? CLOSE_IDLE_MS;
+    // A tab that fails to freeze or close must not take perchd down with an unhandled rejection.
+    this.idleTimer = setInterval(() => {
+      void this.sleepIdle(idle).catch(() => undefined);
+      this.closeIdle(closeIdle);
+    }, Math.min(idle, closeIdle, 30_000));
     this.idleTimer.unref?.();
     // A file left by a perchd that crashed lists sessions that are gone; start from none.
     this.writeFile(true);
@@ -115,6 +131,20 @@ export class SessionManager {
   }
 
   private async run(session: AgentSession, call: ToolCall, policy: CallPolicy): Promise<ToolResult> {
+    session.running++;
+    try {
+      const result = await this.runCall(session, call, policy);
+      const closed = session.closedIdle;
+      if (!closed) return result;
+      session.closedIdle = 0;
+      return { ...result, content: `Perch closed ${closed} tab${closed === 1 ? "" : "s"} you had left idle. Open the pages you need again.\n\n${result.content}` };
+    } finally {
+      session.running--;
+      session.lastUsed = Date.now();
+    }
+  }
+
+  private async runCall(session: AgentSession, call: ToolCall, policy: CallPolicy): Promise<ToolResult> {
     session.lastUsed = Date.now();
     const ctx = await this.context(session);
     if (session.asleep) await this.wake(session);
@@ -178,10 +208,24 @@ export class SessionManager {
     return id;
   }
 
-  /** Ends a session after `ms` unless it is opened again first (an MCP client restarting). */
-  scheduleEnd(session: AgentSession, ms: number): void {
+  /**
+   * Ends a session after `ms` unless it is opened again first (an MCP client restarting). With
+   * `keepTabs` (a chat between turns), tabs left for the user stay, and the session ends once
+   * they are gone.
+   */
+  scheduleEnd(session: AgentSession, ms: number, opts: { keepTabs?: boolean } = {}): void {
     if (session.endTimer) clearTimeout(session.endTimer);
-    session.endTimer = setTimeout(() => void this.end(session, session.info.onEnd).catch(() => undefined), ms);
+    const finish = async () => {
+      if (opts.keepTabs) {
+        const timer = session.endTimer;
+        // Opened again, or ended, meanwhile: its tabs are in use, or gone.
+        await this.closeLeftovers(session, () => session.endTimer === timer);
+        if (session.endTimer !== timer) return;
+        if (session.tabIds().length) return this.scheduleEnd(session, ms, opts);
+      }
+      await this.end(session, session.info.onEnd);
+    };
+    session.endTimer = setTimeout(() => void finish().catch(() => undefined), ms);
   }
 
   /** Close: the session's own tabs close and it is forgotten. Sleep: its tabs freeze and stay listed. */
@@ -190,8 +234,8 @@ export class SessionManager {
     session.endTimer = null;
     await this.giveBack(session);
     if (how === "sleep") {
-      await this.freeze(session, true);
-      session.asleep = true;
+      session.parked = true;
+      await this.sleep(session);
     } else {
       await session.ctx?.close().catch(() => undefined);
       const next = new Map(this.sessions);
@@ -205,13 +249,15 @@ export class SessionManager {
   async giveBack(session: AgentSession): Promise<void> {
     const released = [...session.borrowed];
     session.borrowed = new Set();
+    if (session.lent) session.lastUsed = Date.now();
+    session.lent = false;
     // A released borrowed tab is the user's again: the session stops acting on it and listening
     // to it, and the browser stops holding it drawing.
     const ctx = session.ctx;
     if (ctx) {
       await releaseBorrowed(ctx, released);
       await Promise.all(released.map((id) => ctx.browser.release(id)));
-      if (ctx.tab && !ctx.owned.includes(ctx.tab)) ctx.tab = ctx.owned.filter((t) => !t.closed).at(-1) ?? null;
+      if (ctx.tab && !ctx.owned.includes(ctx.tab)) ctx.tab = ctx.owned.filter((t) => !t.closed && !ctx.kept.has(t.id)).at(-1) ?? null;
     }
   }
 
@@ -237,6 +283,7 @@ export class SessionManager {
    * context to work in, and `sync`, which groups tabs it opened and records them.
    */
   async lend(session: AgentSession): Promise<{ ctx: ToolContext; sync: () => Promise<void> }> {
+    session.lent = true;
     const ctx = await this.context(session);
     if (session.asleep) await this.wake(session);
     const grouped = new Set(session.tabIds());
@@ -294,7 +341,13 @@ export class SessionManager {
   private async wake(session: AgentSession): Promise<void> {
     await this.freeze(session, false);
     session.asleep = false;
+    session.parked = false;
     this.writeFile();
+  }
+
+  private async sleep(session: AgentSession): Promise<void> {
+    await this.freeze(session, true);
+    session.asleep = true;
   }
 
   private async freeze(session: AgentSession, frozen: boolean): Promise<void> {
@@ -316,8 +369,34 @@ export class SessionManager {
   private async sleepIdle(idleMs: number): Promise<void> {
     const now = Date.now();
     for (const s of this.sessions.values()) {
-      if (!s.info.persistent && !s.asleep && now - s.lastUsed > idleMs && s.tabIds().length) await this.end(s, "sleep");
+      if (!s.info.persistent && !s.asleep && !s.running && !s.lent && now - s.lastUsed > idleMs && s.tabIds().length) {
+        await this.giveBack(s);
+        await this.sleep(s);
+        this.writeFile();
+      }
     }
+  }
+
+  /** Closes the tabs of sessions with no call for `ms`: agents forget, and their tabs would pile up. */
+  private closeIdle(ms: number): void {
+    const idle = (s: AgentSession) => !s.running && !s.lent && !s.parked && Date.now() - s.lastUsed > ms;
+    for (const s of this.sessions.values()) {
+      if (!idle(s) || !s.ctx?.owned.some((t) => !t.closed)) continue;
+      // In the session's queue, so no call works in a tab while it closes.
+      s.queue = s.queue.then(() => this.closeLeftovers(s, () => idle(s))).catch(() => undefined);
+    }
+  }
+
+  /** Closes a session's own tabs, except those left for the user or in the user's own window. */
+  private async closeLeftovers(session: AgentSession, still: () => boolean = () => true): Promise<void> {
+    const ctx = session.ctx;
+    if (!ctx) return;
+    const shown = await ctx.browser.tabsInUserWindows();
+    const leaves = ctx.owned.some((t) => !t.closed && !ctx.kept.has(t.id) && !shown.has(t.id));
+    if (!leaves || !still()) return;
+    const { closed } = await closeOwned(ctx, shown);
+    session.closedIdle += closed;
+    this.writeFile();
   }
 
   /**

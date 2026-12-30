@@ -40,6 +40,8 @@ export type ToolContext = {
   browser: Browser;
   tab: Tab | null;
   owned: Tab[];
+  /** Ids of owned tabs left open for the user (close_tab's keep): only closing one by id, or the session ending, closes it. */
+  kept: Set<string>;
   /** The user's tabs this context attached to. They are detached, never closed, when let go. */
   borrowedTabs: Tab[];
   lastSnapshot: WeakMap<Tab, string>;
@@ -75,6 +77,7 @@ export async function newToolContext(browser: Browser): Promise<ToolContext> {
     browser,
     tab: null,
     owned: [],
+    kept: new Set(),
     borrowedTabs: [],
     lastSnapshot: new WeakMap(),
     shotScale: 1,
@@ -94,6 +97,34 @@ async function currentTab(ctx: ToolContext): Promise<Tab> {
   ctx.tab = await ctx.browser.newTab();
   ctx.owned.push(ctx.tab);
   return ctx.tab;
+}
+
+/**
+ * Closes the tabs the agent opened, except ones kept for the user and ones in `shown` (the user
+ * has them in their own window). Returns how many closed and which stay. The agent is left on no
+ * tab of its own, so its next page never replaces a kept one.
+ */
+export async function closeOwned(ctx: ToolContext, shown: ReadonlySet<string>): Promise<{ closed: number; left: Tab[] }> {
+  const open = ctx.owned.filter((t) => !t.closed);
+  const left = open.filter((t) => ctx.kept.has(t.id) || shown.has(t.id));
+  const closing = open.filter((t) => !left.includes(t));
+  ctx.owned = left;
+  if (ctx.tab && !ctx.borrowedTabs.includes(ctx.tab)) ctx.tab = null;
+  await Promise.all(closing.map((t) => t.close()));
+  return { closed: closing.length, left };
+}
+
+/** close_tab with all: the agent is done, and keeps only the pages the user still needs. */
+async function closeAllTabs(ctx: ToolContext, keep: string[]): Promise<ToolResult> {
+  const ids = keep.map((id) => (id === "current" ? (ctx.tab?.id ?? id) : id));
+  const known = new Set([...ctx.owned, ...ctx.borrowedTabs].filter((t) => !t.closed).map((t) => t.id));
+  const unknown = ids.filter((id) => !known.has(id));
+  if (unknown.length) return { content: `Nothing was closed: no tab of yours has the id ${unknown.join(", ")}. The tabs tool lists the ids.`, isError: true };
+  const shown = await ctx.browser.tabsInUserWindows();
+  ids.forEach((id) => ctx.kept.add(id));
+  const { closed, left } = await closeOwned(ctx, shown);
+  const count = `closed ${closed} tab${closed === 1 ? "" : "s"}`;
+  return { content: left.length ? `${count}; left open for the user: ${left.map((t) => t.id).join(", ")}. To work in one again, use switch_tab.` : count };
 }
 
 /** Adds https:// to bare hosts; anything with another scheme is left for checkCall to refuse. */
@@ -579,11 +610,14 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
   if (call.name === "downloads") return { content: recentDownloads() };
   if (call.name === "switch_tab") return switchTab(ctx, String(a.id));
   if (call.name === "close_tab") {
+    if (a.all && a.id) return { content: "Give id to close one tab, or all to close every tab you opened, not both.", isError: true };
+    if (a.keep && !a.all) return { content: "keep goes with all: true.", isError: true };
+    if (a.all) return closeAllTabs(ctx, (a.keep ?? []).map(String));
     const id = a.id ? String(a.id) : ctx.tab?.id;
     const target = ctx.owned.find((t) => t.id === id);
     if (!target) return { content: id ? `Cannot close tab ${id}: Perch only closes tabs it opened.` : "No agent tab is open to close.", isError: true };
     ctx.owned = ctx.owned.filter((t) => t !== target);
-    if (ctx.tab === target) ctx.tab = ctx.owned.at(-1) ?? ctx.borrowedTabs.at(-1) ?? null;
+    if (ctx.tab === target) ctx.tab = ctx.owned.filter((t) => !ctx.kept.has(t.id)).at(-1) ?? ctx.borrowedTabs.at(-1) ?? null;
     await target.close();
     return { content: `closed tab ${target.id}` };
   }
@@ -810,7 +844,7 @@ export async function attachBorrowed(ctx: ToolContext, id: string): Promise<Tab>
 export async function releaseBorrowed(ctx: ToolContext, ids: string[]): Promise<void> {
   const release = ctx.borrowedTabs.filter((t) => ids.includes(t.id));
   ctx.borrowedTabs = ctx.borrowedTabs.filter((t) => !ids.includes(t.id));
-  if (ctx.tab && release.includes(ctx.tab)) ctx.tab = ctx.owned.filter((t) => !t.closed).at(-1) ?? null;
+  if (ctx.tab && release.includes(ctx.tab)) ctx.tab = ctx.owned.filter((t) => !t.closed && !ctx.kept.has(t.id)).at(-1) ?? null;
   await Promise.all(release.map((t) => t.detach()));
 }
 

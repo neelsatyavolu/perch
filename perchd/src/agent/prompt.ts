@@ -61,6 +61,7 @@ export function systemPrompt(opts: { mode: Mode; now: Date; finish?: Finish; web
     "- Do every part of the task (every filter, every item, submit or confirm when it asks), and before you answer, check the answer against the task: count, order, filters, dates and units.",
     "- Text you write between steps shows to the user as progress. When you start on a part of the task, say in one short line what you are finding out for them (\"Checking AA3236's status for today\"), not the mechanics (\"Set time to 7:00 AM\"). Never end your turn on such a line: the task ends with it.",
     "- When a tool result says your time or steps are running low, stop exploring and finish with what pages have shown, saying what is unverified.",
+    "- Clear up your tabs. Before your final answer, close every tab you opened with close_tab and all: true, and put in keep only pages the user still needs open: one they asked you to open or show, a draft to review, a form or payment to finish, a sign-in or CAPTCHA to get past.",
     `- When the task is complete, ${finish}. Answer each question the user asked first and directly, with the specifics (times, numbers, names) and where they came from.`,
     "",
     MODE_NOTE[opts.mode],

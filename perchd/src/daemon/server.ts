@@ -158,7 +158,10 @@ export class Connection {
   }
 }
 
-type State = { reader: LineReader; writer: SocketWriter; conn: Connection | null; helloing: boolean; closed: boolean; left: AbortController; timer: ReturnType<typeof setTimeout> };
+type State = { reader: LineReader; writer: SocketWriter; conn: Connection | null; helloing: boolean; closed: boolean; left: AbortController; timer: ReturnType<typeof setTimeout>;
+  /** A private chat's run: its tabs never outlast it for the user. */
+  privateRun?: boolean;
+};
 
 export type Server = {
   stop(): void;
@@ -240,6 +243,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
       }
     }
     session.connections++;
+    state.privateRun = run?.private === true;
     state.conn = new Connection(hello, verified, session, state.writer, opts);
     clearTimeout(state.timer);
     state.writer.send({ type: "welcome", client: hello.client, session: hello.session, label: session.label, mode: state.conn.policy().mode });
@@ -321,7 +325,7 @@ export async function startServer(opts: ServerOptions): Promise<Server> {
         if (conn.session.connections > 0) return;
         const chat = conn.hello.client === SIDEBAR_CLIENT && conn.hello.session.startsWith(CHAT_SESSION_PREFIX);
         if (chat) void opts.manager.giveBack(conn.session);
-        if (conn.hello.persistent) opts.manager.scheduleEnd(conn.session, chat ? Math.max(CHAT_KEEP_MS, opts.graceMs ?? 0) : opts.graceMs ?? 10_000);
+        if (conn.hello.persistent) opts.manager.scheduleEnd(conn.session, chat ? Math.max(CHAT_KEEP_MS, opts.graceMs ?? 0) : opts.graceMs ?? 10_000, { keepTabs: chat && !state.privateRun });
         // A terminal command that opened nothing leaves nothing behind.
         else if (!conn.session.tabIds().length && !conn.session.asleep) void opts.manager.end(conn.session, "close");
       },

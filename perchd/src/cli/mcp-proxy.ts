@@ -15,7 +15,7 @@ import { CLIENT_NAME } from "../daemon/keychain";
 import { SESSION_ID } from "../daemon/protocol";
 
 const PROTOCOL = "2025-06-18";
-const INSTRUCTIONS = "Perch is the user's own browser. You work in your own tab group. Read pages with snapshot and act by ref. What the user asked for runs without stopping. Perch asks them before payments and password changes, and before sends, deletes or uploads they did not ask for; do not retry a declined action. Run `perch guide` for more.";
+const INSTRUCTIONS = "Perch is the user's own browser. You work in your own tab group. Read pages with snapshot and act by ref. What the user asked for runs without stopping. Perch asks them before payments and password changes, and before sends, deletes or uploads they did not ask for; do not retry a declined action. When you are done with the browser, before your final answer, close the tabs you opened with close_tab and all: true; list in keep only pages the user still needs, such as a draft to review. Run `perch guide` for more.";
 
 type Rpc = { jsonrpc: "2.0"; id?: number | string | null; method?: string; params?: any; result?: any; error?: any };
 export type Transport = { lines: AsyncIterable<string>; write(line: string): void };

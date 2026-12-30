@@ -120,3 +120,101 @@ test("two calls that start a session's context at once share one", async () => {
   expect(s.ctx).toBe(a.ctx);
   await manager.end(s, "close");
 });
+
+/** A manager whose sessions count as left idle after `closeIdleMs`. */
+const idleManager = (closeIdleMs: number, idleSleepMs = 60_000) =>
+  new SessionManager({ browser: async () => env.browser as Browser, sessionsFile: join(scratch.dir, "idle", "sessions.json"), closeIdleMs, idleSleepMs });
+const openIds = async () => (await env.browser.tabs()).map((t) => t.id);
+const until = async (done: () => Promise<boolean>) => {
+  for (let i = 0; i < 100 && !(await done()); i++) await Bun.sleep(50);
+  expect(await done()).toBe(true);
+};
+
+test("tabs an agent forgot close after a while idle, and it is told so when it comes back", async () => {
+  const m = idleManager(500);
+  try {
+    const s = m.open(info("claude-code", "idle", "Claude Code", "Idle"));
+    await m.call(s, { id: "1", name: "open_tab", args: { url: env.site.url("/mail.html") } }, policy("claude-code/idle"));
+    const [forgotten] = s.tabIds();
+    await until(async () => !(await openIds()).includes(forgotten!));
+    expect(m.get("claude-code", "idle")).toBe(s);
+    const back = await m.call(s, { id: "2", name: "tabs", args: {} }, policy("claude-code/idle"));
+    expect(back.content).toContain("closed 1 tab");
+    expect((await m.call(s, { id: "3", name: "tabs", args: {} }, policy("claude-code/idle"))).content).not.toContain("closed 1 tab");
+  } finally {
+    await m.closeAll();
+  }
+}, 30_000);
+
+test("kept, shown and borrowed tabs, and a session put to sleep on purpose, outlast the idle limit", async () => {
+  const user = await env.browser.newTab(env.site.url("/news.html"));
+  const m = idleManager(1500);
+  const realShown = env.browser.tabsInUserWindows;
+  try {
+    const s = m.open(info("codex", "keep", "Codex", "Keep"));
+    const p = policy("codex/keep");
+    for (const page of ["/mail.html", "/form.html", "/shop.html"]) await m.call(s, { id: page, name: "open_tab", args: { url: env.site.url(page) } }, p);
+    const [forgotten, kept, shown] = s.tabIds() as [string, string, string];
+    s.ctx!.kept.add(kept);
+    env.browser.tabsInUserWindows = async () => new Set([shown]);
+    await m.call(s, { id: "b", name: "switch_tab", args: { id: user.id } }, p);
+    const slept = m.open(info("grok", "sleep", "Grok", "Sleep"));
+    await m.call(slept, { id: "s", name: "open_tab", args: { url: env.site.url("/mail.html") } }, policy("grok/sleep"));
+    const [sleeping] = slept.tabIds() as [string];
+    await m.end(slept, "sleep");
+    // Handing the user's tab back never makes the kept page current, where the next page would replace it.
+    await m.giveBack(s);
+    expect(s.ctx!.tab?.id).not.toBe(kept);
+    await until(async () => !(await openIds()).includes(forgotten));
+    await Bun.sleep(1600);
+    expect(await openIds()).toEqual(expect.arrayContaining([kept, shown, user.id, sleeping]));
+  } finally {
+    env.browser.tabsInUserWindows = realShown;
+    await m.closeAll();
+    await user.close();
+  }
+}, 30_000);
+
+test("tabs stay open while a call or a chat's run is still working", async () => {
+  const m = idleManager(300);
+  try {
+    const s = m.open(info("codex", "busy", "Codex", "Busy"));
+    await m.call(s, { id: "1", name: "open_tab", args: { url: env.site.url("/mail.html") } }, policy("codex/busy"));
+    const [tab] = s.tabIds() as [string];
+    await m.call(s, { id: "2", name: "wait_for", args: { seconds: 2 } }, policy("codex/busy"));
+    expect(await openIds()).toContain(tab);
+    await m.lend(s);
+    await Bun.sleep(1000);
+    expect(await openIds()).toContain(tab);
+    await m.giveBack(s);
+    await until(async () => !(await openIds()).includes(tab));
+  } finally {
+    await m.closeAll();
+  }
+}, 30_000);
+
+test("a terminal session's sleeping tabs close too", async () => {
+  const m = idleManager(900, 200);
+  try {
+    const s = m.open({ ...info("cli", "term", "Terminal", "Term"), persistent: false });
+    await m.call(s, { id: "1", name: "open_tab", args: { url: env.site.url("/mail.html") } }, policy("cli/term"));
+    const [tab] = s.tabIds() as [string];
+    await until(async () => s.asleep);
+    await until(async () => !(await openIds()).includes(tab));
+  } finally {
+    await m.closeAll();
+  }
+}, 30_000);
+
+test("a chat that ends leaves the tabs it kept for the user, then ends when they are gone", async () => {
+  const s = manager.open(info("perch-sidebar", "chat-1", "Perch", "Sidebar"));
+  for (const page of ["/mail.html", "/form.html"]) await manager.call(s, { id: page, name: "open_tab", args: { url: env.site.url(page) } }, policy("sidebar"));
+  const [forgotten, kept] = s.tabIds() as [string, string];
+  s.ctx!.kept.add(kept);
+  manager.scheduleEnd(s, 100, { keepTabs: true });
+  await until(async () => !(await openIds()).includes(forgotten));
+  expect(await openIds()).toContain(kept);
+  expect(manager.get("perch-sidebar", "chat-1")).toBe(s);
+  await env.browser.conn.send("Target.closeTarget", { targetId: kept });
+  await until(async () => manager.get("perch-sidebar", "chat-1") === undefined);
+}, 30_000);

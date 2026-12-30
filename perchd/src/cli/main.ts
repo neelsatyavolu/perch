@@ -32,6 +32,7 @@ Browser (in this terminal's own tab group, or PERCH_SESSION's; --session <name> 
   perch click <ref> [--confirm] | type <ref> <text> [--submit] | select <ref> <option> | press <key>
   perch hover <ref>                move the mouse over an element, for menus and tooltips
   perch wait "<text>" [--gone] [--timeout 10s] | wait --seconds <n>   wait for text, or a while
+  perch close --all [--keep <id>,<id>]   close every tab you opened, except pages the user needs
   perch switch <tab id>            work in another tab, by its id from perch tabs
   perch downloads                  files downloaded in the last hour, with their paths
   perch network [<url text>] [--type Fetch] [--failed] [--console] [--body-url <url>]

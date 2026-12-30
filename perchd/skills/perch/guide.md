@@ -37,7 +37,7 @@ perch session stop <id>
 perch session delete <id> --yes             # only after the user agrees; cannot be undone
 ```
 
-Ids can be shortened to the 8 characters `list` prints. You see only the tasks your client started. A follow-up keeps the tabs the last turn opened (for 30 minutes).
+Ids can be shortened to the 8 characters `list` prints. You see only the tasks your client started. A follow-up keeps any tabs the last turn left open (for 30 minutes).
 
 ## B. The browser tools
 
@@ -52,6 +52,7 @@ perch click e12 · perch type e7 "text" [--submit] · perch select e9 "Large" ·
 perch hover e4                      # open a menu or tooltip; it stays open for the next step
 perch wait "Order placed" --timeout 20s  # until the text appears · perch wait --seconds 3
 perch tabs · perch switch <tab id>  # list tabs, and work in another one
+perch close [<tab id>] · perch close --all [--keep <id>,current]   # when you are done
 perch downloads                     # files downloaded in the last hour, with their paths
 perch network api --failed          # the page's requests since it loaded: method, status, type, size, time, URL
 perch read https://example.com/report.pdf   # a PDF, .docx, .pptx or .xlsx, with the user's sign-in
@@ -70,6 +71,7 @@ perch repl '<js>'                   # a JavaScript session that keeps its variab
 - To see what a page loaded or why it broke (a failed API call, a 404 script), use `network`. It lists requests, with no headers or bodies; filter by URL text, `--type` (Document, Fetch, XHR, Script...) or `--failed`.
 - Use `screenshot` only when the snapshot cannot describe the page (canvas, maps, charts).
 - `tabs` marks each tab as yours, the user's or another agent's. Links that open a new tab make it current. Do not take over the user's tabs unless the task is about them.
+- Close your tabs when you are done: before your final answer, run `perch close --all` (`close_tab` with `all: true`). Use `keep` only for pages the user still needs: one they asked to see, a draft to review, a form to finish. Perch also closes tabs left idle for 30 minutes, except kept ones, ones the user moved to their own window, and ones put to sleep with `perch session end --sleep`.
 
 ### `perch script`
 

@@ -72,7 +72,7 @@ function context(conn: unknown, perch = true, tabSent: Sent[] = [], page: { inpu
   return {
     browser: { perch, conn } as never,
     tab: tab as never,
-    owned: [],
+    owned: [], kept: new Set(),
     borrowedTabs: [],
     lastSnapshot: new WeakMap(),
     shotScale: 1,

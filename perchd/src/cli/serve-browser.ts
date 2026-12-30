@@ -192,7 +192,7 @@ export async function serveInBrowser(io: CliIO): Promise<number> {
       });
     } finally {
       await daemon.manager.giveBack(agent);
-      daemon.manager.scheduleEnd(agent, input.incognito ? 0 : CHAT_KEEP_MS);
+      daemon.manager.scheduleEnd(agent, input.incognito ? 0 : CHAT_KEEP_MS, { keepTabs: !input.incognito });
     }
   };
   const transcripts: TranscriptAccess = {

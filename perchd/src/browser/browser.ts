@@ -107,6 +107,16 @@ export class Browser {
     if (this.perch) await this.conn.send("Perch.claimTab", { targetId, ...(render ? {} : { render: false }) }).catch(() => undefined);
   }
 
+  /**
+   * Tabs in the user's own windows, where picking an agent tab from the Agent Tabs list moves it.
+   * Empty in a browser without a hidden agent window: there it says nothing about who has the tab.
+   */
+  async tabsInUserWindows(): Promise<ReadonlySet<string>> {
+    if (!this.agentTabs) return new Set();
+    const open = await this.conn.send<{ windows: { tabs: { tabId: string }[] }[] }>("Perch.getOpenTabs");
+    return new Set(open.windows.flatMap((w) => w.tabs.map((t) => t.tabId)));
+  }
+
   async release(targetId: string): Promise<void> {
     if (this.perch) await this.conn.send("Perch.releaseTab", { targetId }).catch(() => undefined);
   }

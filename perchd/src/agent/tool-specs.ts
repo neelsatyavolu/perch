@@ -78,7 +78,7 @@ export const TOOL_SPECS: ToolSpec[] = [
       code: {
         type: "string",
         description:
-          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url, {interactive}), snapshot({full, interactive, selector, ref, diff}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref, {confirm}), type(ref, text, {submit}), type_text(text), select(ref, value), press(key), scroll(dy), hover(ref), drag(ref, to), wait_for({text, gone, seconds}), back(), tabs(), open_tab(url, {sub_profile, interactive}), close_tab(id), switch_tab(id), sub_profile({op, name, note}), read_pages([urls]) (their text, loaded at the same time), screenshot({annotated, selector}), save_pdf(name), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed, console, body_url}) (the page's requests, console logs, or same-origin body), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
+          "Body of an async function; use await, and return or log() only what you need. Functions: navigate(url, {interactive}), snapshot({full, interactive, selector, ref, diff}), find(role, name, {contains}) (returns [{ref, role, name}] from the whole page), click(ref, {confirm}), type(ref, text, {submit}), type_text(text), select(ref, value), press(key), scroll(dy), hover(ref), drag(ref, to), wait_for({text, gone, seconds}), back(), tabs(), open_tab(url, {sub_profile, interactive}), close_tab(id or {all, keep}), switch_tab(id), sub_profile({op, name, note}), read_pages([urls]) (their text, loaded at the same time), screenshot({annotated, selector}), save_pdf(name), js(code) (runs code on a read-only copy of the page, like repl, and returns its JSON result), network({filter, type, failed, console, body_url}) (the page's requests, console logs, or same-origin body), sleep(s), log(...). Each returns what the tool of that name returns; a failed call throws. No fetch or DOM here: use js() for the page.",
       },
       title,
     },
@@ -93,7 +93,11 @@ export const TOOL_SPECS: ToolSpec[] = [
   spec("tabs", "List open tabs with their ids. The current agent tab is marked with *.", {}),
   spec("open_tab", "Open a URL in a new agent tab and make it current. Optional sub_profile isolates cookies/storage; interactive returns controls/headings only.", { url: { type: "string" }, sub_profile: { type: "string" }, interactive: { type: "boolean", description: "Return only interactive controls and headings" } }, ["url"]),
   spec("switch_tab", "Make another tab current, by id from tabs or a unique keyword from its title or URL.", { id: { type: "string", description: "Tab id from tabs, or a unique title/URL keyword" } }, ["id"]),
-  spec("close_tab", "Close an agent-opened tab by id (defaults to the current tab).", { id: { type: "string" } }),
+  spec("close_tab", "Close an agent-opened tab by id (defaults to the current tab). When you are done with the browser, close every tab you opened with all: true; put pages the user still needs, such as a draft to review or a form to finish, in keep.", {
+    id: { type: "string" },
+    all: { type: "boolean", description: "Close every tab you opened. The user's own tabs stay" },
+    keep: { type: "array", items: { type: "string" }, description: 'With all: ids of tabs to leave open for the user; "current" is the current tab' },
+  }),
   spec("sub_profile", "Manage isolated multi-account cookie jars: op is create, list, note, or close.", { op: { type: "string" }, name: { type: "string" }, note: { type: "string" } }, ["op"]),
   spec("done", "Finish the task with a short answer for the user.", { answer: { type: "string" } }, ["answer"]),
   ...FILL_TOOL_SPECS,

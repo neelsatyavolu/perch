@@ -64,6 +64,7 @@ export type PagesCore = {
   info: () => AppInfo;
   /** Files the person picked in the browser's open panel, by the id the page holds. */
   files: FileRegistry;
+  practiceUrl: string;
 };
 
 export type App = {
@@ -249,6 +250,7 @@ export async function startApp(opts: AppOptions): Promise<App> {
     setDefaults: applyDefaults,
     info: () => info(),
     files,
+    practiceUrl: artifactServer.practiceUrl,
   }) ?? null;
   const token = opts.token ?? Buffer.from(crypto.getRandomValues(new Uint8Array(32))).toString("base64url");
   const server = startServer({

@@ -9,93 +9,212 @@ afterEach(() => {
 });
 
 type R = ReturnType<typeof renderWithApi>;
-/** The finish row's buttons; the import wizard has a Continue of its own. */
-const row = () => within(document.querySelector<HTMLElement>(".wl-finish")!);
+/** The step's own buttons, at its foot. */
+const foot = () => within(document.querySelector<HTMLElement>(".wl-foot")!);
+const press = (name: string) => fireEvent.click(foot().getByRole("button", { name }));
 const heading = (r: R, name: string) => r.findByRole("heading", { level: 1, name });
 
-async function toPlan(r: R) {
+const BRING = "Bring your things over";
+const CONNECT = "Connect your AI";
+const ASK = "When should it ask you?";
+const LOOK = "Make it yours";
+
+async function toBring(r: R) {
   fireEvent.click(await r.findByRole("button", { name: "Get started" }));
-  await heading(r, "Connect your plan");
+  await heading(r, BRING);
 }
-
-async function connectGrok(r: R) {
-  fireEvent.click(await r.findByRole("button", { name: "Sign in to Grok" }));
-  await waitFor(() => expect(r.getByText("Connected · neel@example.com", { selector: "#prov-grok .status" })).toBeTruthy());
+async function toConnect(r: R) {
+  await toBring(r);
+  press("Skip for now");
+  await heading(r, CONNECT);
 }
-
-async function importChrome(r: R) {
-  fireEvent.click(await r.findByRole("radio", { name: /Chrome/ }));
-  fireEvent.click(r.getAllByRole("button", { name: "Continue" })[0]!);
-  await r.findByRole("group", { name: "What to bring from Chrome" });
-  fireEvent.click(r.getAllByRole("button", { name: "Continue" })[0]!);
-  fireEvent.click(await r.findByRole("button", { name: "Start import" }));
-  expect(await r.findByRole("heading", { level: 3, name: "Import finished" })).toBeTruthy();
+async function toAsk(r: R) {
+  await toConnect(r);
+  await r.findByRole("button", { name: "Sign in to Grok" });
+  press("Set up later");
+  await heading(r, ASK);
+}
+async function importFrom(r: R, name: RegExp) {
+  fireEvent.click(await r.findByRole("radio", { name }));
+  press("Import");
+  await heading(r, "Your things are here");
 }
 
 describe("Welcome", () => {
-  test("setup is a few steps in one tab, and a plan is required before going on", async () => {
+  test("all four steps can be left for later, with no AI connected", async () => {
     const r = renderWithApi(<Welcome />, { signedOut: true });
-    expect(await heading(r, "Welcome to Perch")).toBeTruthy();
-    await toPlan(r);
-    expect(r.getByRole("list", { name: "Step 1 of 5" })).toBeTruthy();
-    const next = row().getByRole("button", { name: "Continue" }) as HTMLButtonElement;
-    expect(next.disabled).toBe(true);
-    expect(r.getByText("Sign in to Claude, ChatGPT or Grok to continue.")).toBeTruthy();
-    await connectGrok(r);
-    await waitFor(() => expect(next.disabled).toBe(false));
-  });
-
-  test("skipping the import and agents, then Finish setup opens the tour with no memory build", async () => {
-    const r = renderWithApi(<Welcome />);
-    await toPlan(r);
-    await connectGrok(r);
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Bring everything over");
-    fireEvent.click(row().getByRole("button", { name: "Skip for now" }));
-    await heading(r, "Connect your password manager");
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Let your other agents use Perch");
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Make it yours");
+    await toAsk(r);
+    expect(r.getByRole("list", { name: "Step 3 of 4" })).toBeTruthy();
+    press("Continue");
+    await heading(r, LOOK);
     fireEvent.click(r.getByRole("radio", { name: "Dusk" }));
     await waitFor(() => expect(document.documentElement.dataset.theme).toBe("dusk"));
-    fireEvent.click(row().getByRole("button", { name: "Finish setup" }));
+    press("Finish");
     await waitFor(async () => expect((await r.api.getOnboarding()).finished).toBe(true));
+    await waitFor(() => expect(r.nav.at(-1)).toEqual({ what: "page", detail: { page: "tour", section: undefined } }));
     expect(r.nav.some((n) => n.what === "background-tab")).toBe(false);
-    expect(r.nav.at(-1)).toEqual({ what: "page", detail: { page: "tour", section: undefined } });
-    expect((await r.api.getOnboarding()).done).toEqual(["models", "appearance"]);
   });
 
-  test("after an import, memory builds in a chat in a background tab and the tour says so", async () => {
-    const r = renderWithApi(<Welcome />);
-    await toPlan(r);
-    await connectGrok(r);
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await importChrome(r);
-    expect(((await r.findByRole("checkbox", { name: /Build my memory from what came over/ })) as HTMLInputElement).checked).toBe(true);
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Connect your password manager");
-    expect(await r.findByText(/Sign in with 1Password/)).toBeTruthy();
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Let your other agents use Perch");
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Make it yours");
-    fireEvent.click(row().getByRole("button", { name: "Finish setup" }));
+  test("an import is one press, everything ticked, and builds memory at the end", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    await importFrom(r, /Chrome/);
+    expect((r.getByRole("checkbox", { name: /Build my memory from what came over/ }) as HTMLInputElement).checked).toBe(true);
+    press("Continue");
+    await heading(r, CONNECT);
+    fireEvent.click(await r.findByRole("button", { name: "Sign in to Grok" }));
+    await waitFor(() => expect(foot().getByRole("button", { name: "Continue" })).toBeTruthy());
+    press("Continue");
+    await heading(r, ASK);
+    press("Continue");
+    await heading(r, LOOK);
+    press("Finish");
     await waitFor(() => expect(r.nav.at(-1)).toEqual({ what: "page", detail: { page: "tour", section: "memory" } }));
     expect(r.nav.some((n) => n.what === "background-tab")).toBe(true);
-    expect((await r.api.getOnboarding()).done).toEqual(["models", "import", "appearance", "memory"]);
+    expect((await r.api.getOnboarding()).done).toEqual(["import", "models", "appearance", "memory"]);
+  });
+
+  test("an import with no AI to build memory on says so in the tour, and starts nothing", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    await importFrom(r, /Chrome/);
+    press("Continue");
+    await heading(r, CONNECT);
+    await r.findByRole("button", { name: "Sign in to Grok" });
+    press("Set up later");
+    await heading(r, ASK);
+    press("Continue");
+    await heading(r, LOOK);
+    press("Finish");
+    await waitFor(() => expect(r.nav.at(-1)).toEqual({ what: "page", detail: { page: "tour", section: "memory-later" } }));
+    expect(r.nav.some((n) => n.what === "background-tab")).toBe(false);
+  });
+
+  test("what to bring stays out of the way until asked for, and unticking changes what comes over", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    fireEvent.click(await r.findByRole("radio", { name: /Chrome/ }));
+    expect(r.queryByRole("group", { name: "What to bring from Chrome" })).toBeNull();
+    fireEvent.click(r.getByRole("button", { name: "Choose what to bring" }));
+    fireEvent.click(await r.findByRole("checkbox", { name: /Passwords/ }));
+    expect(r.getByText(/^Comes over:/).textContent).not.toContain("passwords");
+  });
+
+  test("Safari asks for what it needs only after Import is pressed, and Back returns", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    fireEvent.click(await r.findByRole("radio", { name: /Safari/ }));
+    press("Import");
+    await heading(r, "Safari needs two things first");
+    press("Back");
+    await heading(r, BRING);
+  });
+
+  test("a failed import can be tried again or left", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true, failJobs: "Chrome's profile is locked." });
+    await toBring(r);
+    fireEvent.click(await r.findByRole("radio", { name: /Chrome/ }));
+    press("Import");
+    await heading(r, "The import stopped");
+    expect(r.getByRole("alert").textContent).toContain("Chrome's profile is locked.");
+    expect(foot().getByRole("button", { name: "Try again" })).toBeTruthy();
+    press("Continue without it");
+    await heading(r, CONNECT);
+  });
+
+  test("a Mac with no other browser, 1Password or agents isn't offered any of them", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true, bareMac: true });
+    await toBring(r);
+    await r.findByText(/found no other browser/);
+    press("Continue");
+    await heading(r, CONNECT);
+    await r.findByRole("button", { name: "Sign in to Grok" });
+    expect(r.queryByText(/1Password/)).toBeNull();
+    expect(r.queryByText(/Use Perch from/)).toBeNull();
+  });
+
+  test("API keys and local models are there when asked for", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toConnect(r);
+    fireEvent.click(await r.findByRole("button", { name: "Use an API key or a model on this Mac" }));
+    expect(r.getByRole("button", { name: "Add key for OpenRouter" })).toBeTruthy();
+    expect(r.getByRole("button", { name: "Connect Models on this Mac" })).toBeTruthy();
+  });
+
+  test("the coding agents on this Mac connect with one press", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toConnect(r);
+    await r.findByText("Use Perch from Claude Code, Claude Desktop and Codex");
+    fireEvent.click(r.getByRole("button", { name: "Connect" }));
+    expect(await r.findByText(/Quit and reopen each one/)).toBeTruthy();
+  });
+
+  test("Guard is picked, and each choice shows what it does with the same four things", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toAsk(r);
+    const asks = () => document.querySelectorAll(".wl-examples dd.asks").length;
+    expect(((await r.findByRole("radio", { name: /^Guard/ })) as HTMLInputElement).checked).toBe(true);
+    expect(asks()).toBe(2);
+    fireEvent.click(r.getByRole("radio", { name: /^Skip confirmation/ }));
+    await waitFor(() => expect(asks()).toBe(1));
+    fireEvent.click(r.getByRole("radio", { name: /^Ask/ }));
+    await waitFor(() => expect(asks()).toBe(3));
+    expect((await r.api.getPermissions()).mode).toBe("ask");
+  });
+
+  test("an API key alone moves setup on, but says chats need a plan, and builds no memory it can't", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true, bareMac: true });
+    await r.api.connectProvider({ kind: "api-key", provider: "openrouter", key: "sk-or-v1-0123456789abcdef0123456789abcdef" });
+    await toBring(r);
+    await r.findByText(/found no other browser/);
+    press("Continue");
+    expect(await r.findByText(/Chats and tasks need one of the plans above/)).toBeTruthy();
+    expect(foot().getByRole("button", { name: "Continue" })).toBeTruthy();
+  });
+
+  test("nothing can be changed between pressing Import and the import starting", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    fireEvent.click(await r.findByRole("radio", { name: /Chrome/ }));
+    let go = () => {};
+    const real = r.api.startImport;
+    (r.api as { startImport: typeof real }).startImport = (x) => new Promise((ok) => (go = () => ok(real(x))));
+    press("Import");
+    await waitFor(() => expect((foot().getByRole("button", { name: "Skip for now" }) as HTMLButtonElement).disabled).toBe(true));
+    expect((document.querySelector(".wl-body") as HTMLFieldSetElement).disabled).toBe(true);
+    go();
+    await heading(r, "Your things are here");
+  });
+
+  test("a mode the organization doesn't allow can't be picked", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true, policy: { MaxPermissionMode: "guard" } });
+    await toAsk(r);
+    expect(((await r.findByRole("radio", { name: /^Skip confirmation/ })) as HTMLInputElement).disabled).toBe(true);
+    // The stricter one stays open.
+    expect((r.getByRole("radio", { name: /^Ask/ }) as HTMLInputElement).disabled).toBe(false);
+  });
+
+  test("Perch can be made the default browser", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toAsk(r);
+    press("Continue");
+    await heading(r, LOOK);
+    fireEvent.click(await r.findByRole("button", { name: "Make default" }));
+    expect(await r.findByText("Default", {}, { timeout: 4000 })).toBeTruthy();
   });
 
   test("Back steps back, and back to the start", async () => {
-    const r = renderWithApi(<Welcome />);
-    await toPlan(r);
-    fireEvent.click(row().getByRole("button", { name: "Back" }));
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toConnect(r);
+    press("Back");
+    await heading(r, BRING);
+    press("Back");
     expect(await heading(r, "Welcome to Perch")).toBeTruthy();
   });
 
   test("Claude's sign-in finishes with the pasted code when the browser can't read it itself", async () => {
-    const r = renderWithApi(<Welcome />);
-    await toPlan(r);
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toConnect(r);
     fireEvent.click(await r.findByRole("button", { name: "Sign in to Claude" }));
     const field = await r.findByLabelText("Paste the code Claude shows after you approve");
     fireEvent.input(field, { target: { value: "abc#def" } });
@@ -103,14 +222,17 @@ describe("Welcome", () => {
     await waitFor(async () => expect((await r.api.listProviders()).find((p) => p.id === "claude")?.state).toBe("connected"));
   });
 
-  test("after a restart (Full Disk Access) setup opens on the step it was on", async () => {
-    const r = renderWithApi(<Welcome />);
-    await toPlan(r);
-    await connectGrok(r);
-    fireEvent.click(row().getByRole("button", { name: "Continue" }));
-    await heading(r, "Bring everything over");
+  test("after a restart (Full Disk Access) setup opens on its step, with the same things picked and left out", async () => {
+    const r = renderWithApi(<Welcome />, { signedOut: true });
+    await toBring(r);
+    fireEvent.click(await r.findByRole("radio", { name: /Safari/ }));
+    fireEvent.click(r.getByRole("button", { name: "Choose what to bring" }));
+    fireEvent.click(await r.findByRole("checkbox", { name: /Passwords/ }));
+    await waitFor(() => expect(localStorage.getItem("perch.welcome.place")).toMatch(/safari(?!.*passwords)/));
     cleanup();
-    const again = renderWithApi(<Welcome />);
-    expect(await heading(again, "Bring everything over")).toBeTruthy();
+    const again = renderWithApi(<Welcome />, { signedOut: true });
+    await heading(again, BRING);
+    await waitFor(() => expect((again.getByRole("radio", { name: /Safari/ }) as HTMLInputElement).checked).toBe(true));
+    await waitFor(() => expect(again.getByText(/^Comes over:/).textContent).not.toContain("passwords"));
   });
 });

@@ -283,6 +283,15 @@ bool RunCommandBarItem(BrowserWindowInterface* browser,
   }
   if (*kind == "command") {
     const std::string* id = item.FindString("id");
+    if (id && *id == "open-tour") {
+      browser->OpenURL(
+          content::OpenURLParams(GURL("chrome://perch-tour/"),
+                                 content::Referrer(),
+                                 WindowOpenDisposition::kNewForegroundTab,
+                                 ui::PAGE_TRANSITION_AUTO_TOPLEVEL, false),
+          {});
+      return true;
+    }
     for (const auto& [name, command] : kCommands) {
       if (id && *id == name) {
         if (!ExecutePerchCommand(browser, command)) {

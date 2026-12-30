@@ -29,8 +29,12 @@ export function importPlan({ browser, kinds, csv, safariExport, fullDiskAccess }
 
 /** "passwords", "passwords and cookies", "bookmarks, history and passwords". */
 export function kindList(kinds: readonly ImportKind[]): string {
-  const words = kinds.map((k) => IMPORT_KINDS[k].label.toLowerCase());
-  return words.length < 2 ? (words[0] ?? "") : `${words.slice(0, -1).join(", ")} and ${words.at(-1)}`;
+  // Lower case mid-sentence, except the browser's name ("Aside memory").
+  const words = kinds.map((k) => IMPORT_KINDS[k].label.replace(/^(?!Aside)./, (c) => c.toLowerCase()));
+  const last = words.at(-1) ?? "";
+  if (words.length < 2) return last;
+  // "Cookies and logins" at the end has an "and" of its own, so a comma keeps the two apart.
+  return `${words.slice(0, -1).join(", ")}${last.includes(" and ") ? "," : ""} and ${last}`;
 }
 
 /** "Personal", or "2 profiles"; a lone profile named like its browser ("Safari") says "1 profile" instead. */

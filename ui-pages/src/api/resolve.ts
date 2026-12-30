@@ -36,6 +36,7 @@ export async function loadApi(win: Window): Promise<PerchApi | null> {
       },
       onboarding: params.has("welcome") ? { finished: false, done: [] } : undefined,
       signedOut: params.has("welcome"),
+      bareMac: params.has("bare"),
     });
     // When a fake build runs inside real Perch (screenshots / live UI checks)
     // without an explicit URL ?theme= override, read and mirror the browser's

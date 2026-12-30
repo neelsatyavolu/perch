@@ -34,7 +34,7 @@ export const BROWSER_METHODS = [
   "submitQuery", "autocompleteAddress", "openAddress", "openChat", "newChat",
   "listBuiltInExtensions", "setBuiltInExtension",
   "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory", "sleepTab", "listOtherAdBlockers", "turnOffAdBlocker",
-  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture",
+  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "getDefaultBrowser", "setDefaultBrowser", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture",
   "revealRecoveryKey", "getSecurity", "exportBackup", "restoreFromRecoveryKey", "startFresh",
 ] as const satisfies readonly ApiMethod[];
 
@@ -75,6 +75,7 @@ export function createPagesApi(deps: PagesDeps): PagesApi {
     ...importPages(deps),
     ...onePasswordPages(deps),
     ...syncPages(deps),
+    getPracticePage: async () => ({ url: deps.practiceUrl }),
     getJob: async ([id]) => deps.jobs.get(v.text(id, "id", 100)),
   } satisfies Methods<PerchdMethod>;
   const known = new Set<string>(PERCHD_METHODS);

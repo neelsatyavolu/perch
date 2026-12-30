@@ -489,6 +489,7 @@ export type OnePasswordSettings = {
 
 export type OnboardingStep = "appearance" | "models" | "import" | "memory";
 export type Onboarding = { readonly finished: boolean; readonly done: readonly OnboardingStep[] };
+export type DefaultBrowser = { readonly isDefault: boolean };
 export type UpdateStatus = {
   readonly state: "idle" | "checking" | "up-to-date" | "available" | "downloading" | "ready" | "error";
   readonly version?: string;
@@ -533,9 +534,9 @@ export interface PerchApi {
   /**
    * Opens one of these pages in the current tab. `section` becomes the page URL's #fragment, which
    * the pages read: perch://settings#<section id>, perch://memory#setup, perch://routines#<routine id>,
-   * perch://import#<browser id>.
+   * perch://import#<browser id>. `newTab` leaves the current page where it is.
    */
-  openPage(page: PageId, section?: string): Promise<void>;
+  openPage(page: PageId, section?: string, newTab?: boolean): Promise<void>;
   /** Shows perchd's macOS open panel for this kind of file. Resolves null when the person cancels. */
   chooseFile(kind: FileKind): Promise<FileChoice | null>;
 
@@ -619,6 +620,12 @@ export interface PerchApi {
   restartPerch(): Promise<void>;
   /** Opens the command bar over the page that asks (the tour shows it off). */
   openCommandBar(): Promise<void>;
+  /** Whether links from other apps open in Perch. */
+  getDefaultBrowser(): Promise<DefaultBrowser>;
+  /** Asks macOS to make Perch the default. macOS shows its own question, so ask getDefaultBrowser again for the answer. */
+  setDefaultBrowser(): Promise<void>;
+  /** The tour's practice order page, which perchd serves on this Mac. */
+  getPracticePage(): Promise<{ readonly url: string }>;
   /** Brings the agent's newest tab at an address starting with `url` into this window, with its side chat open. */
   showAgentTab(url: string): Promise<void>;
   /** Brings the tab of the page that asks to the front of its window. */
@@ -757,7 +764,7 @@ export const API_METHODS = [
   "getPrivacy", "setPrivacy", "setBackgroundConnection", "removeBlockerException", "listSiteData", "forgetSite",
   "listBuiltInExtensions", "setBuiltInExtension",
   "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory", "sleepTab", "listOtherAdBlockers", "turnOffAdBlocker",
-  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture", "getAgentSetup", "connectAgents", "startMemoryChat",
+  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "getDefaultBrowser", "setDefaultBrowser", "getPracticePage", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture", "getAgentSetup", "connectAgents", "startMemoryChat",
   "getSync", "startSyncPairing", "checkSyncPairing", "syncNow", "removeSyncDevice", "turnOffSync", "revealRecoveryKey",
   "getSecurity", "exportBackup", "restoreFromRecoveryKey", "startFresh",
   "getMemorySettings", "setMemorySettings", "listMemoryPages", "readMemoryPage", "writeMemoryPage", "deleteMemoryPage", "wipeMemory",

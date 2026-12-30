@@ -30,6 +30,8 @@ export type PagesDeps = {
   /** Opens a page in a new tab behind the current one (the Build my memory chat). */
   openBackgroundTab?: (url: string) => Promise<void>;
   state: PagesState;
+  /** The tour's practice page (practice-page.ts). */
+  practiceUrl: string;
   /** Changes what new chats start with; the default permission mode lives in the pages' settings. */
   setDefaults?: (patch: { mode?: PermissionMode; model?: string; effort?: ChatEffort }) => void;
   /** The chat models and what a new chat starts with (the app's info). */

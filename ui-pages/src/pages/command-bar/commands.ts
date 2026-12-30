@@ -15,6 +15,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "hide-chrome", title: "Hide browser chrome", keywords: ["toolbar", "focus", "full screen"], shortcut: "⇧⌘\\" },
   { id: "copy-url", title: "Copy URL", keywords: ["link", "address"], shortcut: "⇧⌘C" },
   { id: "copy-url-markdown", title: "Copy URL as Markdown", keywords: ["link", "address"], shortcut: "⌥⇧⌘C" },
+  { id: "open-tour", title: "What Perch can do", keywords: ["tour", "help", "features", "learn", "getting started"] },
   { id: "open-settings", title: "Open settings", keywords: ["preferences", "options"] },
   { id: "open-history", title: "Open history", shortcut: "⌘Y" },
   { id: "open-downloads", title: "Open downloads", shortcut: "⌥⌘L" },

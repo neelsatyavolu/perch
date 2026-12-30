@@ -16,6 +16,7 @@
  */
 
 import { createHmac, timingSafeEqual } from "node:crypto";
+import { PRACTICE_PATH, practicePage } from "./practice-page";
 import type { ArtifactStore } from "./artifacts";
 import { markdownPage } from "./markdown-page";
 
@@ -23,6 +24,8 @@ export const ARTIFACT_CDNS = ["https://cdn.jsdelivr.net", "https://cdnjs.cloudfl
 
 export type ArtifactServer = {
   origin: string;
+  /** The tour's practice page (practice-page.ts), always on this server's own loopback port. */
+  practiceUrl: string;
   urlFor(id: string, version: number): string;
   /** A version's response with its CSP, for the browser's `perch-artifact://` loader (no capability needed). */
   serve(id: string, version: number): Promise<Response>;
@@ -104,6 +107,7 @@ export function startArtifactServer(opts: {
       const url = new URL(req.url);
       if (req.headers.get("host") !== `127.0.0.1:${server.port}`) return new Response("wrong host", { status: 403 });
       if (req.method !== "GET" && req.method !== "HEAD") return new Response("method not allowed", { status: 405 });
+      if (url.pathname === PRACTICE_PATH) return practicePage();
       const match = url.pathname.match(/^\/a\/([0-9a-f-]{36})\/(\d{1,5})$/);
       const key = url.searchParams.get("k") ?? "";
       if (!match) return new Response("not found", { status: 404 });
@@ -116,7 +120,8 @@ export function startArtifactServer(opts: {
     },
   });
   const loopback = `http://127.0.0.1:${server.port}`;
+  const practiceUrl = `${loopback}${PRACTICE_PATH}`;
   return opts.browserScheme
-    ? { origin: `${ARTIFACT_SCHEME}:`, urlFor: (id, version) => `${ARTIFACT_SCHEME}://${id}/${version}`, serve, stop: () => server.stop(true) }
-    : { origin: loopback, urlFor: (id, version) => `${loopback}/a/${id}/${version}?k=${sign(id, version)}`, serve, stop: () => server.stop(true) };
+    ? { practiceUrl, origin: `${ARTIFACT_SCHEME}:`, urlFor: (id, version) => `${ARTIFACT_SCHEME}://${id}/${version}`, serve, stop: () => server.stop(true) }
+    : { practiceUrl, origin: loopback, urlFor: (id, version) => `${loopback}/a/${id}/${version}?k=${sign(id, version)}`, serve, stop: () => server.stop(true) };
 }

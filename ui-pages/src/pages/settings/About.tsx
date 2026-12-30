@@ -65,7 +65,7 @@ export function About() {
       </Group>
       <Group label="Getting started">
         <div class="card">
-          <LinkRow id="tour" title="Take the tour" detail="The side chat, Agent Tabs, the command bar, and connecting your coding agents" onClick={() => act(() => api.openPage("tour"))} />
+          <LinkRow id="tour" title="What Perch can do" detail="Five things to try, and a list of everything else" onClick={() => act(() => api.openPage("tour"))} />
         </div>
       </Group>
       <Group label="Components">

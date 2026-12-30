@@ -54,6 +54,7 @@ type State = {
   agentSetup: AgentSetup;
   onboarding: Onboarding;
   about: AboutInfo;
+  isDefault: boolean;
   files: readonly (FileChoice & { readonly kind: FileKind })[];
   buildJob: JobId | null;
   security: SecurityInfo;
@@ -66,6 +67,8 @@ export type FakeOptions = {
   readonly onboarding?: Onboarding;
   /** A first run: no model signed in yet. */
   readonly signedOut?: boolean;
+  /** A Mac with none of the extras: no other browser, no 1Password, no coding agents. */
+  readonly bareMac?: boolean;
   /** Records navigation calls (submitQuery, openPage, …) so tests and the dev build can show them. */
   readonly onNavigate?: (what: string, detail: unknown) => void;
   readonly permissions?: Partial<Permissions>;
@@ -191,23 +194,24 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     draft: [],
     routines: seed.ROUTINES,
     proposals: seed.PROPOSALS,
-    browsers: seed.BROWSERS,
+    browsers: options.bareMac ? [] : seed.BROWSERS,
     agentSetup: {
       agents: [
         { id: "claude", name: "Claude Code", found: true, installed: false, connected: false },
         { id: "claude-desktop", name: "Claude Desktop", found: true, installed: false, connected: false },
         { id: "codex", name: "Codex", found: true, installed: false, connected: false },
         { id: "grok", name: "Grok", found: false, installed: false, connected: false },
-      ],
+      ].map((a) => ({ ...a, found: a.found && !options.bareMac })) as AgentSetup["agents"],
       command: { installed: false, path: "/Users/you/.local/bin/perch" },
     },
-    onePassword: {
+    onePassword: options.bareMac ? { installed: false, accounts: [], chosen: [] } : {
       installed: true,
       accounts: [{ id: "FAKEUSER0000000000000001", email: "you@example.com", url: "my.1password.com" }, { id: "FAKEUSER0000000000000002", email: "you@work.example", url: "work.1password.com" }],
       chosen: [],
     },
     onboarding: options.onboarding ?? { finished: false, done: [] },
     about: { ...seed.ABOUT, ...options.about },
+    isDefault: false,
     files: [],
     buildJob: null,
     security: { available: true, protected: true, needsRestore: false, ...options.security },
@@ -361,8 +365,8 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     async newChat() {
       navigate("new-chat", null);
     },
-    async openPage(page, section) {
-      navigate("page", { page, section });
+    async openPage(page, section, newTab) {
+      navigate("page", { page, section, ...(newTab ? { newTab } : {}) });
     },
     async chooseFile(kind) {
       const name = options.pickFile ? options.pickFile(kind) : DEFAULT_FILE_NAMES[kind];
@@ -373,7 +377,9 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     },
 
     async getComposer() {
-      return state.composer;
+      // As in perchd, chats run on a plan, Claude Code or Codex, never on an API key alone.
+      const chats = !options.signedOut || !options.bareMac || state.providers.some((p) => p.kind === "subscription" && p.state === "connected");
+      return chats ? state.composer : { ...state.composer, models: [], model: "" };
     },
     async setComposer(patch) {
       if (patch.model !== undefined && !state.composer.models.some((m) => m.id === patch.model)) throw new Error("That model isn't available");
@@ -673,6 +679,16 @@ export function createFakeApi(options: FakeOptions = {}): PerchApi {
     },
     async openCommandBar() {
       navigate("open-command-bar", null);
+    },
+    async getDefaultBrowser() {
+      return { isDefault: state.isDefault };
+    },
+    async setDefaultBrowser() {
+      navigate("default-browser", null);
+      set({ isDefault: true });
+    },
+    async getPracticePage() {
+      return { url: "http://127.0.0.1:4100/practice/checkout/review" };
     },
     async showAgentTab(url) {
       navigate("show-agent-tab", url);

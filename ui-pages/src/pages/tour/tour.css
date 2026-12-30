@@ -1,58 +1,71 @@
-/* The tour: one column of steps, the open one expanded. It shares the window with the side chat,
-   so it stays narrow. */
+/* What Perch can do: five things to try, the open one expanded, then a list of the rest. It shares
+   the window with the side chat, so it's one narrow column. */
 
 html:has(.tr-page), body:has(.tr-page) { background: transparent; }
-.tr-page { --mute: var(--mute-glass); min-height: 100vh; background: transparent; padding: 0 24px; display: grid; justify-items: center; align-content: start; }
+.tr-page { --mute: var(--mute-glass); min-height: 100vh; background: transparent; padding: 0 24px; display: grid; grid-template-columns: minmax(0, 1fr); justify-items: center; align-content: start; }
 :root[data-theme="contrast"] .tr-page { background: var(--card); }
 @media (prefers-reduced-transparency: reduce) { .tr-page { background: var(--card); } }
-.tr-wrap { width: 640px; max-width: 100%; padding: 48px 0 32px; display: grid; gap: 16px; align-content: start; }
-.tr-top { display: flex; align-items: center; gap: 10px; }
-.tr-top h1 { font-size: 22px; letter-spacing: -0.01em; }
+.tr-wrap { width: 640px; max-width: 100%; padding: 48px 0 64px; display: grid; gap: 20px; align-content: start; }
+.tr-top { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 14px; }
+.tr-top h1 { font-size: 22px; line-height: 28px; letter-spacing: -0.015em; text-wrap: balance; }
 .tr-top h1:focus { outline: none; }
-.tr-count { margin-left: auto; font-family: var(--mono); }
-.tr-note { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; padding: 10px 12px; border: 1px solid var(--hair-strong); border-radius: 8px; color: var(--body); font-size: 13px; }
-/* The perch dot (DESIGN.md): a task is running, so it breathes. */
-.tr-note .dotc { flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); transform: translateY(-1px); }
-@media (prefers-reduced-motion: no-preference) {
-  .tr-note .dotc { animation: tr-breathe 2.4s var(--ease) infinite alternate; }
-}
-@keyframes tr-breathe { to { opacity: 0.35; } }
-.tr-lead { color: var(--body); max-width: 60ch; margin: -4px 0 8px; text-wrap: pretty; }
+.tr-top .cap { font-variant-numeric: tabular-nums; }
+.tr-top .btn { height: 36px; padding: 0 14px; }
+.tr-page .btn:active:not(:disabled) { transform: scale(0.96); }
+.tr-note { margin: 0; padding: 12px 16px; border-radius: 12px; box-shadow: inset 0 0 0 1px var(--hair-strong); color: var(--body); text-wrap: pretty; }
 
-.tr-steps { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hair); }
-.tr-step { border-bottom: 1px solid var(--hair); }
+.tr-steps { list-style: none; margin: 0; padding: 0; border-radius: 12px; overflow: hidden; background: var(--glass-card); box-shadow: var(--glass-specular); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); }
+.tr-step + .tr-step { border-top: 1px solid var(--hair); }
 .tr-head {
-  display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 0; border: 0; background: none;
-  color: var(--ink); font: inherit; text-align: left; cursor: default;
+  display: flex; align-items: center; gap: 12px; width: 100%; height: 52px; padding: 0 16px; border: 0; background: none;
+  color: var(--ink); font: inherit; text-align: left; cursor: default; transition: background-color 120ms var(--ease);
 }
+.tr-head:hover { background: var(--hover); }
+.tr-step.open .tr-head:hover { background: none; }
+.tr-head:focus-visible { outline-offset: -2px; border-radius: 12px; }
+.tr-head > svg { margin-left: auto; color: var(--mute); transition: transform 180ms var(--ease); }
+.tr-step.open .tr-head > svg { transform: rotate(180deg); }
 .tr-num {
-  width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 6px;
-  border: 1px solid var(--hair-strong); color: var(--mute); font-family: var(--mono); font-size: 12px;
+  width: 24px; height: 24px; flex: none; display: grid; place-items: center; border-radius: 50%;
+  box-shadow: inset 0 0 0 1px var(--hair-strong); color: var(--mute); font-size: 12px; font-variant-numeric: tabular-nums;
 }
-.tr-step.open .tr-num { border-color: var(--ink); color: var(--ink); }
-.tr-step.done .tr-num { background: var(--accent); border-color: var(--accent); color: var(--card); }
+.tr-step.open .tr-num { color: var(--ink); }
+.tr-step.done .tr-num { box-shadow: none; background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
 .tr-title { font-size: 15px; font-weight: 500; }
-.tr-step:not(.open) .tr-title { color: var(--body); }
-.tr-head:hover .tr-title { color: var(--ink); }
-.tr-body { display: grid; gap: 10px; padding: 0 0 20px 36px; color: var(--body); line-height: 1.55; }
-.tr-body p { margin: 0; max-width: 62ch; text-wrap: pretty; }
-.tr-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
+/* The body starts under the title: the number's 24px, its gap and the row's padding. */
+.tr-body { display: grid; gap: 14px; padding: 0 16px 20px 52px; color: var(--body); font-size: 14px; line-height: 1.55; }
+.tr-body p { margin: 0; max-width: 60ch; text-wrap: pretty; }
+.tr-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
+.tr-actions .btn { height: 36px; padding: 0 14px; }
+.tr-actions .cap:empty { display: none; }
+.tr-quote { margin: 0; padding: 12px 14px; border-radius: 10px; background: color-mix(in srgb, var(--ink) 6%, transparent); color: var(--ink); text-wrap: pretty; }
+.tr-time { display: inline-flex; align-items: center; gap: 10px; margin-right: auto; }
+.tr-time .field { width: auto; height: 36px; font-variant-numeric: tabular-nums; }
 
 .tr-keys { display: inline-flex; gap: 2px; vertical-align: 1px; }
 .tr-keys kbd {
-  min-width: 20px; height: 20px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 4px;
-  border: 1px solid var(--hair-strong); background: var(--glass-card); color: var(--ink); font-family: var(--mono); font-size: 11px;
+  min-width: 22px; height: 22px; padding: 0 5px; display: inline-grid; place-items: center; border-radius: 5px;
+  box-shadow: inset 0 0 0 1px var(--hair-strong); color: var(--ink); font-family: system-ui, var(--sans); font-size: 12px; line-height: 1;
 }
-.tr-keylist { list-style: none; margin: 0; padding: 0; display: grid; }
-.tr-keylist li { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 8px 0; border-bottom: 1px solid var(--hair); }
-.tr-keylist li:last-child { border-bottom: 0; }
 
-.tr-body code { font-family: var(--mono); font-size: 0.92em; }
+.tr-all { display: grid; gap: 20px; margin-top: 20px; }
+/* No icons in this list, so the two rows shared with setup leave theirs out. */
+.tr-all .srow > .tile { display: none; }
+.tr-all .srow:has(> .tile) { grid-template-columns: 1fr auto; }
+.tr-all > h2 { font-size: 17px; letter-spacing: -0.01em; }
 
-.tr-foot { display: flex; align-items: center; gap: 12px; padding-top: 8px; }
+@media (prefers-reduced-motion: no-preference) {
+  .tr-body { animation: tr-in 180ms var(--ease); }
+}
+@keyframes tr-in { from { opacity: 0; transform: translateY(-4px); } }
 
-@media (max-width: 520px) {
-  .tr-body { padding-left: 0; }
-  .tr-keylist li { flex-direction: column; align-items: flex-start; gap: 4px; }
-  .tr-foot { flex-direction: column; align-items: stretch; }
+@media (max-width: 560px) {
+  .tr-page { padding: 0 16px; }
+  .tr-wrap { padding-top: 24px; }
+  .tr-body { padding-left: 16px; }
+  .tr-top { grid-template-columns: auto 1fr; }
+  .tr-top .btn { grid-column: 1 / -1; }
+  /* A shortcut stays beside its name; only wider controls drop under the words. */
+  .tr-all .srow:has(.tr-keys, .tr-where) { grid-template-columns: 1fr auto; }
+  .tr-all .srow:has(.tr-keys, .tr-where) .ctl { grid-column: auto; }
 }

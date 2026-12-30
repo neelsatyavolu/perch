@@ -210,7 +210,7 @@ describe("Command bar commands", () => {
   test("ids are the ones the browser maps", () => {
     expect(COMMANDS.map((c) => c.id)).toEqual([
       "new-tab", "new-window", "new-incognito-window", "close-duplicate-tabs", "close-tabs-older-than-day", "sleep-tab", "hide-chrome",
-      "copy-url", "copy-url-markdown", "open-settings", "open-history", "open-downloads", "open-bookmarks", "open-extensions",
+      "copy-url", "copy-url-markdown", "open-tour", "open-settings", "open-history", "open-downloads", "open-bookmarks", "open-extensions",
     ]);
   });
 

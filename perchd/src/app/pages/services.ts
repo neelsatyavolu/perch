@@ -250,6 +250,7 @@ export function openPageServices(opts: PageServicesOptions): PageServices {
         chats: core.chats,
         runs: core.runs,
         setDefaults: core.setDefaults,
+        practiceUrl: core.practiceUrl,
         chatInfo: core.info,
         jobs: new Jobs(core.emit),
         openBackgroundTab: async (url) => void (await opts.conn.send("Target.createTarget", { url, background: true })),

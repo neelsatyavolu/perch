@@ -18,7 +18,7 @@ export const BROWSER_METHODS: ReadonlySet<string> = new Set([
   "getAbout", "checkForUpdates", "installUpdate", "setAutoUpdate",
   "listBuiltInExtensions", "setBuiltInExtension",
   "getMemorySaver", "setMemorySaver", "addSleepRule", "listTabMemory", "sleepTab", "listOtherAdBlockers", "turnOffAdBlocker",
-  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture",
+  "queryCommandBar", "runCommandBarItem", "closeCommandBar", "openCommandBar", "getDefaultBrowser", "setDefaultBrowser", "showAgentTab", "showThisTab", "finishTour", "getProfile", "setProfile", "setProfilePicture",
   "revealRecoveryKey", "getSecurity", "exportBackup", "restoreFromRecoveryKey", "startFresh",
 ]);
 

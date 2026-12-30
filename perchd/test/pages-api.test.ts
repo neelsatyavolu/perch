@@ -203,6 +203,7 @@ beforeAll(async () => {
         chats: core.chats,
         runs: core.runs,
         setDefaults: core.setDefaults,
+        practiceUrl: core.practiceUrl,
         chatInfo: core.info,
         jobs: new Jobs(core.emit),
         state: new PagesState(join(dir, "pages"), vault),
@@ -242,6 +243,17 @@ test("the route: page token only, a fixed list of methods, browser-owned ones no
   expect((await raw("listChats", [1, 2])).body.error).toBe("This method takes at most 1 argument");
   expect((await raw("listProviders", [1])).body.error).toBe("This method takes no arguments");
   expect([...PERCHD_METHODS, ...BROWSER_METHODS].sort()).toEqual([...API_METHODS].sort());
+});
+
+test("the tour's practice page is served on this Mac and can't reach anything", async () => {
+  const { url } = await api.getPracticePage();
+  expect(url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/practice\/checkout\/review$/);
+  const res = await fetch(url);
+  expect(res.status).toBe(200);
+  expect(await res.text()).toContain("<button>Place order</button>");
+  const csp = res.headers.get("content-security-policy")!;
+  expect(csp).toContain("default-src 'none'");
+  expect(csp).toContain("form-action 'none'");
 });
 
 test("new tab page: layout, chats, suggestions; navigation is not perchd's yet", async () => {

@@ -15,6 +15,7 @@
 #include "base/apple/bundle_locations.h"
 #include "base/apple/foundation_util.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/strings/escape.h"
 #include "base/strings/string_util.h"
 #include "base/strings/sys_string_conversions.h"
@@ -43,12 +44,14 @@
 #include "base/base64.h"
 #include "components/prefs/scoped_user_pref_update.h"
 #include "base/memory/ref_counted_memory.h"
+#include "base/memory/scoped_refptr.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/profiles/profile_attributes_storage.h"
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/profiles/profile_manager.h"
+#include "chrome/browser/shell_integration.h"
 #include "ui/base/resource/resource_bundle.h"
 #include "ui/gfx/image/image.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
@@ -507,7 +510,36 @@ void PerchPageHandler::Dispatch(const std::string& method,
     if (args.size() > 1 && args[1].is_string() && !args[1].GetString().empty()) {
       url += "#" + args[1].GetString();
     }
-    Navigate(GURL(url));
+    if (args.size() > 2 && args[2].is_bool() && args[2].GetBool()) {
+      // The tour's list of features stays open behind what it opens.
+      web_ui()->GetWebContents()->OpenURL(
+          content::OpenURLParams(GURL(url), content::Referrer(),
+                                 WindowOpenDisposition::kNewForegroundTab,
+                                 ui::PAGE_TRANSITION_LINK, false),
+          {});
+    } else {
+      Navigate(GURL(url));
+    }
+    Resolve(std::move(id), base::Value());
+  } else if (method == "getDefaultBrowser") {
+    // Asking macOS which app opens links can block, so it is off this thread.
+    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+        ->StartCheckIsDefault(base::BindOnce(
+            [](base::WeakPtr<PerchPageHandler> self, base::Value id,
+               shell_integration::DefaultWebClientState state) {
+              if (self) {
+                self->Resolve(std::move(id),
+                              base::Value(base::DictValue().Set(
+                                  "isDefault",
+                                  state == shell_integration::IS_DEFAULT)));
+              }
+            },
+            weak_factory_.GetWeakPtr(), std::move(id)));
+  } else if (method == "setDefaultBrowser") {
+    // macOS asks the person itself and doesn't say here what they chose; the
+    // page asks getDefaultBrowser again.
+    base::MakeRefCounted<shell_integration::DefaultBrowserWorker>()
+        ->StartSetAsDefault(base::DoNothing());
     Resolve(std::move(id), base::Value());
   } else if (method == "submitQuery") {
     const base::DictValue* query = arg0 ? arg0->GetIfDict() : nullptr;

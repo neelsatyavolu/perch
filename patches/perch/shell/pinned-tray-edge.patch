@@ -1,0 +1,64 @@
+# Perch: in full screen the pinned tray lines up with the toolbar's edge, and a pinned tab's
+# highlight stays inside the tray.
+diff --git a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
+index aa2c0120a3..dc67b028d0 100644
+--- a/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
++++ b/chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.cc
+@@ -134,6 +134,11 @@ bool ShouldShowNewTabButton(BrowserWindowInterface* browser) {
+   return !hide_new_tab_button;
+ }
+ 
++// Perch: the glass sheet's side inset, and where the tabs start in full screen
++// with no buttons before them: past the sheet's 12px rounded corner.
++constexpr int kPerchSheetInset = 6;
++constexpr int kPerchFullscreenStripStart = kPerchSheetInset + 12;
++
+ // Updates the border of `view` if the insets need to be updated.
+ void UpdateBorderInsetsIfNeeded(views::View* view,
+                                 const gfx::Insets& new_border_insets) {
+@@ -358,6 +363,18 @@ void HorizontalTabStripRegionViewOld::Layout(PassKey) {
+   UpdateTabStripMargin();
+   LayoutSuperclass<views::AccessiblePaneView>(this);
+ 
++  // Perch: in full screen, pinned tabs' tray lines up with the toolbar's edge.
++  // They never join it, so they don't need UpdateTabStripMargin's room for its
++  // rounded corner. The tray starts inside the first tab
++  // (TabContainer::OnPaint), which puts the strip itself slightly past the
++  // window's edge: a margin can't do that.
++  if (GetWidget() && GetWidget()->IsFullscreen() &&
++      tab_strip_->x() == kPerchFullscreenStripStart &&
++      tab_strip_->GetTabCount() > 0 && tab_strip_->tab_at(0)->data().pinned) {
++    const int tray_inset = TabStyle::Get()->GetBottomExtensionWidth() + 4;
++    tab_strip_->SetX(kPerchSheetInset - tray_inset);
++  }
++
+   if (combo_button_) {
+     AdjustViewBoundsRect(combo_button_, 0);
+   }
+@@ -697,10 +714,8 @@ void HorizontalTabStripRegionViewOld::UpdateTabStripMargin() {
+   // Perch: with no window buttons beside the tabs (full screen), start the
+   // first tab after the toolbar's rounded corner so its foot can join the line.
+   if (GetWidget() && GetWidget()->IsFullscreen() && GetInsets().left() == 0) {
+-    constexpr int kSheetInset = 6;
+-    constexpr int kSheetCornerRadius = 12;
+     tab_strip_left_margin = std::max(tab_strip_left_margin.value_or(0),
+-                                     kSheetInset + kSheetCornerRadius);
++                                     kPerchFullscreenStripStart);
+   }
+ 
+   UpdateButtonBorders();
+diff --git a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+index 4c05af364e..46d6102003 100644
+--- a/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
++++ b/chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.cc
+@@ -921,7 +921,9 @@ void HorizontalTabStyleViews::PaintPinnedTabBackground(gfx::Canvas* canvas,
+   if (alpha <= 0) {
+     return;
+   }
+-  const float side = tab_style()->GetBottomCornerRadius() + 1.5f;
++  // Inside the tray (TabContainer::OnPaint), which starts 4px in, with the same
++  // gap at its ends as above and below.
++  const float side = tab_style()->GetBottomCornerRadius() + 5.5f;
+   gfx::RectF fill(view->GetLocalBounds());
+   // The same band as an unpinned tab's pill, on the row's centre line.
+   const float padding = GetLayoutConstant(LayoutConstant::kTabStripPadding);

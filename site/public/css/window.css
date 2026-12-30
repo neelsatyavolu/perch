@@ -6,13 +6,25 @@
 .win p, .win b { margin: 0; }
 .dot { width: 6px; height: 6px; border-radius: 50%; background: var(--accent); flex: none; }
 
-/* Tab strip: open glass, floating pill active tab */
+/* Tab strip: open glass; the active tab joins the sheet below (a pill where CSS anchors are missing) */
 .win-tabs { flex: none; display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 10px 0 13px; }
 .lights { display: inline-flex; gap: 8px; margin-right: 10px; flex: none; }
 .lights i { width: 12px; height: 12px; border-radius: 50%; }
 .lights i:nth-child(1) { background: #FF5F57; } .lights i:nth-child(2) { background: #FEBC2E; } .lights i:nth-child(3) { background: #28C840; }
 .wtab { display: flex; align-items: center; gap: 7px; flex: 0 1 212px; min-width: 0; height: 24px; padding: 0 8px 0 9px; border-radius: 8px; color: var(--mute); font-size: 12px; }
 .wtab.on { background: var(--tab-on); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--tab-ring); color: var(--ink); }
+@supports (anchor-scope: --tab) {
+  .win { anchor-scope: --tab, --sheet; }
+  .win .win-main { anchor-name: --sheet; position: relative; isolation: isolate; box-shadow: none; }
+  .win-main::before { content: ""; position: absolute; z-index: -1; inset: 0; border-radius: inherit; box-shadow: var(--sheet-spec); clip-path: inset(1.5px 0 0); }
+  .wtab.on { anchor-name: --tab; position: relative; align-self: flex-end; height: 32px; margin: 0 4px; padding-bottom: 4px; border-radius: 10px 10px 0 0; background: linear-gradient(var(--tab-on) 25%, transparent), var(--sheet); box-shadow: none; }
+  .wtab.on::before { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: var(--sheet-spec); clip-path: inset(0 0 8px); }
+  .wtab.on::after { content: ""; position: absolute; inset: auto -8px -1px; height: 9px; background: radial-gradient(circle at 0 0, transparent 7.75px, var(--line) 8.25px 8.75px, var(--sheet) 9.25px) 0 0 / 9px 9px no-repeat, radial-gradient(circle at 100% 0, transparent 7.75px, var(--line) 8.25px 8.75px, var(--sheet) 9.25px) 100% 0 / 9px 9px no-repeat; }
+  /* The sheet's top line, open under the tab */
+  .win-body::before, .win-body::after { content: ""; position: absolute; top: anchor(--sheet top); height: 1px; box-shadow: var(--sheet-spec); }
+  .win-body::before { left: calc(anchor(--sheet left) + 8px); right: calc(anchor(--tab left) + 8px); }
+  .win-body::after { left: calc(anchor(--tab right) + 8px); right: calc(anchor(--sheet right) + 8px); }
+}
 .wtab-t { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wtab .mark, .wtab .i { width: 14px; height: 14px; }
 .wtab-x { width: 11px !important; height: 11px !important; opacity: 0.55; margin-left: 2px; flex: none; }
@@ -186,6 +198,9 @@ kbd { display: inline-flex; align-items: center; justify-content: center; min-wi
 @media (max-width: 860px) {
   .demo .win-body { padding: 0 6px 6px; }
   .demo .win-main { display: none; }
+  /* The side chat is under the tab here, so there is no line to join */
+  .demo .win-body::before, .demo .win-body::after, .demo .wtab.on::before, .demo .wtab.on::after { content: none; }
+  .demo .wtab.on { align-self: center; height: 24px; margin: 0; padding-bottom: 0; border-radius: 8px; background: var(--tab-on); box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), inset 0 0 0 1px var(--tab-ring); }
   .demo .side { flex: 1; width: auto; min-width: 0; }
   .side-h { padding-inline: 12px; }
   .thread { padding-inline: 8px; }

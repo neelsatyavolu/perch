@@ -3,7 +3,8 @@
 html, body { min-height: 0; }
 body { width: 640px; overflow: hidden; }
 
-html, body { background: transparent; }
+/* Clear in every theme, Contrast too, or its page colour fills the corners behind the rounded bar. */
+:root, :root body, :root[data-theme], :root[data-theme] body { background: transparent; }
 @keyframes cb-in { from { opacity: 0; transform: translateY(-6px) scale(0.985); } to { opacity: 1; transform: none; } }
 .cb { width: 640px; max-height: 420px; display: flex; flex-direction: column; border-radius: 12px; overflow: hidden; background: var(--glass-pop); -webkit-backdrop-filter: var(--glass-blur); backdrop-filter: var(--glass-blur); box-shadow: var(--glass-specular); transform-origin: top center; animation: cb-in 160ms var(--ease) both; }
 

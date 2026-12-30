@@ -1,7 +1,8 @@
 /**
  * Smoke test: builds the pages with the fake backend, then loads every page in every theme in
  * headless Chrome for Testing (perchd's pipe launcher, no TCP debugging port). Each load must
- * have no console errors or exceptions, a main landmark and an h1, the theme's colours applied,
+ * have no console errors or exceptions, a main landmark and an h1, the theme's colours applied (over
+ * the window's glass, or solid in Contrast and with Reduce transparency),
  * named buttons, and no sideways scrolling.
  */
 
@@ -33,6 +34,13 @@ async function evaluate<T>(expression: string): Promise<T> {
   if (r.exceptionDetails) throw new Error(`evaluate failed: ${expression}`);
   return r.result.value;
 }
+
+const CLEAR = "rgba(0, 0, 0, 0)";
+const background = () => evaluate<string>(`(async () => {
+  // Another theme was open before this one, so its colours may still be fading.
+  await Promise.all([document.documentElement, document.body].flatMap((el) => el.getAnimations()).map((a) => a.finished.catch(() => {})));
+  return getComputedStyle(document.body).backgroundColor;
+})()`);
 
 async function load(url: string): Promise<void> {
   const loaded = new Promise<void>((resolve) => {
@@ -94,12 +102,12 @@ describe("every page in every theme", () => {
         const [file, hash] = page.split("#");
         await load(`http://127.0.0.1:${server.port}/${file}.html?theme=${theme}${hash ? `#${hash}` : ""}`);
         await Bun.sleep(60);
-        const facts = await evaluate<{ theme: string; bg: string; main: number; h1: number; unnamed: string[]; overflow: boolean; ids: string[] }>(`(() => {
+        const facts = await evaluate<{ theme: string; ink: string; main: number; h1: number; unnamed: string[]; overflow: boolean; ids: string[] }>(`(() => {
           const named = (el) => (el.textContent || "").trim() || el.getAttribute("aria-label") || el.getAttribute("aria-labelledby") || el.title;
           const ids = [...document.querySelectorAll("[id]")].map((e) => e.id);
           return {
             theme: document.documentElement.dataset.theme,
-            bg: getComputedStyle(document.body).backgroundColor,
+            ink: getComputedStyle(document.documentElement).getPropertyValue("--ink").trim(),
             main: document.querySelectorAll("main").length,
             h1: document.querySelectorAll("h1").length,
             unnamed: [...document.querySelectorAll("button, a[href], [role=switch], [role=radio], [role=tab]")].filter((b) => !named(b)).map((b) => b.outerHTML.slice(0, 80)),
@@ -109,7 +117,8 @@ describe("every page in every theme", () => {
         })()`);
         expect(problems).toEqual([]);
         expect(facts.theme).toBe(theme);
-        expect(facts.bg).toBe(page === "command-bar" ? "rgba(0, 0, 0, 0)" : hexToRgb(THEMES[theme].card));
+        expect(facts.ink.toLowerCase()).toBe(THEMES[theme].ink.toLowerCase());
+        expect(await background()).toBe(theme === "contrast" && page !== "command-bar" ? hexToRgb(THEMES[theme].card) : CLEAR);
         expect(facts.main).toBe(1);
         expect(facts.h1).toBe(1);
         expect(facts.unnamed).toEqual([]);
@@ -120,6 +129,18 @@ describe("every page in every theme", () => {
   }
 });
 
+test("Reduce transparency makes the pages solid, and leaves the command bar's corners clear", async () => {
+  await browser.send("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-transparency", value: "reduce" }] }, session);
+  try {
+    for (const page of ["newtab", "settings", "command-bar"]) {
+      await load(`http://127.0.0.1:${server.port}/${page}.html?theme=paper`);
+      expect(await background()).toBe(page === "command-bar" ? CLEAR : hexToRgb(THEMES.paper.card));
+    }
+  } finally {
+    await browser.send("Emulation.setEmulatedMedia", { features: [] }, session);
+  }
+}, 20_000);
+
 async function pressTab(shift = false): Promise<void> {
   const key = { key: "Tab", code: "Tab", windowsVirtualKeyCode: 9, modifiers: shift ? 8 : 0 };
   await browser.send("Input.dispatchKeyEvent", { type: "keyDown", ...key }, session);
@@ -127,13 +148,22 @@ async function pressTab(shift = false): Promise<void> {
 }
 
 describe("focus in a real browser", () => {
-  test("the address box shows DESIGN.md's 2px accent ring with a 2px offset", async () => {
-    await load(`http://127.0.0.1:${server.port}/newtab.html?theme=ink`);
-    const ring = await evaluate<{ style: string; width: string; offset: string; color: string; accent: string }>(`(() => {
+  test("the focused address box has an accent glow, and Contrast's 2px accent ring", async () => {
+    const focused = `(() => {
       document.querySelector(".box input").focus();
       const s = getComputedStyle(document.querySelector(".box"));
-      return { style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, color: s.outlineColor, accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() };
-    })()`);
+      return { style: s.outlineStyle, width: s.outlineWidth, offset: s.outlineOffset, color: s.outlineColor, shadow: s.boxShadow, accent: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() };
+    })()`;
+    type Ring = { style: string; width: string; offset: string; color: string; shadow: string; accent: string };
+    await load(`http://127.0.0.1:${server.port}/newtab.html?theme=ink`);
+    const before = await evaluate<string>(`(() => { document.activeElement?.blur(); return getComputedStyle(document.querySelector(".box")).boxShadow; })()`);
+    await evaluate(focused);
+    await Bun.sleep(250);
+    const glow = await evaluate<Ring>(focused);
+    expect(glow.shadow).not.toBe(before);
+    expect(glow.shadow).toContain("0px 0px 0px 1.5px");
+    await load(`http://127.0.0.1:${server.port}/newtab.html?theme=contrast`);
+    const ring = await evaluate<Ring>(focused);
     expect(ring).toMatchObject({ style: "solid", width: "2px", offset: "2px" });
     expect(ring.color).toBe(hexToRgb(ring.accent));
   }, 20_000);

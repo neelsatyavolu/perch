@@ -223,3 +223,6 @@ span.ico { background: currentColor; -webkit-mask: var(--m) center / contain no-
 /* Narrow windows list fewer orders, so the command bar never covers half a line. */
 @media (max-width: 1100px) { .shop li:nth-child(n + 3), .cmd-l ul:last-child li:last-child { display: none; } .cmd { bottom: 68px; } .split .doc-h2, .split .doc-h2 + p { display: none; } }
 @media (max-width: 720px) { .shop li:nth-child(n + 2), .cmd-l li .mono { display: none; } .split { height: 430px; } .cmd { bottom: 44px; } }
+
+/* Waiting to rise into view: set and cleared by startRise() in site.js */
+@media screen and (prefers-reduced-motion: no-preference) { .below { opacity: 0; } }

@@ -27,8 +27,7 @@
   flex: 1; min-width: 0; position: relative; margin: 0; border-radius: 0;
   background: transparent; box-shadow: none; overflow-y: auto;
 }
-@keyframes spage-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-.spage { max-width: 672px; margin: 0 auto; padding: 64px 32px 160px; animation: spage-in 180ms var(--ease) both; }
+.spage { max-width: 672px; margin: 0 auto; padding: 64px 32px 160px; }
 .spage h1 { font-size: 24px; line-height: 32px; letter-spacing: -0.01em; margin-bottom: 24px; }
 .spage h1:focus, .spage h1:focus-visible { outline: none; }
 .sec { display: grid; gap: 32px; }

@@ -4,6 +4,7 @@ import type { LucideIcon } from "lucide-preact";
 import {
   ArrowDownToLine, Box, Brain, ChevronRight, Gauge, Icon, Info, Lock, Palette, Plug, Puzzle, RefreshCw, Repeat, Search, ShieldCheck, User,
 } from "../../ui/icons";
+import { Dissolve } from "../../ui/Dissolve";
 import { About } from "./About";
 import { BuiltIn } from "./BuiltIn";
 import { Appearance } from "./Appearance";
@@ -129,7 +130,7 @@ export function Settings() {
         ))}
       </nav>
       <main class="spage-panel">
-        <div class="spage" key={query.trim() ? "search" : section}>
+        <Dissolve className="spage" key={query.trim() ? "search" : section}>
           {query.trim() ? (
             <>
               <h1 tabIndex={-1}>Search results</h1>
@@ -169,7 +170,7 @@ export function Settings() {
               <Page key={section} />
             </>
           )}
-        </div>
+        </Dissolve>
       </main>
     </div>
   );

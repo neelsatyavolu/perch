@@ -87,6 +87,11 @@ button, input, select, textarea { font: inherit; color: inherit; }
 
 svg.i { width: 16px; height: 16px; flex: none; }
 
+/* What a switch replaces (ui/Dissolve.tsx): it eases in as a copy of the old content fades out. Nothing moves. */
+@keyframes dissolve { from { opacity: 0; } }
+.dissolve { animation: dissolve 340ms 90ms cubic-bezier(0.4, 0, 0.4, 1) backwards; }
+[data-ghost], [data-ghost] * { animation: none !important; transition: none !important; }
+
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
 }

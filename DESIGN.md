@@ -127,4 +127,4 @@ The site is the glass window on a desktop. `site/public/css/themes.css` copies e
 
 ## Motion
 
-Ledger's curve, `cubic-bezier(0.2, 0, 0, 1)`. 120ms hover and press, 180ms menus, 240ms the sidebar. Only colour, opacity and transform animate. Reduce Motion makes changes instant.
+Ledger's curve, `cubic-bezier(0.2, 0, 0, 1)`. 120ms hover and press, 180ms menus, 240ms the sidebar. Settings sections dissolve in place: the old one fades in 160ms, the new one eases in over 340ms, and nothing moves. Only colour, opacity and transform animate. Reduce Motion makes changes instant.

@@ -49,6 +49,15 @@ test("in a Perch with agent tabs, they open in its hidden agent window and get n
   conn.close();
 });
 
+test("a sub-profile's tabs open in a hidden agent window too, never in a window on screen", async () => {
+  const { conn, sent } = fakePerch(true, ["agentTabs", "agentTabContexts"]);
+  const browser = await Browser.adopt(conn);
+  await browser.newTab(undefined, { browserContextId: "CTX" });
+  expect(sent.find((m) => m.method === "Perch.createAgentTab")?.params).toEqual({ url: "about:blank", browserContextId: "CTX" });
+  expect(sent.some((m) => m.method === "Target.createTarget")).toBe(false);
+  conn.close();
+});
+
 test("inside Perch, agent tabs open in the user's window and are held drawing", async () => {
   const { conn, sent } = fakePerch(true);
   const browser = await Browser.adopt(conn);

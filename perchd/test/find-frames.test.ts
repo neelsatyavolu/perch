@@ -40,6 +40,19 @@ test("find reaches shadow roots, embedded frames and frames from other sites, an
   await tab.close();
 });
 
+test("find answers at once when a frame from another site is hidden or out of view, and reads the one out of view", async () => {
+  for (const [style, names] of [["display:none", ["Main"]], ["display:block;margin-top:9000px", ["Main", "Pay in frame"]]] as const) {
+    const page = Bun.serve({ port: 0, fetch: () => html(`<button>Main</button><iframe style="${style}" src="http://localhost:${inner.port}/"></iframe>`) });
+    const tab = await env.browser.newTab(`http://127.0.0.1:${page.port}/`);
+    await tab.settle();
+    const started = performance.now();
+    expect((await find(tab, { role: "button" })).map((f) => f.name)).toEqual([...names]);
+    expect(performance.now() - started).toBeLessThan(2000);
+    await tab.close();
+    page.stop(true);
+  }
+}, 15_000);
+
 test("wait_for sees text in shadow roots and frames, however it is spaced or capitalized, and calls it gone only when it is", async () => {
   const tab = await env.browser.newTab(`http://127.0.0.1:${outer.port}/`);
   await tab.settle();

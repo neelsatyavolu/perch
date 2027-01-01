@@ -120,6 +120,15 @@ export async function closeOwned(ctx: ToolContext, shown: ReadonlySet<string>): 
   return { closed: closing.length, left };
 }
 
+/** From this many open tabs of its own, the agent is told to clear up. */
+const MANY_TABS = 6;
+
+/** A reminder for an agent piling up tabs, after a call that opened one; "" while it has few. */
+export function tabsReminder(ctx: ToolContext): string {
+  const open = ctx.owned.filter((t) => !t.closed && !ctx.kept.has(t.id)).length;
+  return open < MANY_TABS ? "" : `You have ${open} tabs open. Close the ones you are done with (close_tab with an id), and look at the next page with navigate in a tab you already have.`;
+}
+
 /** close_tab with all: the agent is done, and keeps only the pages the user still needs. */
 async function closeAllTabs(ctx: ToolContext, keep: string[]): Promise<ToolResult> {
   const ids = keep.map((id) => (id === "current" ? (ctx.tab?.id ?? id) : id));
@@ -641,7 +650,7 @@ async function dispatch(ctx: ToolContext, call: ToolCall): Promise<ToolResult> {
     const interactive = Boolean(a.interactive);
     const [view, webMcp] = await Promise.all([page(ctx, ctx.tab, interactive ? { interactive: true } : false), discoverWebMcp(ctx.tab).catch(() => [] as WebMcpTool[])]);
     const extras = await navigationExtras(ctx, ctx.tab, wanted, webMcp, view);
-    return { content: [`opened ${a.url} in a new tab${sp ? ` (sub-profile: ${sp})` : ""}`, opened, ...extras, view].filter(Boolean).join("\n\n") };
+    return { content: [`opened ${a.url} in a new tab${sp ? ` (sub-profile: ${sp})` : ""}`, tabsReminder(ctx), opened, ...extras, view].filter(Boolean).join("\n\n") };
   }
   const tab = await currentTab(ctx);
   const refs = refsFor(tab);

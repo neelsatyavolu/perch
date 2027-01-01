@@ -140,7 +140,15 @@ export class Browser {
    */
   async newTab(url?: string, opts: { lightweight?: boolean; browserContextId?: string } = {}): Promise<Tab> {
     let targetId: string;
-    if (opts.browserContextId) {
+    if (opts.browserContextId && this.agentTabs && this.features.has("agentTabContexts")) {
+      // A plain createTarget would put a window on the user's screen: another cookie jar's tabs
+      // can't share a window with theirs.
+      ({ targetId } = await this.conn.send<{ targetId: string }>("Perch.createAgentTab", {
+        url: "about:blank",
+        browserContextId: opts.browserContextId,
+        ...(opts.lightweight ? { render: false } : {}),
+      }));
+    } else if (opts.browserContextId) {
       ({ targetId } = await this.conn.send<{ targetId: string }>("Target.createTarget", {
         url: "about:blank",
         browserContextId: opts.browserContextId,

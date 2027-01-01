@@ -23,7 +23,9 @@ class TabInterface;
 namespace perch {
 
 // Agent tabs: the tabs agents open for their work live in one hidden window
-// per profile, never in the user's tab strip. The window is never shown and
+// per profile, never in the user's tab strip. A sub-profile (a cookie jar an
+// agent made, an off-the-record profile of the user's) has a window of its own,
+// listed with the others. The window is never shown and
 // never restored after a restart; Perch keeps its tabs drawing (claimTab), so
 // agents can read and click them. The toolbar's Agent Tabs button lists them;
 // picking one moves it into the user's window.
@@ -46,7 +48,7 @@ content::WebContents* OpenAgentTab(Profile* profile, const GURL& url);
 bool IsAgentWindow(const BrowserWindowInterface* browser);
 bool IsCreatingAgentWindow();
 
-// The profile's agent tabs, oldest first.
+// The agent tabs of the profile and its sub-profiles, oldest first in each.
 std::vector<tabs::TabInterface*> AgentTabsFor(Profile* profile);
 
 // Moves a tab the agent opened from one of the user's tabs (a link it
@@ -55,10 +57,11 @@ std::vector<tabs::TabInterface*> AgentTabsFor(Profile* profile);
 bool MoveToAgentWindow(tabs::TabInterface* tab);
 
 // Moves an agent tab into `into`, after its last tab, selects it and opens the
-// sidebar beside it on the chat whose agent works in it.
+// sidebar beside it on the chat whose agent works in it. A sub-profile's tab
+// can't join another profile's window, so it gets a window to itself.
 void ShowAgentTab(tabs::TabInterface* tab, BrowserWindowInterface* into);
 
-// Closes all of the profile's agent tabs (and with them its agent window).
+// Closes all of those tabs (and with them their agent windows).
 void CloseAgentTabs(Profile* profile);
 
 }  // namespace perch

@@ -54,6 +54,18 @@ test("bad calls come back as plain errors", async () => {
   await ctx.close();
 });
 
+test("an agent piling up tabs is told to close some, also when a script opened them", async () => {
+  const ctx = await newToolContext(env.browser);
+  const policy = { mode: "skip", approve: async () => ({ approved: true }), audit: new AuditLog(join(mkdtempSync(join(tmpdir(), "perch-tabs-")), "audit.jsonl")), client: "test" } as never;
+  const url = env.site.url("/mail.html");
+  const script = (n: number) => callTool(ctx, policy, call("script", { code: `for (let i = 0; i < ${n}; i++) await open_tab(${JSON.stringify(url)}); log("done")` }));
+  expect((await script(5)).content).not.toContain("tabs open");
+  expect((await script(1)).content).toContain("You have 6 tabs open. Close the ones you are done with");
+  expect((await runTool(ctx, call("open_tab", { url }))).content).toContain("You have 7 tabs open");
+  expect((await callTool(ctx, policy, call("script", { code: `log(1)` }))).content).not.toContain("tabs open");
+  await ctx.close();
+}, 30_000);
+
 test("describeTarget notes when the element opens a menu", () => {
   const tab = {};
   const ctx = { tab, lastSnapshot: new Map([[tab, '- button "Book" [ref=e10] expanded=false\n- link "Deals" [ref=e11]']]) } as never;

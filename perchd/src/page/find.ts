@@ -58,8 +58,10 @@ export async function find(tab: Tab, opts: { role?: string; name?: string; conta
 
 type Frame = { id: string; owner?: number; session?: string };
 
+type Query = { role?: string; accessibleName?: string };
+
 /** A frame's matching nodes. A frame from another site has a session, and so a document, of its own. */
-async function queryFrame(tab: Tab, frame: Frame, query: object, main: boolean): Promise<AXNode[]> {
+async function queryFrame(tab: Tab, frame: Frame, query: Query, main: boolean): Promise<AXNode[]> {
   const { session } = frame;
   let root: number;
   if (session !== undefined || main) root = (await tab.sendIn<{ root: { backendNodeId: number } }>(session, "DOM.getDocument", { depth: 0 })).root.backendNodeId;
@@ -69,9 +71,20 @@ async function queryFrame(tab: Tab, frame: Frame, query: object, main: boolean):
     if (!node.contentDocument) return [];
     root = node.contentDocument.backendNodeId;
   }
-  const [{ nodes }, texts] = await Promise.all([tab.sendIn<{ nodes: AXNode[] }>(session, "Accessibility.queryAXTree", { backendNodeId: root, ...query }), secretTexts(tab, root, session)]);
+  const search = session === undefined ? tab.send<{ nodes: AXNode[] }>("Accessibility.queryAXTree", { backendNodeId: root, ...query }).then(({ nodes }) => nodes) : querySite(tab, session, query);
+  const [nodes, texts] = await Promise.all([search, secretTexts(tab, root, session)]);
   const hide = hider(texts);
   return nodes.map((node) => ({ ...node, name: { value: hide(String(node.name?.value ?? "")) } }));
+}
+
+/**
+ * The same search in a frame from another site. Chromium stops drawing such a frame while it is
+ * hidden or scrolled out of view, and queryAXTree waits for a drawing, so it would only time out.
+ * The full tree comes without one.
+ */
+async function querySite(tab: Tab, session: string, { role, accessibleName }: Query): Promise<AXNode[]> {
+  const { nodes } = await tab.sendIn<{ nodes: AXNode[] }>(session, "Accessibility.getFullAXTree");
+  return nodes.filter((n) => (role === undefined || n.role?.value === role) && (accessibleName === undefined || n.name?.value === accessibleName));
 }
 
 /** One line per element, in the snapshot's own form, so refs read the same way. */

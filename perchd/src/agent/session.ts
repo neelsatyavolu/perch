@@ -17,7 +17,7 @@ import { linkedAddress, pageContext, uploadKind } from "./page-facts";
 import { carriesData, isLocalHost, judge, needsApproval, OFF_PAGE, type Effect, type Judgement, type Kind, type Mode, type PageContext, type SiteRule, type Target } from "./permissions";
 import { takeEdit } from "./edited-text";
 import { pageTotal } from "./approval-facts";
-import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, lookalikes, runTool, sameTarget, type ToolContext, type ToolResult } from "./tools";
+import { approvalDetail, checkCall, describeTarget, focusedTarget, liveTarget, lookalikes, runTool, sameTarget, tabsReminder, type ToolContext, type ToolResult } from "./tools";
 
 export type ApprovalRequest = {
   call: ToolCall; target?: Target; kind: Kind; site: string; summary: string;
@@ -197,8 +197,15 @@ export async function callTool(ctx: ToolContext, opts: CallPolicy, call: ToolCal
     // A script's typing and editing keys skip reading the page back (tools.ts, edited).
     const outer = ctx.quiet;
     ctx.quiet = true;
+    let opened = false;
     try {
-      return await runScript(String(call.args.code), (step) => callTool(ctx, opts, step), call.id);
+      const result = await runScript(String(call.args.code), (step) => {
+        opened ||= step.name === "open_tab";
+        return callTool(ctx, opts, step);
+      }, call.id);
+      // The script sees what open_tab returns; the agent sees only what the script logs.
+      const reminder = opened ? tabsReminder(ctx) : "";
+      return reminder ? { ...result, content: `${result.content}\n\n${reminder}` } : result;
     } finally {
       ctx.quiet = outer;
     }

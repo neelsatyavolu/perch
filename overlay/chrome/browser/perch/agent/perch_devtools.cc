@@ -19,6 +19,7 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/values.h"
+#include "chrome/browser/devtools/devtools_browser_context_manager.h"
 #include "chrome/browser/perch/agent/agent_tabs.h"
 #include "chrome/browser/perch/agent/credential_fill.h"
 #include "chrome/browser/perch/agent/import_bundle.h"
@@ -154,7 +155,8 @@ Reply GetInfo() {
         "applyBookmarkChanges", "getHistory", "addHistory", "getOpenTabs",
         "getExtensionTabId", "applyImportBundle", "listLogins", "fillLogin",
         "listCards", "fillCard", "perch-artifact", "getTabs", "tabEvents",
-        "agentTabs", "adoptAgentTab", "showAgentTab", "farNodes"}) {
+        "agentTabs", "adoptAgentTab", "showAgentTab", "farNodes",
+        "agentTabContexts"}) {
     features.Append(feature);
   }
   result.Set("features", std::move(features));
@@ -271,9 +273,17 @@ Reply GetTabs() {
 }
 
 // Opens a tab in the profile's hidden agent window (agent_tabs.h) and keeps
-// it drawing, like claimTab. Returns its target id.
+// it drawing, like claimTab. `browserContextId` opens it in that sub-profile
+// (Target.createBrowserContext) instead. Returns its target id.
 Reply CreateAgentTab(const base::DictValue& params) {
-  Profile* profile = AgentProfile();
+  const std::string* context = params.FindString("browserContextId");
+  Profile* profile =
+      context ? DevToolsBrowserContextManager::GetInstance().GetProfileById(
+                    *context)
+              : AgentProfile();
+  if (context && !profile) {
+    return Fail(kInvalidParams, "No browser context with that id");
+  }
   if (!profile) {
     return Fail(kServerError, "No browser window is open");
   }
@@ -381,7 +391,8 @@ Reply ShowAgentTabCommand(const base::DictValue& params) {
     }
     into = anchor->GetBrowserWindowInterface();
   } else {
-    into = LastUserWindow(tab->GetBrowserWindowInterface()->GetProfile());
+    into = LastUserWindow(
+        tab->GetBrowserWindowInterface()->GetProfile()->GetOriginalProfile());
   }
   if (!into) {
     return Fail(kServerError, "No browser window is open");

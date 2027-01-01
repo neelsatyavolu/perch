@@ -27,6 +27,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/web_contents.h"
+#include "ui/base/base_window.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/gfx/geometry/rect.h"
 #include "url/gurl.h"
@@ -142,6 +143,23 @@ BrowserWindowInterface* AgentWindowFor(Profile* profile, bool create) {
   }
   Windows()[profile] = std::make_unique<AgentWindow>(browser);
   return browser;
+}
+
+// The agent windows of `profile` and of its sub-profiles, its own first.
+std::vector<BrowserWindowInterface*> AgentWindowsOf(Profile* profile) {
+  std::vector<BrowserWindowInterface*> browsers;
+  for (const auto& [key, window] : Windows()) {
+    if (window->gone() || window->browser()->IsDeleteScheduled()) {
+      continue;
+    }
+    Profile* owner = window->browser()->GetProfile();
+    if (owner == profile) {
+      browsers.insert(browsers.begin(), window->browser());
+    } else if (owner->GetOriginalProfile() == profile) {
+      browsers.push_back(window->browser());
+    }
+  }
+  return browsers;
 }
 
 // A window showing agent tabs the user picked from the Agent Tabs list. Each
@@ -262,13 +280,11 @@ bool IsCreatingAgentWindow() {
 
 std::vector<tabs::TabInterface*> AgentTabsFor(Profile* profile) {
   std::vector<tabs::TabInterface*> tabs;
-  BrowserWindowInterface* browser = AgentWindowFor(profile, /*create=*/false);
-  if (!browser) {
-    return tabs;
-  }
-  TabStripModel* model = browser->GetTabStripModel();
-  for (int i = 0; i < model->count(); ++i) {
-    tabs.push_back(model->GetTabAtIndex(i));
+  for (BrowserWindowInterface* browser : AgentWindowsOf(profile)) {
+    TabStripModel* model = browser->GetTabStripModel();
+    for (int i = 0; i < model->count(); ++i) {
+      tabs.push_back(model->GetTabAtIndex(i));
+    }
   }
   return tabs;
 }
@@ -277,6 +293,22 @@ void ShowAgentTab(tabs::TabInterface* tab, BrowserWindowInterface* into) {
   BrowserWindowInterface* from = tab ? tab->GetBrowserWindowInterface() : nullptr;
   if (!from || !into || from == into || !IsAgentWindow(from)) {
     return;
+  }
+  const bool own_window = from->GetProfile() != into->GetProfile();
+  if (own_window) {
+    if (GetBrowserWindowCreationStatusForProfile(*from->GetProfile()) !=
+        BrowserWindowInterface::CreationStatus::kOk) {
+      return;
+    }
+    BrowserWindowCreateParams params(BrowserWindowInterface::TYPE_NORMAL,
+                                     *from->GetProfile(),
+                                     /*from_user_gesture=*/true);
+    params.omit_from_session_restore = true;
+    params.should_trigger_session_restore = false;
+    into = CreateBrowserWindow(std::move(params));
+    if (!into) {
+      return;
+    }
   }
   TabStripModel* source = from->GetTabStripModel();
   const int index = source->GetIndexOfTab(tab);
@@ -288,6 +320,10 @@ void ShowAgentTab(tabs::TabInterface* tab, BrowserWindowInterface* into) {
   tabs::TabInterface* shown = moved.get();
   target->InsertDetachedTabAt(target->count(), std::move(moved),
                               AddTabTypes::ADD_ACTIVE);
+  if (own_window) {
+    into->GetWindow()->Show();
+    return;
+  }
   auto& watcher = Loans()[into];
   if (!watcher) {
     watcher = std::make_unique<LoanWatcher>(into);
@@ -323,8 +359,7 @@ bool MoveToAgentWindow(tabs::TabInterface* tab) {
 }
 
 void CloseAgentTabs(Profile* profile) {
-  if (BrowserWindowInterface* browser =
-          AgentWindowFor(profile, /*create=*/false)) {
+  for (BrowserWindowInterface* browser : AgentWindowsOf(profile)) {
     browser->GetTabStripModel()->CloseAllTabs();
   }
 }

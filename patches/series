@@ -154,3 +154,5 @@ perch/build/extension-cleanup-daily.patch
 perch/shell/glass-chrome-parity.patch
 perch/shell/joined-tab.patch
 perch/shell/pinned-tray-edge.patch
+perch/shell/translate-pack-download.patch
+perch/shell/translate-detect-language.patch

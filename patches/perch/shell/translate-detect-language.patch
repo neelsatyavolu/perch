@@ -1,0 +1,42 @@
+# Perch: detect a page's language with the built-in CLD3 when the TFLite model is missing, which it always is here (it comes from a Google service Perch leaves off). Without this, a page that doesn't name its language, or names the wrong one, couldn't be translated. When CLD3 can't tell or disagrees, the page's own language stands.
+diff --git a/components/translate/content/renderer/translate_agent.cc b/components/translate/content/renderer/translate_agent.cc
+index a5f6b536a8..a84d4ea190 100644
+--- a/components/translate/content/renderer/translate_agent.cc
++++ b/components/translate/content/renderer/translate_agent.cc
+@@ -269,11 +269,13 @@ void TranslateAgent::RunLanguageDetectionAndRegisterPage(
+                   content_language, html_lang, contents,
+                   &model_detected_language, &is_model_reliable,
+                   model_reliability_score)
+-            // If the model is not available do not run language
+-            // detection and only use page-provided languages.
+-            : translate::DeterminePageLanguageNoModel(
+-                  content_language, html_lang,
+-                  translate::LanguageVerificationType::kModelNotAvailable);
++            // Perch: the model comes from a Google service Perch leaves off, so
++            // it is never there. Detect with CLD3, which is built in, instead
++            // of trusting only what the page says.
++            : DeterminePageLanguage(content_language, html_lang, contents,
++                                    &model_detected_language,
++                                    &is_model_reliable,
++                                    model_reliability_score);
+     UMA_HISTOGRAM_BOOLEAN(
+         "LanguageDetection.TFLiteModel.WasModelAvailableForDetection",
+         is_available);
+@@ -281,8 +283,16 @@ void TranslateAgent::RunLanguageDetectionAndRegisterPage(
+         "LanguageDetection.TFLiteModel.WasModelUnavailableDueToDeferredLoad",
+         !is_available &&
+             language_detection_agent_->waiting_for_first_foreground());
++    // Perch: when CLD3 can't tell, or disagrees with the page, the page's own
++    // language stands.
++    if (!is_available && language == language_detection::kUnknownLanguageCode) {
++      language = translate::DeterminePageLanguageNoModel(
++          content_language, html_lang,
++          translate::LanguageVerificationType::kModelNotAvailable);
++    }
+     detection_model_version =
+-        translate_language_detection_model_->GetModelVersion();
++        is_available ? translate_language_detection_model_->GetModelVersion()
++                     : kCLDModelVersion;
+     details.has_run_lang_detection = true;
+   } else {
+     // Use CLD3 and page contents to assist with language detection.
